@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	version = "0.9.1"
+	version = "0.9.5"
 	minLive = 5 << 20
 	drive   = "C:"
 )
@@ -59,11 +59,12 @@ func main() {
 		runWindow()
 		return
 	}
+	setLang(langNow())
 	if alreadyRunning() {
 		return
 	}
 	if !isAdmin() {
-		msgBox("需要管理员权限，才能知道是哪个程序在写 C 盘。\n\n请右键点这个程序，选“以管理员身份运行”。")
+		msgBox(tr("需要管理员权限，才能知道是哪个程序在写 C 盘。\n\n请右键点这个程序，选“以管理员身份运行”。"))
 		return
 	}
 	debug.SetGCPercent(30) // 多花一点点处理器，换更小的内存
@@ -73,7 +74,7 @@ func main() {
 	}
 	a.style.Store(a.look())
 	a.web = NewWeb(a, winCleaner{}, newWinShell(), NewAI(dataDir(), seal, unseal, systemProxy))
-	a.tray = &Tray{tip: "C 盘账本：正在启动", onOpen: a.open, onEnd: a.save, isAuto: a.auto.Load,
+	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onEnd: a.save, isAuto: a.auto.Load,
 		onAuto: func() bool { a.SetAuto(!a.auto.Load()); return a.auto.Load() }}
 	err := a.tray.Run(func() {
 		go a.run()
@@ -83,7 +84,7 @@ func main() {
 		}
 	})
 	if err != nil {
-		msgBox("启动失败：" + err.Error())
+		msgBox(trf("启动失败：%v", err))
 		return
 	}
 	a.save()
@@ -102,7 +103,7 @@ func (a *App) open() {
 func (a *App) browser() {
 	url, err := a.web.Open("127.0.0.1:0")
 	if err != nil {
-		msgBox("窗口打不开：" + err.Error())
+		msgBox(trf("窗口打不开：%v", err))
 		return
 	}
 	for _, v := range []string{"ProgramFiles(x86)", "ProgramFiles"} {
@@ -130,6 +131,28 @@ func (a *App) SetLook(s string) {
 	a.style.Store(s)
 }
 
+func langNow() string {
+	b, _ := os.ReadFile(filepath.Join(dataDir(), "lang.txt"))
+	if s := string(b); s == "zh" || s == "en" {
+		return s
+	}
+	return "auto"
+}
+
+func (a *App) SetLang(s string) {
+	os.MkdirAll(dataDir(), 0o700)
+	os.WriteFile(filepath.Join(dataDir(), "lang.txt"), []byte(s), 0o600)
+	setLang(s)
+	if a.ready.Load() {
+		go a.do(a.tip)
+	}
+}
+
+func systemChinese() bool {
+	n, _, _ := k32.NewProc("GetUserDefaultUILanguage").Call()
+	return n&0x3ff == 0x04
+}
+
 func (a *App) Quit() { a.tray.Quit() }
 
 func (a *App) Who(path string) []string {
@@ -142,7 +165,7 @@ func (a *App) Who(path string) []string {
 
 func (a *App) die(s string) {
 	a.fail.Store(s)
-	a.tray.Tip("C 盘账本：" + s)
+	a.tray.Tip(tr("C 盘账本") + tr("：") + s)
 }
 
 // 所有对账本的读写都在同一个循环里做，不需要到处加锁
@@ -184,13 +207,13 @@ func (a *App) run() {
 	enablePrivileges("SeBackupPrivilege", "SeSystemProfilePrivilege", "SeDebugPrivilege")
 	var err error
 	if a.j, err = openJournal(drive); err != nil {
-		a.die("读不了 C 盘的变更日志：" + err.Error())
+		a.die(trf("读不了 C 盘的变更日志：%v", err))
 		return
 	}
 	still := a.j.StillOpen()
 	attr := NewAttr()
 	if a.tr, err = startTrace(drive, attr); err != nil {
-		a.die("系统跟踪启动失败：" + err.Error())
+		a.die(trf("系统跟踪启动失败：%v", err))
 		return
 	}
 	led, bill, m, err := Load(a.file)
@@ -201,7 +224,7 @@ func (a *App) run() {
 	if resume {
 		a.j.next = m.Usn // 接着上次记，关着的时候发生的也补上
 	} else if led, err = scan(drive+`\`, drive, &a.st); err != nil {
-		a.die("扫描失败：" + err.Error())
+		a.die(trf("扫描失败：%v", err))
 		return
 	}
 	a.eng = NewEngine(led, attr, bill, a.j.Stat)
@@ -284,14 +307,14 @@ func (a *App) save() {
 func (a *App) tip() {
 	s := a.eng.B.Sum(1, time.Now())
 	d := a.eng.B.Days[dayOf(time.Now())]
-	t := "C 盘还剩 " + Plain(d.Free1) + "\n"
+	t := trf("C 盘还剩 %s", Plain(d.Free1)) + "\n"
 	switch {
 	case s.Used > 50<<20:
-		t += "今天少了 " + Plain(s.Used)
+		t += trf("今天少了 %s", Plain(s.Used))
 	case s.Used < -50<<20:
-		t += "今天多出 " + Plain(-s.Used)
+		t += trf("今天多出 %s", Plain(-s.Used))
 	default:
-		t += "今天没什么变化"
+		t += tr("今天没什么变化")
 	}
 	a.tray.Tip(t)
 }
@@ -321,12 +344,12 @@ func (a *App) warn(now time.Time) {
 			}
 		}
 	}
-	text := "点开看看是怎么回事"
+	text := tr("点开看看是怎么回事")
 	if top != "" {
-		text = "主要是" + top + "，" + Size(by[top])
+		text = trf("主要是%s，%s", top, Size(by[top]))
 	}
 	a.warnT = now
-	a.tray.Balloon("C 盘一小时内少了 "+Plain(before-d.Free1), text)
+	a.tray.Balloon(trf("C 盘一小时内少了 %s", Plain(before-d.Free1)), text)
 }
 
 func (a *App) self() Self {
@@ -341,7 +364,7 @@ func (a *App) self() Self {
 
 func (a *App) State(days int) State {
 	now := time.Now()
-	s := State{Phase: "scan", Files: int(a.st.files.Load()), Now: now.Unix(), Auto: a.auto.Load(), Total: totalBytes(drive + `\`), Ver: version, Look: a.style.Load().(string)}
+	s := State{Phase: "scan", Files: int(a.st.files.Load()), Now: now.Unix(), Auto: a.auto.Load(), Total: totalBytes(drive + `\`), Ver: version, Look: a.style.Load().(string), Lang: langNow()}
 	s.Free, _ = freeBytes(drive + `\`)
 	if e, ok := a.fail.Load().(string); ok {
 		s.Error = e

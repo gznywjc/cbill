@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"sort"
@@ -19,7 +20,18 @@ import (
 // 关掉窗口后，几分钟内这里也会停掉，后台只剩记账。
 
 //go:embed ui/index.html
-var page []byte
+var page string
+
+//go:embed ui/en.json
+var pageEnglish string
+
+func pageNow() string {
+	if !english.Load() {
+		return page
+	}
+	s := strings.Replace(page, `<html lang="zh-CN">`, `<html lang="en">`, 1)
+	return strings.Replace(s, "{/*EN*/}", strings.ReplaceAll(pageEnglish, "</", `<\/`), 1)
+}
 
 type Self struct {
 	CPU  float64 `json:"cpu"` // 占整台电脑的百分比
@@ -64,6 +76,7 @@ type State struct {
 	Job    Job         `json:"job"`
 	Auto   bool        `json:"auto"`
 	Look   string      `json:"look"` // 外观：auto light dark
+	Lang   string      `json:"lang"` // 语言：auto zh en
 	Home   string      `json:"home"`
 	Ver    string      `json:"ver"`
 	Error  string      `json:"error,omitempty"`
@@ -80,6 +93,7 @@ type Host interface {
 	State(days int) State
 	SetAuto(on bool) error
 	SetLook(look string)
+	SetLang(lang string)
 	Quit()
 	Who(path string) []string // 最近是哪些程序在往这里写
 }
@@ -170,7 +184,7 @@ func (w *Web) guard(host string) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Content-Type", "text/html; charset=utf-8")
-		rw.Write(page)
+		io.WriteString(rw, pageNow())
 	})
 	m.HandleFunc("GET /api/state", func(rw http.ResponseWriter, r *http.Request) {
 		d, _ := strconv.Atoi(r.URL.Query().Get("days"))
@@ -183,7 +197,7 @@ func (w *Web) guard(host string) http.Handler {
 		reply(rw, d.List(r.URL.Query().Get("p"), r.URL.Query().Has("fresh")))
 	})
 	m.HandleFunc("GET /api/shortcuts", func(rw http.ResponseWriter, r *http.Request) {
-		reply(rw, append([]Folder{{"我的文件", d.sh.Home()}}, d.places()...))
+		reply(rw, append([]Folder{{tr("我的文件"), d.sh.Home()}}, d.places()...))
 	})
 	m.HandleFunc("GET /api/apps", func(rw http.ResponseWriter, r *http.Request) {
 		l, busy := d.Softs()
@@ -205,15 +219,15 @@ func (w *Web) guard(host string) http.Handler {
 		rw.Write(b)
 	})
 	type ask struct {
-		Path, ID, Look string
-		Paths          []string
-		Forever        bool
+		Path, ID, Look, Lang string
+		Paths                []string
+		Forever              bool
 	}
 	act := func(path string, f func(ask) error) {
 		m.HandleFunc("POST "+path, func(rw http.ResponseWriter, r *http.Request) {
 			var in ask
 			if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4<<20)).Decode(&in) != nil {
-				http.Error(rw, "请求不对", 400)
+				http.Error(rw, tr("请求不对"), 400)
 				return
 			}
 			if err := f(in); err != nil {
@@ -234,6 +248,17 @@ func (w *Web) guard(host string) http.Handler {
 		w.host.SetLook(a.Look)
 		return nil
 	})
+	act("/api/lang", func(a ask) error {
+		if a.Lang != "zh" && a.Lang != "en" {
+			a.Lang = "auto"
+		}
+		w.host.SetLang(a.Lang)
+		d.Again()
+		w.measure.Lock()
+		w.itemsAt = time.Time{}
+		w.measure.Unlock()
+		return nil
+	})
 	type talk struct {
 		URL, Key, Model, ID, Q string
 		Paths                  []string
@@ -243,7 +268,7 @@ func (w *Web) guard(host string) http.Handler {
 		m.HandleFunc("POST /api/ai/"+path, func(rw http.ResponseWriter, r *http.Request) {
 			var in talk
 			if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 1<<20)).Decode(&in) != nil {
-				http.Error(rw, "请求不对", 400)
+				http.Error(rw, tr("请求不对"), 400)
 				return
 			}
 			out, err := f(in)
@@ -260,7 +285,7 @@ func (w *Web) guard(host string) http.Handler {
 		if err := d.ai.Save(t.URL, t.Key, t.Model); err != nil {
 			return nil, err
 		}
-		if _, err := d.ai.Chat(aiMsg{"user", "只回复两个字：可以"}); err != nil {
+		if _, err := d.ai.Chat(aiMsg{"user", tr("只回复两个字：可以")}); err != nil {
 			return nil, err
 		}
 		return d.ai.View(), nil
@@ -293,7 +318,7 @@ func (w *Web) guard(host string) http.Handler {
 	m.HandleFunc("POST /api/clean", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ IDs []string }
 		if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096)).Decode(&in) != nil || !w.start(in.IDs) {
-			http.Error(rw, "正在清理，或没有选中项目", 409)
+			http.Error(rw, tr("正在清理，或没有选中项目"), 409)
 			return
 		}
 		reply(rw, w.Job())
@@ -301,7 +326,7 @@ func (w *Web) guard(host string) http.Handler {
 	m.HandleFunc("POST /api/auto", func(rw http.ResponseWriter, r *http.Request) {
 		var in struct{ On bool }
 		if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 256)).Decode(&in) != nil {
-			http.Error(rw, "请求不对", 400)
+			http.Error(rw, tr("请求不对"), 400)
 			return
 		}
 		if err := w.host.SetAuto(in.On); err != nil {
@@ -334,7 +359,7 @@ func (w *Web) guard(host string) http.Handler {
 		}
 		c, err := r.Cookie("cbill")
 		if err != nil || !same(c.Value, w.key) || r.Method == "POST" && r.Header.Get("X-CBill") != "1" {
-			http.Error(rw, "请从右下角的小图标打开", 403)
+			http.Error(rw, tr("请从右下角的小图标打开"), 403)
 			return
 		}
 		w.mu.Lock()
@@ -358,7 +383,7 @@ func (w *Web) list(fresh bool) []CleanItem {
 	items := []CleanItem{}
 	for _, r := range cleanRules {
 		if n := w.cleaner.Measure(r); n >= 1<<20 {
-			items = append(items, CleanItem{r.ID, r.Name, r.Note, n, r.On})
+			items = append(items, CleanItem{r.ID, tr(r.Name), tr(r.Note), n, r.On})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
@@ -390,10 +415,10 @@ func (w *Web) start(ids []string) bool {
 	go func() {
 		var notes []string
 		for _, r := range todo {
-			w.set(func(j *Job) { j.Now = r.Name })
+			w.set(func(j *Job) { j.Now = tr(r.Name) })
 			x := w.cleaner.Clean(r)
 			if x.Note != "" {
-				notes = append(notes, r.Name+"："+x.Note)
+				notes = append(notes, tr(r.Name)+tr("：")+x.Note)
 			}
 			w.set(func(j *Job) { j.Freed += x.Freed; j.Files += x.Files; j.Skipped += x.Skipped })
 		}
@@ -401,7 +426,7 @@ func (w *Web) start(ids []string) bool {
 		w.itemsAt = time.Time{}
 		w.measure.Unlock()
 		w.set(func(j *Job) {
-			j.Running, j.Now, j.Done, j.Note = false, "", time.Now().Unix(), strings.Join(notes, "；")
+			j.Running, j.Now, j.Done, j.Note = false, "", time.Now().Unix(), strings.Join(notes, tr("；"))
 		})
 	}()
 	return true
@@ -447,7 +472,7 @@ func Places(totals map[string]int64) []Place {
 	sort.Slice(out, func(i, j int) bool { return out[i].Size > out[j].Size })
 	for _, k := range kinds {
 		if n := rest[k.ID]; n >= 1<<20 {
-			out = append(out, Place{What: "其他零碎", Kind: k.ID, Verdict: "ok", Size: n})
+			out = append(out, Place{What: tr("其他零碎"), Kind: k.ID, Verdict: "ok", Size: n})
 		}
 	}
 	return out

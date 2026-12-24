@@ -72,7 +72,7 @@ type Tray struct {
 }
 
 func msgBox(text string) {
-	pMsgBox.Call(0, uintptr(unsafe.Pointer(u16(text))), uintptr(unsafe.Pointer(u16("C 盘账本"))), 0x40)
+	pMsgBox.Call(0, uintptr(unsafe.Pointer(u16(text))), uintptr(unsafe.Pointer(u16(tr("C 盘账本")))), 0x40)
 }
 
 var (
@@ -106,7 +106,7 @@ func alreadyRunning() bool {
 			}
 		}
 		if time.Since(t0) > 30*time.Second {
-			msgBox("旧版的 C 盘账本一直没有退出。\n\n请右键点右下角的小图标，选“退出，停止记账”，再打开这个。")
+			msgBox(tr("旧版的 C 盘账本一直没有退出。\n\n请右键点右下角的小图标，选“退出，停止记账”，再打开这个。"))
 			return true
 		}
 	}
@@ -151,14 +151,14 @@ func (t *Tray) menu() {
 	item := func(id uintptr, s string, flags uintptr) {
 		pAddMenu.Call(m, flags, id, uintptr(unsafe.Pointer(u16(s))))
 	}
-	item(1, "打开账本", 0)
+	item(1, tr("打开账本"), 0)
 	check := uintptr(0)
 	if t.isAuto() {
 		check = 8
 	}
-	item(2, "开机自动开始记", check)
+	item(2, tr("开机自动开始记"), check)
 	pAddMenu.Call(m, 0x800, 0, 0)
-	item(3, "退出，停止记账", 0)
+	item(3, tr("退出，停止记账"), 0)
 	var pt struct{ x, y int32 }
 	pCursor.Call(uintptr(unsafe.Pointer(&pt)))
 	pSetFront.Call(t.hwnd)

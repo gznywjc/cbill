@@ -1,17 +1,17 @@
-name: 出问题了
-description: 打不开、数字不对、删错或卸不掉
+name: 出问题了 / Report a problem
+description: 打不开、数字不对、删错或卸不掉 / Won't open, wrong numbers, deleting or uninstalling went wrong
 body:
   - type: textarea
     id: what
     attributes:
-      label: 发生了什么
-      description: 你做了什么，看到了什么，本来应该怎样。截图请先遮住隐私内容
+      label: 发生了什么 / What happened
+      description: 你做了什么，看到了什么，本来应该怎样。截图请先遮住隐私内容 / What you did, what you saw and what you expected. Please hide private details in screenshots
     validations:
       required: true
   - type: input
     id: ver
     attributes:
-      label: 版本
-      description: C 盘账本的版本号（设置页最下面），以及 Windows 10 还是 11
+      label: 版本 / Version
+      description: C 盘账本的版本号（设置页最下面），以及 Windows 10 还是 11 / App version (bottom of Settings) and whether it is Windows 10 or 11
     validations:
       required: true

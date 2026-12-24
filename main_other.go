@@ -21,6 +21,7 @@ type demo struct {
 	auto bool
 	scan bool
 	look string
+	lang string
 	gone map[string]bool
 }
 
@@ -29,11 +30,13 @@ func (d *demo) State(days int) State {
 	if d.scan && now.Sub(d.t0) < 6*time.Second {
 		return State{Phase: "scan", Files: int(now.Sub(d.t0).Seconds() * 220000), Free: 154 << 30, Total: 476 << 30, Now: now.Unix(), Look: d.look}
 	}
-	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Ver: "0.9.1",
+	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5",
 		Self: Self{CPU: 0.03, Mem: 34 << 20}, Sheet: d.b.Sum(days, now), Events: LiveEvents(d.b.Events), Series: d.b.Series, Places: Places(d.l.totals), Auto: d.auto}
 }
 func (d *demo) SetAuto(on bool) error { d.auto = on; return nil }
 func (d *demo) SetLook(s string)      { d.look = s }
+func (d *demo) SetLang(s string)      { d.lang = s; setLang(s) }
+func systemChinese() bool             { return true }
 func (d *demo) Quit()                 {}
 func (d *demo) Who(p string) []string {
 	return topNames(d.b.Writers(strings.ToLower(Bucket(p+`\x`))), 3)

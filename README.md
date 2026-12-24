@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="C 盘账本图标"></p>
 <h1 align="center">C 盘账本</h1>
 <p align="center">C 盘空间突然少了？它一直在后台记着，随时告诉你：<b>谁写的、是什么、要不要管</b>。<br>看明白了，就在同一个窗口里处理掉。</p>
-<p align="center"><a href="https://github.com/gznywjc/cbill/releases">下载</a>　｜　<a href="#删东西是怎么保证安全的">安全</a>　｜　<a href="#参与">参与</a>　｜　Windows 10 / 11　｜　MIT</p>
+<p align="center"><a href="README.en.md">English</a>　｜　<a href="https://github.com/gznywjc/cbill/releases">下载</a>　｜　<a href="#删东西是怎么保证安全的">安全</a>　｜　<a href="#参与">参与</a>　｜　Windows 10 / 11　｜　MIT</p>
 
 ![总览：整个 C 盘画成一张色块地图](docs/overview.png)
 
@@ -27,6 +27,7 @@
 > 程序还没有代码签名，第一次打开时 Windows 可能会拦一下，点"更多信息 → 仍要运行"。不放心可以自己编译，或者对照发布页上的 SHA-256。
 
 - 左键点右下角图标：打开账本。关掉窗口不影响记账
+- 有中文和英文两种界面，默认跟随系统，也可以在设置里换
 - 右键：开机自动开始记、退出
 - 更新：直接双击新版，它会让旧版存好盘退出，再接着记
 - 要求：Windows 10 / 11（64 位），C 盘是 NTFS
@@ -74,7 +75,7 @@
 
 ## 参与
 
-最需要的是**补词典**：打开 [`words.go`](words.go)，照着格式加一行，就能让所有人的账单多认出一个位置。不会写代码也没关系，[提一个 issue](https://github.com/gznywjc/cbill/issues/new/choose) 告诉我们"这个文件夹是某某软件的"就行。
+最需要的是**补词典**：打开 [`words.go`](words.go)，照着格式加一行（英文写在 [`english.go`](english.go)，漏了的话 `go test` 会提醒），就能让所有人的账单多认出一个位置。不会写代码也没关系，[提一个 issue](https://github.com/gznywjc/cbill/issues/new/choose) 告诉我们"这个文件夹是某某软件的"就行。
 
 | 想改什么 | 看哪个文件 |
 |---|---|
@@ -83,6 +84,7 @@
 | 能放心清的缓存 | `clean.go` |
 | 软件和它的数据怎么对上 | `desk.go` 里的 `dataOf` |
 | 界面 | `ui/index.html` |
+| 英文 | `english.go`、`ui/en.json` |
 
 不在 Windows 上也能看界面，用的是编造的数据：
 

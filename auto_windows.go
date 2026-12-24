@@ -63,7 +63,7 @@ func setAuto(on bool) error {
 	f.Write(raw)
 	f.Close()
 	if out, err := schtasks("/create", "/tn", taskName, "/xml", f.Name(), "/f"); err != nil {
-		return errors.New("计划任务没建成：" + strings.TrimSpace(out))
+		return errors.New(trf("计划任务没建成：%s", strings.TrimSpace(out)))
 	}
 	return nil
 }

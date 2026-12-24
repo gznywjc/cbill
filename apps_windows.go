@@ -488,7 +488,7 @@ func (s *winShell) registered(x Soft) bool {
 func (s *winShell) Uninstall(x Soft) error {
 	if x.Store {
 		if !pkgName.MatchString(x.key) {
-			return errors.New("名字不对，没有卸载")
+			return errors.New(tr("名字不对，没有卸载"))
 		}
 		ps := filepath.Join(os.Getenv("SystemRoot"), `System32\WindowsPowerShell\v1.0\powershell.exe`)
 		_, err := hidden(ps, "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; Remove-AppxPackage -Package '"+x.key+"'")
@@ -496,16 +496,16 @@ func (s *winShell) Uninstall(x Soft) error {
 			time.Sleep(500 * time.Millisecond)
 		}
 		if err != nil || s.registered(x) {
-			return errors.New(x.Name + " 没有卸载成功，可能是系统需要它")
+			return errors.New(trf("%s 没有卸载成功，可能是系统需要它", x.Name))
 		}
 		return nil
 	}
 	if x.cmd == "" {
-		return errors.New("它自带的卸载程序已经不见了")
+		return errors.New(tr("它自带的卸载程序已经不见了"))
 	}
 	proc, err := start(x.cmd, x.user)
 	if err != nil {
-		return errors.New("卸载程序没有启动：" + err.Error())
+		return errors.New(trf("卸载程序没有启动：%v", err))
 	}
 	defer syscall.CloseHandle(proc)
 	job, _, _ := pJobNew.Call(0, 0)
@@ -532,10 +532,10 @@ func (s *winShell) Uninstall(x Soft) error {
 			return nil
 		}
 		if idle > 12 {
-			return errors.New(x.Name + " 还在，可能在它的窗口里点了取消")
+			return errors.New(trf("%s 还在，可能在它的窗口里点了取消", x.Name))
 		}
 	}
-	return errors.New("等了一个小时还没卸完，先不等了")
+	return errors.New(tr("等了一个小时还没卸完，先不等了"))
 }
 
 // 启动卸载程序，先停在门口（跟踪装好后再放行）。

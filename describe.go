@@ -154,46 +154,46 @@ func DescribeFile(n Node, a Around) Note {
 	var d Note
 	switch {
 	case n.Link:
-		return Note{Desc: "一个快捷入口，真正的内容在别处"}
+		return Note{Desc: tr("一个快捷入口，真正的内容在别处")}
 	case setup && a.Product != "":
 		d.Desc = spaced(a.Product, "的安装包")
 	case setup && info.class == "exe":
-		d.Desc = "软件的安装包"
+		d.Desc = tr("软件的安装包")
 	case info.class == "exe" && a.Product != "":
-		d.Desc = "程序：" + a.Product
+		d.Desc = tr("程序：") + a.Product
 	case ok:
-		d.Desc = info.label
+		d.Desc = tr(info.label)
 	case ext(n.Name) == "":
-		d.Desc, d.Unsure = "没有标明类型的文件", true
+		d.Desc, d.Unsure = tr("没有标明类型的文件"), true
 	default:
-		d.Desc = strings.ToUpper(strings.TrimPrefix(ext(n.Name), ".")) + " 文件"
+		d.Desc = trf("%s 文件", strings.ToUpper(strings.TrimPrefix(ext(n.Name), ".")))
 		d.Unsure = true
 	}
 	if info.class == "exe" && a.Product == "" || info.class == "app" || info.class == "data" || info.class == "disk" {
 		d.Unsure = true
 	}
 	if a.Origin != "" {
-		d.Desc += "，从 " + a.Origin + " 下载"
+		d.Desc += trf("，从 %s 下载", a.Origin)
 	}
 	low := strings.ToLower(n.Name)
 	switch {
 	case info.class == "partial":
-		d.Hint, d.Tag = "没下载完就停了，留着打不开。", "partial"
+		d.Hint, d.Tag = tr("没下载完就停了，留着打不开。"), "partial"
 	case setup && a.Has != nil && a.Product != "" && a.Has(a.Product):
-		d.Hint, d.Tag = "这个软件已经装好了，安装包用不上了。", "installer"
+		d.Hint, d.Tag = tr("这个软件已经装好了，安装包用不上了。"), "installer"
 	case info.class == "archive" && a.Beside != nil && a.Beside[strings.ToLower(stem(n.Name))].Dir:
-		d.Hint, d.Tag = "旁边有同名文件夹，应该已经解压过了。", "extracted"
+		d.Hint, d.Tag = tr("旁边有同名文件夹，应该已经解压过了。"), "extracted"
 	case a.Beside != nil && copyMark.MatchString(stem(n.Name)):
 		orig := copyMark.ReplaceAllString(stem(low), "") + ext(low)
 		if o, ok := a.Beside[orig]; ok && !o.Dir && n.same(o) {
-			d.Hint, d.Tag = "和旁边的“"+o.Name+"”大小一模一样，多半是重复下载。", "dup"
+			d.Hint, d.Tag = trf("和旁边的“%s”大小一模一样，多半是重复下载。", o.Name), "dup"
 		}
 	}
 	if d.Hint == "" && setup {
-		d.Hint, d.Tag = "装完以后就用不上了，要用可以重新下载。", "installer"
+		d.Hint, d.Tag = tr("装完以后就用不上了，要用可以重新下载。"), "installer"
 	}
 	if d.Hint == "" && !n.Mod.IsZero() && a.Now.Sub(n.Mod) > 365*24*time.Hour && n.Size >= 200<<20 {
-		d.Hint, d.Tag = Ago(n.Mod, a.Now)+"之后就没再改过。", "old"
+		d.Hint, d.Tag = trf("%s之后就没再改过。", Ago(n.Mod, a.Now)), "old"
 	}
 	return d
 }
@@ -211,9 +211,9 @@ var folderNames = map[string]string{
 }
 
 func hub(name string) string { // Hugging Face 缓存：models--BAAI--bge-m3
-	for p, w := range map[string]string{"models--": "模型 ", "datasets--": "数据集 ", "spaces--": "应用 "} {
+	for p, w := range map[string]string{"models--": "Hugging Face 上的模型 %s", "datasets--": "Hugging Face 上的数据集 %s", "spaces--": "Hugging Face 上的应用 %s"} {
 		if r, ok := strings.CutPrefix(name, p); ok {
-			return w + strings.ReplaceAll(r, "--", "/")
+			return trf(w, strings.ReplaceAll(r, "--", "/"))
 		}
 	}
 	return ""
@@ -221,36 +221,36 @@ func hub(name string) string { // Hugging Face 缓存：models--BAAI--bge-m3
 
 func DescribeFolder(n Node, m *Mix, a Around) Note {
 	if n.Link {
-		return Note{Desc: "一个快捷入口，真正的内容在别处"}
+		return Note{Desc: tr("一个快捷入口，真正的内容在别处")}
 	}
 	var d Note
 	if h := hub(n.Name); h != "" {
-		return Note{Desc: "Hugging Face 上的" + h, Hint: "不用了可以删，再用会重新下载。"}
+		return Note{Desc: h, Hint: tr("不用了可以删，再用会重新下载。")}
 	}
 	if s, ok := folderNames[strings.ToLower(n.Name)]; ok {
-		d.Desc = s
+		d.Desc = tr(s)
 	}
 	inside := Inside(m)
 	switch {
 	case d.Desc == "" && inside != "":
 		d.Desc, d.Unsure = inside, true
 	case d.Desc == "":
-		d.Desc = "空文件夹"
+		d.Desc = tr("空文件夹")
 	case inside != "" && m.Files > 0:
-		d.Desc += "。" + inside
+		d.Desc += tr("。") + inside
 	}
 	if a.Beside != nil {
 		if s := copyMark.ReplaceAllString(strings.ToLower(n.Name), ""); s != strings.ToLower(n.Name) {
 			if o, ok := a.Beside[s]; ok && o.Dir {
-				d.Hint = "旁边还有一个“" + o.Name + "”，这个可能是重复解压或复制的。"
+				d.Hint = trf("旁边还有一个“%s”，这个可能是重复解压或复制的。", o.Name)
 				if o.Size == n.Size && n.Size > 0 {
-					d.Hint, d.Tag = "和旁边的“"+o.Name+"”大小一模一样，多半是重复的。", "dup"
+					d.Hint, d.Tag = trf("和旁边的“%s”大小一模一样，多半是重复的。", o.Name), "dup"
 				}
 			}
 		}
 	}
 	if d.Hint == "" && m != nil && !m.Last.IsZero() && a.Now.Sub(m.Last) > 365*24*time.Hour && n.Size >= 500<<20 {
-		d.Hint, d.Tag = "里面的东西"+Ago(m.Last, a.Now)+"之后就没再动过。", "old"
+		d.Hint, d.Tag = trf("里面的东西%s之后就没再动过。", Ago(m.Last, a.Now)), "old"
 	}
 	return d
 }
@@ -279,6 +279,20 @@ func Inside(m *Mix) string {
 		return l[i].c < l[j].c
 	})
 	name := func(c int) string { return classNames[classList[c]] }
+	if english.Load() {
+		a := func(x kv) string {
+			return fmt.Sprintf("%s (%s)", classEnglish[classList[x.c]], comma(int(m.Count[x.c])))
+		}
+		switch {
+		case len(l) == 1:
+			return "Contains " + a(l[0])
+		case total > 0 && l[0].b*2 < total:
+			return "Contains " + a(l[0]) + " and " + a(l[1])
+		case l[1].b*20 > total:
+			return "Mostly " + a(l[0]) + ", plus " + a(l[1])
+		}
+		return "Mostly " + a(l[0])
+	}
 	if len(l) == 1 {
 		return fmt.Sprintf("里面是 %s 个%s", comma(int(m.Count[l[0].c])), name(l[0].c))
 	}
@@ -307,15 +321,15 @@ func Ago(t, now time.Time) string {
 	case t.IsZero():
 		return ""
 	case d < time.Hour:
-		return "刚刚"
+		return tr("刚刚")
 	case d < 24*time.Hour:
-		return fmt.Sprintf("%d 小时前", int(d.Hours()))
+		return one(trf("%d 小时前", int(d.Hours())))
 	case d < 30*24*time.Hour:
-		return fmt.Sprintf("%d 天前", int(d.Hours()/24))
+		return one(trf("%d 天前", int(d.Hours()/24)))
 	case d < 365*24*time.Hour:
-		return fmt.Sprintf("%d 个月前", int(d.Hours()/24/30))
+		return one(trf("%d 个月前", int(d.Hours()/24/30)))
 	}
-	return fmt.Sprintf("%d 年前", int(d.Hours()/24/365))
+	return one(trf("%d 年前", int(d.Hours()/24/365)))
 }
 
 // ---------- 能不能删 ----------
@@ -344,12 +358,12 @@ func GuardOf(p, home string, installed func(string) bool) Guard {
 	low := strings.ToLower(strings.TrimRight(p, `\`))
 	h := strings.ToLower(strings.TrimRight(home, `\`))
 	parts := strings.Split(low, `\`)
-	never := func(s string) Guard { return Guard{noDelete, s} }
+	never := func(s string) Guard { return Guard{noDelete, tr(s)} }
 	if len(parts) < 2 || parts[0] != "c:" || strings.Contains(low, `\..`) || strings.ContainsAny(low[2:], ":*?\"<>|") {
 		return never("只管理 C 盘里的东西。")
 	}
 	if installed != nil && installed(p) {
-		return Guard{isAppDir, "这是装好的软件，直接删文件夹会留下残余，请用卸载。"}
+		return Guard{isAppDir, tr("这是装好的软件，直接删文件夹会留下残余，请用卸载。")}
 	}
 	top := parts[1]
 	switch top {
@@ -361,27 +375,27 @@ func GuardOf(p, home string, installed func(string) bool) Guard {
 		if len(parts) == 2 || strings.HasPrefix(parts[2], "windows") || parts[2] == "common files" || parts[2] == "modifiablewindowsapps" {
 			return never("这里放着所有软件共用的文件。")
 		}
-		return Guard{mindful, "这是软件的程序文件，但没找到对应的卸载记录，多半是卸载后剩下的。"}
+		return Guard{mindful, tr("这是软件的程序文件，但没找到对应的卸载记录，多半是卸载后剩下的。")}
 	case "programdata":
 		if len(parts) == 2 || parts[2] == "microsoft" || parts[2] == "package cache" || parts[2] == "packages" || parts[2] == "regid.1991-06.com.microsoft" {
 			return never("系统和软件靠它运行、升级和卸载。")
 		}
-		return Guard{mindful, "这是软件存的数据，删了它的设置或记录可能会丢。"}
+		return Guard{mindful, tr("这是软件存的数据，删了它的设置或记录可能会丢。")}
 	}
 	if len(parts) == 2 {
 		if strings.HasPrefix(top, "$") || strings.HasSuffix(top, ".sys") || top == "users" || top == "bootmgr" || top == "bootnxt" || top == "bootstat.dat" {
 			return never("这是 Windows 的一部分，不能删。")
 		}
-		return Guard{mindful, "放在 C 盘最外层，可能有软件在用，先看看里面是什么。"}
+		return Guard{mindful, tr("放在 C 盘最外层，可能有软件在用，先看看里面是什么。")}
 	}
 	if top != "users" {
-		return Guard{mindful, "可能有软件在用，先看看里面是什么。"}
+		return Guard{mindful, tr("可能有软件在用，先看看里面是什么。")}
 	}
 	if low != h && !strings.HasPrefix(low, h+`\`) {
 		if len(parts) == 3 || len(parts) > 2 && (parts[2] == "public" || parts[2] == "default") && len(parts) == 4 {
 			return never("这是整个用户的文件夹。")
 		}
-		return Guard{mindful, "这是电脑上其他用户的东西。"}
+		return Guard{mindful, tr("这是电脑上其他用户的东西。")}
 	}
 	r := strings.Split(strings.TrimPrefix(strings.TrimPrefix(low, h), `\`), `\`)
 	if r[0] == "" {
@@ -403,18 +417,18 @@ func GuardOf(p, home string, installed func(string) bool) Guard {
 		if r[2] == "microsoft" || r[2] == "packages" || r[2] == "temp" && len(r) == 3 {
 			return never("Windows 和应用商店的软件靠它运行。")
 		}
-		return Guard{mindful, "这是软件存的数据，删了它的设置、登录状态或记录可能会丢。"}
+		return Guard{mindful, tr("这是软件存的数据，删了它的设置、登录状态或记录可能会丢。")}
 	}
 	for i, x := range r {
 		if w, ok := delicate[x]; ok {
 			if i == len(r)-1 && x == "onedrive" {
 				break
 			}
-			return Guard{mindful, w}
+			return Guard{mindful, tr(w)}
 		}
 	}
 	if strings.HasPrefix(r[0], ".") {
-		return Guard{mindful, "这是开发工具或 AI 工具存的，再用时可能要重新下载或设置。"}
+		return Guard{mindful, tr("这是开发工具或 AI 工具存的，再用时可能要重新下载或设置。")}
 	}
 	return Guard{Level: canDelete}
 }

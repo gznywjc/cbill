@@ -312,6 +312,7 @@ type fakeHost struct{ auto bool }
 func (h *fakeHost) State(int) State       { return State{Phase: "run"} }
 func (h *fakeHost) SetAuto(on bool) error { h.auto = on; return nil }
 func (h *fakeHost) SetLook(string)        {}
+func (h *fakeHost) SetLang(s string)      { setLang(s) }
 func (h *fakeHost) Quit()                 {}
 func (h *fakeHost) Who(string) []string   { return nil }
 

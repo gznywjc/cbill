@@ -64,7 +64,7 @@ func realRoot(dir string) (root, note string) {
 	}
 	fp := finalPath(h)
 	if bi.FileAttributes&0x400 != 0 || !strings.EqualFold(fp, longName(p)) {
-		return "", "这个文件夹被转到了别的地方，没有动"
+		return "", tr("这个文件夹被转到了别的地方，没有动")
 	}
 	return fp, ""
 }
@@ -166,7 +166,7 @@ func (c winCleaner) Clean(r CleanRule) CleanResult {
 	if r.ID == "recycle" {
 		n := recycleSize()
 		if e, _, _ := pRecycleDel.Call(0, uintptr(unsafe.Pointer(u16(`C:\`))), 7); e != 0 { // 不弹窗、无进度、无声音
-			res.Note = "没能清空"
+			res.Note = tr("没能清空")
 			return res
 		}
 		res.Freed = n - recycleSize()

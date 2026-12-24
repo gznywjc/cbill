@@ -1,28 +1,28 @@
-name: 补词典
-description: 有个位置没认出来，或者说错了
+name: 补词典 / Identify a location
+description: 有个位置没认出来，或者说错了 / A location is unknown or described wrongly
 labels: ["词典"]
 body:
   - type: input
     id: where
     attributes:
-      label: 位置
-      description: 用户名请换成 ~
+      label: 位置 / Location
+      description: 用户名请换成 ~ / Replace your user name with ~
       placeholder: '~\AppData\Local\某个文件夹'
     validations:
       required: true
   - type: input
     id: what
     attributes:
-      label: 它是什么
-      description: 是哪个软件的，做什么用的
+      label: 它是什么 / What is it
+      description: 是哪个软件的，做什么用的 / Which app it belongs to and what it is for
     validations:
       required: true
   - type: dropdown
     id: del
     attributes:
-      label: 删了会怎样
+      label: 删了会怎样 / What if deleted
       options:
-        - 会自动重新生成，没有影响
-        - 能删，但要重新下载或登录
-        - 不能删，会丢东西
-        - 不清楚
+        - 会自动重新生成，没有影响 / Recreated automatically
+        - 能删，但要重新下载或登录 / OK, but needs downloading or signing in again
+        - 不能删，会丢东西 / No, something would be lost
+        - 不清楚 / Not sure

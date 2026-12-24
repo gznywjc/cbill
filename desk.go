@@ -158,6 +158,13 @@ func (d *Desk) Reset() {
 	d.softs, d.finds, d.softT, d.findT, d.busy = nil, nil, time.Time{}, time.Time{}, ""
 }
 
+// Again 换了语言，写好的说明作废；量过的大小还留着
+func (d *Desk) Again() {
+	d.mu.Lock()
+	d.finds, d.findT = nil, time.Time{}
+	d.mu.Unlock()
+}
+
 func low(p string) string { return strings.ToLower(strings.TrimRight(p, `\`)) }
 
 func join(dir, name string) string { return strings.TrimRight(dir, `\`) + `\` + name }
@@ -210,7 +217,7 @@ func (d *Desk) guard(p string) Guard {
 	}
 	for _, f := range d.places() { // 下载、桌面这些文件夹搬过家，也一样要留着
 		if q := low(p); q == low(f.Path) || strings.HasPrefix(low(f.Path), q+`\`) {
-			return Guard{noDelete, "这个文件夹本身要留着，可以进去删里面的东西。"}
+			return Guard{noDelete, tr("这个文件夹本身要留着，可以进去删里面的东西。")}
 		}
 	}
 	return g
@@ -218,7 +225,11 @@ func (d *Desk) guard(p string) Guard {
 
 func (d *Desk) places() []Folder {
 	d.once.Do(func() { d.known = d.sh.Folders() })
-	return d.known
+	l := append([]Folder(nil), d.known...)
+	for i := range l {
+		l[i].Name = trMany(l[i].Name)
+	}
+	return l
 }
 
 // ---------- 大小 ----------
@@ -441,7 +452,7 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 	}
 	it := Item{Name: n.Name, Path: p, Dir: n.Dir, Link: n.Link, Size: n.Size, Guard: d.guard(p), Kind: "mine"}
 	if n.Link {
-		it.Guard = Guard{noDelete, "这是指向别处的入口，不占地方。"}
+		it.Guard = Guard{noDelete, tr("这是指向别处的入口，不占地方。")}
 	}
 	if !n.Mod.IsZero() {
 		it.Mod = n.Mod.Unix()
@@ -497,7 +508,7 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		it.Size = 0
 	}
 	if f, ok := fixedDirs[strings.ToLower(s)]; ok {
-		it.Note = f
+		it.Note = Note{Desc: tr(f.Desc)}
 		return it
 	}
 	exact := low(strings.Replace(bk, "~", strings.TrimRight(d.sh.Home(), `\`), 1)) == low(p) // 这个文件夹正好是词典里的一条
@@ -509,7 +520,7 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		return it
 	}
 	it.Note = DescribeFolder(n, mix, a)
-	if mix == nil && it.Desc == "空文件夹" {
+	if mix == nil && it.Desc == tr("空文件夹") {
 		it.Desc = ""
 	}
 	if it.Guard.Level != canDelete && it.Tag != "dup" && hub(n.Name) == "" {
@@ -528,7 +539,7 @@ func (d *Desk) List(p string, fresh bool) Listing {
 		p += `\`
 	}
 	if !validPath(p) {
-		return Listing{Err: "只能看 C 盘里的文件夹。"}
+		return Listing{Err: tr("只能看 C 盘里的文件夹。")}
 	}
 	if len(p) > 3 {
 		p = strings.TrimRight(p, `\`)
@@ -542,14 +553,14 @@ func (d *Desk) List(p string, fresh bool) Listing {
 	l.Path = p
 	l.Up = parent(p)
 	if len(p) == 3 {
-		l.Up, l.Name = "", "C 盘"
+		l.Up, l.Name = "", tr("C 盘")
 	}
 	for q := p; ; q = parent(q) {
 		name := base(q)
 		if len(q) == 3 {
-			name = "C 盘"
+			name = tr("C 盘")
 		} else if low(q) == low(d.sh.Home()) {
-			name = "我的文件"
+			name = tr("我的文件")
 		}
 		l.Crumbs = append([]Folder{{name, q}}, l.Crumbs...)
 		if len(q) <= 3 {
@@ -558,7 +569,7 @@ func (d *Desk) List(p string, fresh bool) Listing {
 	}
 	nodes, err := d.sh.Read(p)
 	if err != nil {
-		l.Err = "打不开这个文件夹，可能已经不在了。"
+		l.Err = tr("打不开这个文件夹，可能已经不在了。")
 		return l
 	}
 	d.Softs() // 先知道装了哪些软件，才说得清安装包还有没有用
@@ -603,7 +614,7 @@ func (d *Desk) List(p string, fresh bool) Listing {
 
 func (d *Desk) Reveal(p string) error {
 	if !validLocal(p) {
-		return errors.New("位置不对，没有打开")
+		return errors.New(tr("位置不对，没有打开"))
 	}
 	return d.sh.Reveal(p)
 }
@@ -626,19 +637,19 @@ func (d *Desk) step(f func(*Task)) { d.mu.Lock(); f(&d.task); d.mu.Unlock() }
 // 每一项都重新核对真实位置和保护规则，页面说了不算
 func (d *Desk) Delete(paths []string, forever bool) error {
 	if len(paths) == 0 || len(paths) > 2000 {
-		return errors.New("没有选中东西")
+		return errors.New(tr("没有选中东西"))
 	}
 	if !d.begin(Task{Kind: "delete", Ever: forever}) {
-		return errors.New("上一件事还没做完")
+		return errors.New(tr("上一件事还没做完"))
 	}
 	go func() {
 		var moved []Moved
 		for _, p := range paths {
 			name := base(p)
 			d.step(func(t *Task) { t.Name = name })
-			fail := func(s string) { d.step(func(t *Task) { t.Fail = append(t.Fail, name+"："+s) }) }
+			fail := func(s string) { d.step(func(t *Task) { t.Fail = append(t.Fail, name+tr("：")+s) }) }
 			if !validPath(p) {
-				fail("位置不对")
+				fail(tr("位置不对"))
 				continue
 			}
 			n, err := d.sh.Real(p)
@@ -659,14 +670,14 @@ func (d *Desk) Delete(paths []string, forever bool) error {
 			}
 			if forever {
 				if g.Level != canDelete {
-					fail("软件的数据只能先进回收站")
+					fail(tr("软件的数据只能先进回收站"))
 					continue
 				}
 				r := d.sh.Erase(p)
 				d.forget(p)
 				d.step(func(t *Task) { t.Bytes += r.Freed })
 				if r.Skipped > 0 || r.Note != "" {
-					fail("有文件正在用，没有删干净")
+					fail(tr("有文件正在用，没有删干净"))
 					continue
 				}
 			} else {
@@ -697,10 +708,10 @@ func (d *Desk) Undo() error {
 	moved := d.moved
 	d.mu.Unlock()
 	if len(moved) == 0 {
-		return errors.New("没有可以撤销的")
+		return errors.New(tr("没有可以撤销的"))
 	}
 	if !d.begin(Task{Kind: "undo"}) {
-		return errors.New("上一件事还没做完")
+		return errors.New(tr("上一件事还没做完"))
 	}
 	go func() {
 		for _, m := range moved {
@@ -709,7 +720,7 @@ func (d *Desk) Undo() error {
 			d.step(func(t *Task) {
 				t.Name = base(m.From)
 				if err != nil {
-					t.Fail = append(t.Fail, base(m.From)+"："+err.Error())
+					t.Fail = append(t.Fail, base(m.From)+tr("：")+err.Error())
 				} else {
 					t.Count++
 					t.Bytes += m.Size
@@ -876,7 +887,11 @@ func (d *Desk) Softs() ([]Soft, bool) {
 		d.softB = true
 		go d.weigh()
 	}
-	return append([]Soft(nil), d.softs...), d.softB
+	l := append([]Soft(nil), d.softs...)
+	for i := range l {
+		l[i].Fixed = tr(l[i].Fixed)
+	}
+	return l, d.softB
 }
 
 func (d *Desk) weigh() {
@@ -975,10 +990,10 @@ func (d *Desk) Uninstall(id string) error {
 			continue
 		}
 		if s.Fixed != "" {
-			return errors.New(s.Fixed)
+			return errors.New(tr(s.Fixed))
 		}
 		if !d.begin(Task{Kind: "uninstall", Name: s.Name}) {
-			return errors.New("上一件事还没做完")
+			return errors.New(tr("上一件事还没做完"))
 		}
 		go func() {
 			err := d.sh.Uninstall(s)
@@ -1019,7 +1034,7 @@ func (d *Desk) Uninstall(id string) error {
 		}()
 		return nil
 	}
-	return errors.New("没找到这个软件，可能已经卸载了")
+	return errors.New(tr("没找到这个软件，可能已经卸载了"))
 }
 
 // ---------- 你的文件里，哪些可以考虑删 ----------
@@ -1086,7 +1101,7 @@ func (d *Desk) search() {
 	}
 	out := []Find{}
 	for _, k := range findKinds {
-		k.Items = by[k.ID]
+		k.Items, k.Name, k.Why = by[k.ID], trMany(k.Name), tr(k.Why)
 		for _, x := range k.Items {
 			k.Size += x.Size
 		}

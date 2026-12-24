@@ -354,9 +354,9 @@ func openJournal(drive string) (*Journal, error) {
 	var n uint32
 	if err := syscall.DeviceIoControl(vol, 0x900f4, nil, 0, (*byte)(unsafe.Pointer(&q[0])), 56, &n, nil); err != nil {
 		if errors.Is(err, syscall.Errno(1179)) {
-			return nil, errors.New("这个盘没有启用变更日志")
+			return nil, errors.New(tr("这个盘没有启用变更日志"))
 		}
-		return nil, fmt.Errorf("%v（需要 NTFS 格式的盘）", err)
+		return nil, fmt.Errorf(tr("%v（需要 NTFS 格式的盘）"), err)
 	}
 	return &Journal{vol: vol, root: root, id: q[0], first: int64(q[1]), next: int64(q[2]), buf: make([]uint64, 16384)}, nil
 }

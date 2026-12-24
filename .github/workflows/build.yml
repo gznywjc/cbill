@@ -56,6 +56,8 @@ jobs:
             echo
             echo "程序还没有代码签名，第一次打开时 Windows 可能会拦一下，点“更多信息 → 仍要运行”。"
             echo
+            echo "Download \`cbill.exe\` and double-click it, nothing to install. Requires 64-bit Windows 10 or 11. It isn't code-signed yet, so Windows may stop it the first time: choose “More info”, then “Run anyway”. The language follows Windows and can be changed in Settings."
+            echo
             echo "SHA-256：\`$(cut -d' ' -f1 dist/cbill.exe.sha256)\`"
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/cbill.exe dist/cbill.exe.sha256 --title "C 盘账本 $GITHUB_REF_NAME" --notes-file notes.md --prerelease
+          gh release create "$GITHUB_REF_NAME" dist/cbill.exe dist/cbill.exe.sha256 --title "C 盘账本 / C Drive Ledger $GITHUB_REF_NAME" --notes-file notes.md --prerelease

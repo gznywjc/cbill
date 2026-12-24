@@ -43,6 +43,7 @@ var (
 	pIsIconic   = user32.NewProc("IsIconic")
 	pAllowFront = user32.NewProc("AllowSetForegroundWindow")
 	pMonitor    = user32.NewProc("MonitorFromRect")
+	pSetText    = user32.NewProc("SetWindowTextW")
 
 	iidEnv         = guid(0xb96d755e, 0x0319, 0x4e92, 0xa29623436f46a1fc)
 	iidEnvDone     = guid(0x4e8a3389, 0xc9d8, 0x4bd2, 0xb6b5124fee6cc14d)
@@ -291,8 +292,9 @@ func runWindow() {
 	if err != nil || !strings.HasPrefix(url, "http://127.0.0.1:") {
 		return
 	}
+	setLang(langNow())
 	exe, _ := os.Executable()
-	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "CBill")
+	dir := dataDir()
 	w := &mainWin{place: filepath.Join(dir, "window.txt"), log: func(string, ...any) {}}
 	t0 := time.Now()
 	if strings.Contains(strings.ToLower(filepath.Base(exe)), "test") {
@@ -329,7 +331,7 @@ func runWindow() {
 	pSysParam.Call(0x30, 0, uintptr(unsafe.Pointer(&work)), 0)
 	cw, ch := min(int32(1200*dpi/96), work.r-work.l-40), min(int32(790*dpi/96), work.b-work.t-40)
 	x, y := work.l+(work.r-work.l-cw)/2, work.t+(work.b-work.t-ch)/2
-	h, _, e := pCreateWin.Call(0, uintptr(unsafe.Pointer(u16(winClass))), uintptr(unsafe.Pointer(u16("C 盘账本"))), 0xcf0000, uintptr(x), uintptr(y), uintptr(cw), uintptr(ch), 0, 0, inst, 0)
+	h, _, e := pCreateWin.Call(0, uintptr(unsafe.Pointer(u16(winClass))), uintptr(unsafe.Pointer(u16(tr("C 盘账本")))), 0xcf0000, uintptr(x), uintptr(y), uintptr(cw), uintptr(ch), 0, 0, inst, 0)
 	if h == 0 {
 		fail("建窗口失败：%v", e)
 	}
@@ -435,8 +437,12 @@ func (w *mainWin) ready(hr, p uintptr, site, url string, fail func(string, ...an
 	v.call(34, onEvent(iidMessage, func(_, a uintptr) uintptr {
 		var s *uint16
 		(*com)(msgPtr(a)).call(5, uintptr(unsafe.Pointer(&s)))
-		if f := strings.Fields(takeStr(s)); len(f) == 4 && f[0] == "look" {
+		switch f := strings.Fields(takeStr(s)); {
+		case len(f) == 4 && f[0] == "look":
 			w.paint(f[1] == "1", f[2], f[3])
+		case len(f) == 2 && f[0] == "lang": // 换了语言，标题也跟着换
+			english.Store(f[1] == "en")
+			pSetText.Call(w.hwnd, uintptr(unsafe.Pointer(u16(tr("C 盘账本")))))
 		}
 		return 0
 	}), t)

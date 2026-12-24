@@ -124,7 +124,7 @@ var kinds = []struct{ ID, Name string }{
 
 // 英文名后面接中文时空一格
 func spaced(name, tail string) string {
-	if n := len(name); n > 0 && name[n-1] < 0x80 {
+	if tail = tr(tail); len(name) > 0 && name[len(name)-1] < 0x80 || english.Load() {
 		return name + " " + tail
 	}
 	return name + tail
@@ -134,9 +134,16 @@ func Explain(bucket string) Word {
 	b := strings.TrimSuffix(strings.ToLower(bucket), `\`) + `\`
 	for _, w := range words {
 		if m := w.match + `\`; strings.HasPrefix(b, m) || m[0] == '\\' && strings.Contains(b, m) {
+			w.what, w.advice = tr(w.what), tr(w.advice)
 			return w
 		}
 	}
+	w := guessWord(bucket)
+	w.what, w.advice = tr(w.what), tr(w.advice)
+	return w
+}
+
+func guessWord(bucket string) Word {
 	// 不认识，但至少能说出是哪个软件的
 	p := strings.Split(strings.TrimSuffix(bucket, `\`), `\`)
 	if len(p) >= 2 {
@@ -205,7 +212,11 @@ var programs = map[string]string{
 
 func Program(who string) string {
 	if n, ok := programs[strings.ToLower(who)]; ok {
-		return n
+		return tr(n)
 	}
+	if n, ok := strings.CutPrefix(who, "进程 "); ok {
+		return tr("进程 ") + n
+	}
+	who = tr(who)
 	return strings.TrimSuffix(strings.TrimSuffix(who, ".exe"), ".EXE")
 }

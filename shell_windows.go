@@ -154,21 +154,21 @@ func (s *winShell) Real(p string) (Node, error) {
 	h, err := syscall.CreateFile(u16(`\\?\`+strings.TrimRight(p, `\`)), accAttrs, 7, nil, syscall.OPEN_EXISTING, openFlags, 0)
 	if err != nil {
 		if e, _ := err.(syscall.Errno); e == 2 || e == 3 {
-			return Node{}, errors.New("已经不在了")
+			return Node{}, errors.New(tr("已经不在了"))
 		}
-		return Node{}, errors.New("打不开")
+		return Node{}, errors.New(tr("打不开"))
 	}
 	defer syscall.CloseHandle(h)
 	var bi syscall.ByHandleFileInformation
 	if syscall.GetFileInformationByHandle(h, &bi) != nil {
-		return Node{}, errors.New("打不开")
+		return Node{}, errors.New(tr("打不开"))
 	}
 	if bi.FileAttributes&0x400 != 0 && isLink(p) {
-		return Node{}, errors.New("这是指向别处的入口，没有动")
+		return Node{}, errors.New(tr("这是指向别处的入口，没有动"))
 	}
 	want := strings.TrimPrefix(longName(`\\?\`+p), `\\?\`)
 	if !strings.EqualFold(finalPath(h), want) {
-		return Node{}, errors.New("它实际在别的地方，没有动")
+		return Node{}, errors.New(tr("它实际在别的地方，没有动"))
 	}
 	n := Node{Name: base(p), Dir: bi.FileAttributes&attrDir != 0, Mod: ft(bi.LastWriteTime)}
 	var std [3]uint64
@@ -329,7 +329,7 @@ func msiProduct(p string) string {
 // 在文件资源管理器里打开所在的文件夹，并选中它
 func (s *winShell) Reveal(p string) error {
 	if _, err := os.Lstat(p); err != nil {
-		return errors.New("已经不在了")
+		return errors.New(tr("已经不在了"))
 	}
 	arg := `/select,"` + p + `"`
 	if len(p) <= 3 {
@@ -339,7 +339,7 @@ func (s *winShell) Reveal(p string) error {
 	c := exec.Command(exe)
 	c.SysProcAttr = &syscall.SysProcAttr{CmdLine: `"` + exe + `" ` + arg}
 	if err := c.Start(); err != nil {
-		return errors.New("文件资源管理器没有打开")
+		return errors.New(tr("文件资源管理器没有打开"))
 	}
 	go c.Wait()
 	return nil
@@ -352,7 +352,7 @@ var pChange = shell32.NewProc("SHChangeNotify")
 // 只进回收站：如果系统说这一项放不进去（比如太大），就整个取消，绝不悄悄直接删掉
 func (s *winShell) Recycle(p string) (Moved, error) {
 	m := Moved{From: p}
-	err := errors.New("没能移到回收站，可能有文件正在用")
+	err := errors.New(tr("没能移到回收站，可能有文件正在用"))
 	onSTA(func() {
 		var w *sink
 		defer func() { runtime.KeepAlive(w) }() // 系统用完之前不能被回收
@@ -362,7 +362,7 @@ func (s *winShell) Recycle(p string) (Moved, error) {
 		}
 		defer op.release()
 		if r, _, _ := pItemFrom.Call(uintptr(unsafe.Pointer(u16(p))), 0, uintptr(unsafe.Pointer(&iidShItem)), uintptr(unsafe.Pointer(&item))); bad(r) || item == nil {
-			err = errors.New("路径太长，或者打不开")
+			err = errors.New(tr("路径太长，或者打不开"))
 			return
 		}
 		defer item.release()
@@ -392,14 +392,14 @@ func (s *winShell) Recycle(p string) (Moved, error) {
 		op.call(22, uintptr(unsafe.Pointer(&stopped)))
 		switch {
 		case refused:
-			err = errors.New("进不了回收站（太大，或者回收站被关掉了），没有动")
+			err = errors.New(tr("进不了回收站（太大，或者回收站被关掉了），没有动"))
 		case done && !bad(hr) && stopped == 0:
 			err = nil
 		}
 	})
 	if err == nil {
 		if _, e := os.Lstat(p); e == nil {
-			err = errors.New("有文件正在用，没有全部移走")
+			err = errors.New(tr("有文件正在用，没有全部移走"))
 		}
 	}
 	return m, err
@@ -408,17 +408,17 @@ func (s *winShell) Recycle(p string) (Moved, error) {
 func (s *winShell) Restore(m Moved) error {
 	name := base(m.Bin)
 	if m.Bin == "" || !strings.HasPrefix(strings.ToLower(m.Bin), `c:\$recycle.bin\`) || !strings.HasPrefix(strings.ToUpper(name), "$R") {
-		return errors.New("找不到它在回收站里的位置，请打开回收站还原")
+		return errors.New(tr("找不到它在回收站里的位置，请打开回收站还原"))
 	}
 	if _, err := os.Lstat(m.From); err == nil {
-		return errors.New("原来的位置已经有同名的东西了")
+		return errors.New(tr("原来的位置已经有同名的东西了"))
 	}
 	if _, err := os.Lstat(m.Bin); err != nil {
-		return errors.New("回收站里已经没有它了")
+		return errors.New(tr("回收站里已经没有它了"))
 	}
 	os.MkdirAll(parent(m.From), 0o755)
 	if err := os.Rename(m.Bin, m.From); err != nil {
-		return errors.New("没能放回原处，请打开回收站还原")
+		return errors.New(tr("没能放回原处，请打开回收站还原"))
 	}
 	os.Remove(join(parent(m.Bin), "$I"+name[2:])) // 回收站的登记，一起去掉
 	pChange.Call(0x1000, 5, uintptr(unsafe.Pointer(u16(parent(m.From)))), 0)
