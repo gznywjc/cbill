@@ -362,6 +362,9 @@ const ago=t=>{if(!t)return '';const s=Date.now()/1000-t;return s<60?T('刚刚'):
 const KIND={sys:T('Windows 系统'),app:T('软件和游戏'),data:T('软件存的数据'),model:T('模型和开发环境'),cache:T('能清的缓存'),mine:T('你自己的文件'),unk:T('还没认出来')};
 let S=null,home='',page='home';
 
+/* 定时刷新会把按钮换成新的。鼠标正按着的时候等一等，不然这一下就白点了 */
+let held=false;addEventListener('pointerdown',()=>held=true,true);for(const n of ['pointerup','pointercancel','blur'])addEventListener(n,()=>held=false,true);
+const calm=()=>new Promise(r=>{const f=()=>held?setTimeout(f,60):r();f()});
 async function call(url,body){
   const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'X-CBill':'1'},body:JSON.stringify(body)});
   if(!r.ok)throw Object.assign(new Error((await r.text()).trim()||T('没有成功')),{code:r.status});
@@ -648,7 +651,7 @@ const F={path:'',hist:[],data:null,sel:new Set(),last:null,timer:0,sort:'size',s
   open(p,back){if(this.path&&!back)this.hist.push(this.path);this.sel.clear();this.last=null;$('#fileList').scrollTop=0;return this.load(p)},
   async load(p,fresh){
     clearTimeout(this.timer);const seq=++this.seq;let d;
-    try{d=await call('/api/ls?p='+encodeURIComponent(p||home)+(fresh==='fresh'?'&fresh':''))}catch(e){return}
+    try{d=await call('/api/ls?p='+encodeURIComponent(p||home)+(fresh==='fresh'?'&fresh':''));await calm()}catch(e){return}
     if(seq!==this.seq)return;
     this.path=d.path||this.path;this.data=d;this.draw();
     if(d.busy&&page==='files')this.timer=setTimeout(()=>this.load(this.path),900);
@@ -729,7 +732,7 @@ $('#fileList').onkeydown=e=>{
 const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,said:0,view:'list',open:null,
   async load(want){
     clearTimeout(this.timer);if(want){this.want=want.toLowerCase();this.view='list'}
-    try{const r=await call('/api/apps');this.list=r.list||[];this.busy=r.busy;this.said=r.said||0}catch(e){return}
+    try{const r=await call('/api/apps');await calm();this.list=r.list||[];this.busy=r.busy;this.said=r.said||0}catch(e){return}
     if(this.want){const w=this.want,hit=this.list.filter(s=>s.dir&&(s.dir.toLowerCase()===w||s.dir.toLowerCase().startsWith(w+'\\')||w.startsWith(s.dir.toLowerCase()+'\\')));
       if(hit.length){this.pick=hit[0].id;$('#find').value=hit.length>1?'':''}
       if(!this.busy||hit.length)this.want=null}
@@ -805,7 +808,7 @@ const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),t
     clearTimeout(this.timer);if(!this.rules)this.draw();if(fresh)K.at=0;
     if(!K.moves)call('/api/move/ideas').then(l=>{K.moves=l;this.moving()}).catch(()=>{K.moves=[]});if(!this.timer||fresh)Mv.load();
     if(!this.rules||fresh)call('/api/clean'+(fresh?'?fresh':'')).then(l=>{const first=!this.rules;this.rules=l;if(first||fresh)this.on=new Set(l.filter(x=>x.on).map(x=>x.id));this.draw()}).catch(()=>{});
-    const r=await call('/api/finds'+(fresh?'?fresh':'')).catch(()=>null);if(!r)return;
+    const r=await call('/api/finds'+(fresh?'?fresh':'')).catch(()=>null);if(!r)return;await calm();
     this.busy=r.busy;if(!r.busy||r.list)this.finds=r.list||[];this.draw();
     if(r.busy&&page==='clean')this.timer=setTimeout(()=>this.load(),900);
   },
@@ -1061,7 +1064,7 @@ function paint(){
 let pt=0,miss=0;
 async function poll(){
   clearTimeout(pt);
-  try{const s=await call('/api/state?days='+days);miss=0;const first=!S;S=s;home=s.home;if(first||s.look!==document.documentElement.dataset.set){document.documentElement.dataset.set=s.look;look()}paint()}
+  try{const s=await call('/api/state?days='+days);await calm();miss=0;const first=!S;S=s;home=s.home;if(first||s.look!==document.documentElement.dataset.set){document.documentElement.dataset.set=s.look;look()}paint()}
   catch(e){if(++miss>2){$('#cover').replaceChildren(el('div','',el('h1','',T('记账已经停了')),el('p','',T('重新双击 C 盘账本就能继续。'))));$('#cover').hidden=false}}
   pt=setTimeout(poll,S&&S.phase!=='run'?500:S&&S.job.running?700:document.hidden?8000:2500);
 }
