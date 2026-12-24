@@ -341,6 +341,7 @@ func (w *Web) guard(host string) http.Handler {
 		return map[string]string{"text": s}, err
 	})
 	w.moveRoutes(m)
+	w.ideaRoutes(m)
 	w.setupRoutes(m)
 	act("/api/quit", func(ask) error { go func() { time.Sleep(200 * time.Millisecond); w.host.Quit() }(); return nil })
 	m.HandleFunc("GET /api/clean", func(rw http.ResponseWriter, r *http.Request) { reply(rw, w.list(r.URL.Query().Has("fresh"))) })
