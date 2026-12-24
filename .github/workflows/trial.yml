@@ -47,7 +47,7 @@ jobs:
             if (Test-Path $p) { "<<<$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) -split '(.{4000})' | Where-Object { $_ }; '>>>' }
           }
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
-          Set-Content -NoNewline "$env:LOCALAPPDATA\CBill\lang.txt" 'zh'
+          [IO.File]::WriteAllText("$env:LOCALAPPDATA\CBill\lang.txt", 'zh')
           Get-ChildItem "$env:LOCALAPPDATA\CBill" | Format-Table Name, Length
           Start-Process C:\cbill-try\cbill-test.exe
           Start-Sleep 75
@@ -71,6 +71,21 @@ jobs:
           Start-Sleep 60
           Shot '第一次打开'
           Send '窗口'; Send '第一次打开'
+          # 像用户一样点“装好，开机自动记”，再卸载
+          $sh = New-Object -ComObject WScript.Shell
+          $p = Get-Process cbill | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+          "窗口到前面：$($sh.AppActivate($p.Id))"; Start-Sleep 1
+          $sh.SendKeys('{TAB}'); Start-Sleep 1; $sh.SendKeys('{ENTER}'); Start-Sleep 45
+          Shot '装好以后'
+          $exe = "$env:ProgramFiles\CBill\cbill.exe"
+          function Look($when) {
+            "【$when】程序 $(Test-Path $exe)；正在跑的 $((Get-Process cbill -ErrorAction Ignore | Select-Object -ExpandProperty Path -Unique) -join '、')"
+            "  开始菜单 $(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\C 盘账本.lnk")；桌面 $(Test-Path "$([Environment]::GetFolderPath('Desktop'))\C 盘账本.lnk")；登记 $(Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CBill')；开机启动 $([bool](Get-ScheduledTask 'C 盘账本' -ErrorAction Ignore))；记录 $(Test-Path "$env:LOCALAPPDATA\CBill\ledger.bin")"
+          }
+          Look '装好以后'
+          Send '装好以后'
+          if (Test-Path $exe) { Start-Process $exe '-uninstall', '-quiet'; Start-Sleep 30; Look '卸载以后' } else { $stuck = $true }
+          if (Test-Path $exe) { $stuck = $true }
           if ($stuck -or (Get-Content -Raw -Encoding UTF8 $f) -match '没通过') { exit 1 }
       - name: 两种清点办法对一对
         if: contains(github.event.head_commit.message, '对一对')

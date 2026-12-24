@@ -331,7 +331,7 @@ select.txt{cursor:default;padding:0 6px}
     <div id="dock" hidden></div>
   </main>
 </div>
-<div id="hello" hidden></div>
+<div id="hello" tabindex="-1" hidden></div>
 <div id="veil" hidden></div><div id="menu" hidden></div><div id="toast" hidden></div>
 <div id="cover" hidden></div>
 <script>
@@ -580,10 +580,10 @@ const K={rules:null,finds:null,moves:null,at:0,busy:false,
 };
 let greeted=false;
 function hello(){ // 第一次打开：先告诉他能腾出多少，再问要不要装好
-  const box=$('#hello');if(!S||S.phase!=='run'||!S.new||greeted){box.hidden=true;return}
-  const first=box.hidden;box.hidden=false;if(first){K.load();Setup.load().then(hello)}
+  const box=$('#hello');if(!S||S.phase!=='run'||!S.new||greeted){if(!box.hidden){box.hidden=true;$('#app').inert=false}return}
+  const first=box.hidden;box.hidden=false;if(first){$('#app').inert=true;box.focus();K.load();Setup.load().then(hello)}
   const rows=el('div','block');for(const [t,note,n,wait] of K.rows())rows.append(el('div','row',el('span','grow',el('div','t',t),el('div','s',note)),el('span','num',wait?el('span','dim',T('正在算')):size(n))));
-  const end=async()=>{greeted=true;box.hidden=true;try{await call('/api/met',{})}catch(e){}};
+  const end=async()=>{greeted=true;hello();try{await call('/api/met',{})}catch(e){}};
   const can=Setup.v.can&&!Setup.v.installed,use=btn(can?T('先不装，直接用'):T('开始用'),end,can?'':'main');
   const put=btn(T('装好，开机自动记'),async()=>{put.disabled=use.disabled=true;put.textContent=T('正在装');try{await call('/api/met',{});await call('/api/setup/install',{Desktop:true,Auto:true})}catch(e){toast(e.message,null,9000);put.disabled=use.disabled=false;put.textContent=T('装好，开机自动记')}},'main');
   box.replaceChildren(el('div','',el('h1','',T('清点完了：C 盘共 {0}，还剩 {1}',size(S.total),size(S.free))),el('p','',T('从现在起，谁往 C 盘写了什么都会记下来。先看看现在能腾出多少：')),K.rows().length?rows:el('p','',T('C 盘挺干净，暂时没有需要动的。')),
