@@ -30,8 +30,8 @@ func TestCleanRulesStaySafe(t *testing.T) {
 		if len(r.Dirs)+len(r.Files) == 0 && r.Tool == "" {
 			t.Error("没写清哪里：", r.ID)
 		}
-		if r.On && (r.Dev || len(r.Procs) > 0) {
-			t.Error("默认勾选只给毫无影响的：", r.ID)
+		if r.On && (r.Say != "" || r.Tool != "" && r.Tool != "delivery") { // 找不回来的、会拖慢东西的、要等很久的，都由用户自己勾
+			t.Error("这个不该默认勾选：", r.ID)
 		}
 		for _, d := range append(append([]string{}, r.Dirs...), r.Files...) {
 			seg := strings.Split(d, `\`)

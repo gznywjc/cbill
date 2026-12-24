@@ -228,7 +228,11 @@ main.docked .page{bottom:58px}
 .block .grp .inner{border-top:1px solid var(--hair);background:var(--bg)}
 .block .grp .inner .row{grid-template-columns:16px 32px minmax(0,1fr) auto 30px}
 #rules .grp .inner .row{grid-template-columns:16px minmax(0,1fr) auto}
+#moveBox{margin-top:26px}
 #moves .row{grid-template-columns:minmax(0,1fr) auto auto;min-height:54px}
+.two{display:flex;gap:6px}
+.dlg ul.tips{border:0;background:none;list-style:disc;padding-left:18px;color:var(--ink2);max-height:none}
+.dlg ul.tips li{display:list-item;padding:2px 0;border:0}
 .row.off{color:var(--ink3)}.row.off .tick{opacity:.4}
 .chev{width:7px;height:7px;border:solid var(--ink3);border-width:1.6px 1.6px 0 0;transform:rotate(45deg);justify-self:center;transition:transform .12s}
 .open>.row .chev{transform:rotate(135deg)}
@@ -682,7 +686,7 @@ const F={path:'',hist:[],data:null,sel:new Set(),last:null,timer:0,sort:'size',s
     if(l.length===1){if(x.dir&&!x.link)a.push([T('进去看看'),()=>this.open(x.path),'main']);a.push([T('打开所在位置'),()=>reveal(x.path)])}
     if(l.length===1&&x.guard.level==='app')a.push([T('去卸载'),()=>go('apps',x.path),'cutoff']);
     if(l.length===1&&x.clean)a.push([T('去清理'),()=>go('clean')]);
-    if(l.length===1&&x.move)a.push([T('搬到别的盘'),()=>Mv.ask(x)]);
+    if(l.length===1&&x.move&&x.size>=10*M)a.push([T('搬到别的盘'),()=>Mv.ask(x)]);
     if(l.length===1&&!x.link)a.push(AI.act(AI.key(x.path),{paths:[x.path]}));else if(l.length>1)a.push([T('问 AI 这几样'),()=>{const y=l.slice(0,25);AI.ask({paths:y.map(z=>z.path)},y.map(z=>AI.key(z.path)))}]);
     const can=l.filter(y=>y.guard.level==='ok'||y.guard.level==='careful');
     if(can.length)a.push([l.length>1?T('删除能删的 {0} 项',can.length):T('删除'),()=>erase(can),'cutoff']);
@@ -703,7 +707,7 @@ const F={path:'',hist:[],data:null,sel:new Set(),last:null,timer:0,sort:'size',s
     if(x.from)d.append(el('dt','',T('来自')),el('dd','',x.from));
     d.append(el('dt','',T('位置')),el('dd','',x.path));
     const free=x.guard.level==='ok'||x.guard.level==='careful',acts=self?[[T('打开所在位置'),()=>reveal(x.path)],AI.act(AI.key(x.path),{paths:[x.path]}),...(free?[[T('删除整个文件夹'),()=>erase([x]),'cutoff']]:[])]:this.acts([x]);
-    side.replaceChildren(...[icon(x.icon,'big'),el('h2','',x.name),x.desc&&el('p','',x.desc+T('。')),x.hint&&el('div','tip',x.hint),AI.block(AI.key(x.path),{paths:[x.path]}),!self&&x.guard.why&&el('div','lock',x.guard.why),d,el('div','acts',...acts.map(a=>btn(...a)))].filter(Boolean));
+    side.replaceChildren(...[icon(x.icon,'big'),el('h2','',x.name),x.desc&&el('p','',x.desc+T('。')),x.hint&&el('div','tip',x.hint),AI.block(AI.key(x.path),{paths:[x.path]}),!self&&x.guard.why&&el('div','lock',x.guard.why),!self&&x.stay&&x.size>=G&&el('div','lock',x.stay+T('。')),d,el('div','acts',...acts.map(a=>btn(...a)))].filter(Boolean));
     side.querySelector('h2').style.marginTop='12px';
   }};
 $('#back').onclick=()=>{const p=F.hist.pop();p&&F.open(p,true)};
@@ -808,7 +812,8 @@ const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),t
     if(!this.rules)out.push(el('div','empty',T('正在量大小。')));
     else if(!this.rules.length)out.push(el('div','empty',T('现在没有需要清的。')));
     else{
-      const row=r=>{const x=on(el('button','row'+(this.on.has(r.id)&&!r.busy?' on':r.busy?' off':''),el('span','tick'),el('span','grow',el('div','t cut',r.name),el('div','s cut',r.busy?el('em','',T('{0}正开着，关掉它再清',r.busy)):'',r.busy?'':r.note)),el('span','num',r.size<0?'':size(r.size))),()=>{if(j.running)return;if(r.busy){this.load(true);return}this.on.has(r.id)?this.on.delete(r.id):this.on.add(r.id);this.draw()});x.title=r.note;return x};
+      const much=r=>r.fuzzy==='none'?el('span','dim',T('清完才知道')):r.fuzzy==='more'?T('至少 {0}',size(r.size)):size(r.size);
+      const row=r=>{const x=on(el('button','row'+(this.on.has(r.id)&&!r.busy?' on':r.busy?' off':''),el('span','tick'),el('span','grow',el('div','t cut',r.name),el('div','s cut',r.busy?el('em','',T('{0}正开着，关掉它再清',r.busy)):'',r.busy?'':r.note)),el('span','num',much(r))),()=>{if(j.running)return;if(r.busy){this.load(true);return}this.on.has(r.id)?this.on.delete(r.id):this.on.add(r.id);this.draw()});x.title=r.note;return x};
       const dev=this.rules.filter(r=>r.dev);for(const r of this.rules)if(!r.dev)out.push(row(r));
       if(dev.length){const g=el('div','grp'+(this.dev?' open':''),on(el('button','row',el('span','chev'),el('span','grow',el('div','t cut',T('写代码留下的（{0} 样）',dev.length)),el('div','s cut',T('没写过代码的电脑上一般没有'))),el('span','num',size(K.sum(dev)))),()=>{this.dev=!this.dev;this.draw()}));
         if(this.dev){const inn=el('div','inner');dev.forEach(r=>inn.append(row(r)));g.append(inn)}out.push(g)}
@@ -838,13 +843,13 @@ const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),t
   },
   moving(){ // 能搬走的，和已经搬走的
     const l=K.moves||[],m=Mv.list,box=$('#moves'),out=[];$('#moveBox').hidden=!l.length&&!m.length;
-    for(const x of l)out.push(el('div','row',el('span','grow',el('div','t cut',x.name),el('div','s cut',x.desc)),el('span','num',size(x.size)),btn(T('搬走'),()=>Mv.ask(x))));
-    for(const x of m)out.push(el('div','row',el('span','grow',el('div','t cut',x.name),el('div','s cut',x.ok?T('已经搬到 {0}',x.to):el('em','',x.why))),el('span','num dim',size(x.size)),x.ok?btn(T('搬回来'),()=>ask(T('把“{0}”搬回 C 盘？',x.name),[el('p','',T('会占回 {0}。搬的时候别打开用到它的软件。',size(x.size)))],T('搬回来'),'main',()=>Mv.back(x))):el('span')));
+    for(const x of l){const r=el('div','row',el('span','grow',el('div','t cut',x.name),el('div',x.move?'s cut':'s',x.move?x.path.replace(home,'~'):x.stay)),el('span','num',size(x.size)),x.move?btn(T('搬走'),()=>Mv.ask(x)):btn(T('打开所在位置'),()=>reveal(x.path)));r.title=x.path;out.push(r)}
+    for(const x of m)out.push(el('div','row',el('span','grow',el('div','t cut',x.name),el('div',x.ok?'s cut':'s',x.ok?T('已经搬到 {0}',x.to):el('em','',x.why))),el('span','num dim',size(x.size)),el('span','two',x.left?btn(T('打开所在位置'),()=>reveal(x.to)):x.ok&&btn(T('搬回来'),()=>ask(T('把“{0}”搬回 C 盘？',x.name),[el('p','',T('会占回 {0}。搬的时候别打开用到它的软件。',size(x.size)))],T('搬回来'),'main',()=>Mv.back(x))),(x.left||!x.ok)&&btn(T('不再显示'),async()=>{try{Mv.list=await call('/api/move/forget',{ID:x.id})}catch(e){toast(e.message)}C.moving()}))));
     box.replaceChildren(...out);
   },
   run(l,n){
     const p=l.map(r=>r.id==='recycle'?T('回收站清空后，里面的文件就找不回来了。'):'').filter(Boolean).map(t=>el('p','',t));
-    const ul=el('ul');for(const r of l){const li=el('li','',el('span','grow cut',r.name),r.size<0?'':size(r.size));li.title=r.note;ul.append(li)}
+    const ul=el('ul');for(const r of l){const li=el('li','',el('span','grow cut',r.name),r.fuzzy==='none'?'':size(r.size));li.title=r.note;ul.append(li)}
     ask(T('清掉这 {0}？',size(n)),[el('p','',T('这些会直接删除，不进回收站，空间马上回来。')),...p,ul],T('清掉'),'main',async()=>{S.job=await call('/api/clean',{IDs:l.map(r=>r.id)});this.was=true;this.draw();poll()});
   }};
 
@@ -903,11 +908,11 @@ const Mv={list:[],on:false,
       const n=++seq;ok.disabled=true;for(const b of pick.children)b.classList.toggle('on',b.dataset.d===to);
       info.replaceChildren(el('p','dim',T('正在检查能不能搬')));
       let r;try{r=await call('/api/move/check',{Path:x.path,Drive:to})}catch(e){r={why:e.message}}if(n!==seq)return;
-      if(!r.ok){info.replaceChildren(el('div','tip',r.why+(r.busy?.length?T('：')+r.busy.join(T('、')):'')),...(r.busy?.length?[btn(T('关好了，再看一下'),look)]:[]));return}
-      info.replaceChildren(el('p','',T('会搬到 {0}',r.to)),r.how==='link'?el('p','',T('原来的位置会留一个入口，软件照常用，感觉不到变化。')):'',...(r.tips||[]).map(t=>el('p','',t)));ok.disabled=false;
+      if(!r.ok){info.replaceChildren(el('div','tip',r.why),...(r.busy?.length?[el('p','',btn(T('关好了，再看一下'),look))]:[]));return}
+      info.replaceChildren(el('p','',T('会搬到 {0}',r.to)),el('ul','tips',...(r.tips||[]).map(t=>el('li','',t))));ok.disabled=false;
     };
     for(const d of disks){const b=on(el('button','',el('span','dot'),el('span','cut',T('{0} 盘',d.name)+(d.label?' '+d.label:'')),el('span','dim',T('还剩 {0}',size(d.free)))),()=>{to=d.name;look()});b.dataset.d=d.name;pick.append(b)}
-    ok=ask(T('把“{0}”搬到别的盘？',x.name),[el('p','',T('搬走以后 C 盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电也不会丢。',size(x.size))),pick,info],T('开始搬'),'main',async()=>{await call('/api/move/start',{Path:x.path,Drive:to});this.watch()});look();
+    ok=ask(T('把“{0}”搬到别的盘？',x.name),[el('p','',T('搬走以后 C 盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电也不会丢。',size(x.size))),pick,info],T('开始搬'),'main',async()=>{await call('/api/move/start',{Path:x.path,Drive:to});this.last=x.size;this.watch()});look();
   },
   async back(x){await call('/api/move/back',{ID:x.id});this.watch()},
   async watch(){
@@ -921,8 +926,8 @@ const Mv={list:[],on:false,
       await new Promise(r=>setTimeout(r,600));
     }
     this.on=false;d.hidden=true;$('main').classList.remove('docked');if(!t||!t.name)return;
-    if(t.ok)toast(t.back?T('“{0}”已经搬回来了',t.name):T('“{0}”已经搬走，C 盘多出 {1}',t.name,size(t.total)),null,9000);
-    else ask(t.back?T('没有搬回来'):T('没有搬走'),[el('p','',t.err||''),el('p','',T('你的文件还在原来的地方，一个都没少。'))],T('知道了'),'main',null,true);
+    if(t.ok)toast((t.back?T('“{0}”已经搬回来了',t.name):this.last?T('“{0}”已经搬走，C 盘多出 {1}',t.name,size(this.last)):T('“{0}”已经搬走',t.name))+(t.err?T('。')+t.err:''),null,9000);
+    else ask(t.back?T('没有搬回来'):T('没有搬走'),[el('p','',(t.err||'')+T('。'))],T('知道了'),'main',null,true);this.last=0;
     K.at=0;K.moves=null;call('/api/move/ideas').then(l=>{K.moves=l;if(page==='clean')C.moving()}).catch(()=>{K.moves=[]});this.load();if(F.path)F.load(F.path);poll();
   }};
 
@@ -1049,7 +1054,7 @@ function paint(){
   }
   if(page==='bill'){drawBill();drawTrend()}
   if(page==='set')drawSet();
-  if(page==='clean'){if(C.was&&!S.job.running){C.was=false;toast(T('清理完了，腾出 {0}',size(S.job.freed))+(S.job.skipped?T('，{0} 个正在用的没动',S.job.skipped):''),null,9000);C.load(true)}else if(S.job.running)C.draw()}
+  if(page==='clean'){if(C.was&&!S.job.running){C.was=false;toast(T('清理完了，腾出 {0}',size(S.job.freed))+(S.job.skipped?T('，{0} 个正在用的没动',S.job.skipped):'')+(S.job.note?T('。')+S.job.note:''),null,S.job.note?20000:9000);C.load(true)}else if(S.job.running)C.draw()}
 }
 let pt=0,miss=0;
 async function poll(){

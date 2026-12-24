@@ -55,6 +55,8 @@ type Item struct {
 	Kind  string `json:"kind"`
 	Clean string `json:"clean,omitempty"`
 	From  string `json:"from,omitempty"`
+	Move  string `json:"move,omitempty"` // 能搬到别的盘，用哪种搬法
+	Stay  string `json:"stay,omitempty"` // 不能搬，但有话要说
 }
 
 type Listing struct {
@@ -127,24 +129,25 @@ type sized struct {
 }
 
 type Desk struct {
-	sh    Shell
-	mu    sync.Mutex
-	sizes map[string]*sized // 键是小写路径
-	notes map[string]string // 下载来源、产品名，查过就记住
-	gen   int               // 换了文件夹，前一个就不用再算
-	busy  string
-	softs []Soft
-	softT time.Time
-	softB bool
-	finds []Find
-	findT time.Time
-	findB bool
-	task  Task
-	moved []Moved
-	once  sync.Once
-	known []Folder
-	ai    *AI
-	who   func(path string) []string // 账本里记的：是哪些程序在往这里写
+	sh      Shell
+	mu      sync.Mutex
+	sizes   map[string]*sized // 键是小写路径
+	notes   map[string]string // 下载来源、产品名，查过就记住
+	gen     int               // 换了文件夹，前一个就不用再算
+	busy    string
+	canMove bool // 提供“搬到别的盘”
+	softs   []Soft
+	softT   time.Time
+	softB   bool
+	finds   []Find
+	findT   time.Time
+	findB   bool
+	task    Task
+	moved   []Moved
+	once    sync.Once
+	known   []Folder
+	ai      *AI
+	who     func(path string) []string // 账本里记的：是哪些程序在往这里写
 }
 
 func NewDesk(sh Shell) *Desk {
@@ -458,6 +461,9 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 	}
 	if !n.Mod.IsZero() {
 		it.Mod = n.Mod.Unix()
+	}
+	if !n.Link && d.canMove {
+		it.Move, it.Stay = MoveHow(p, d.sh.Home(), n.Dir, it.Guard)
 	}
 	s := d.short(p)
 	a := Around{Beside: beside, Has: d.hasSoft, Now: now}

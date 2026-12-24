@@ -244,7 +244,6 @@
 "停下": "Stop",
 "搬走以后照样能用。搬的时候会逐个核对，全部对上了才动原来的那份。": "They keep working after the move. Every file is checked, and the original is only touched once all of them match.",
 "C 盘挺干净，暂时没有需要动的。": "Drive C is in good shape. Nothing needs doing.",
-"你的文件还在原来的地方，一个都没少。": "Your files are still where they were. Nothing is missing.",
 "粘贴到这里": "Paste it here",
 "去它的网页，登录，新建一个密钥，复制下来": "Go to its website, sign in, create a key and copy it",
 "照这样下去，大约 {0} 天后会满。": "At this rate it will be full in about {0} day{s}.",
@@ -269,7 +268,6 @@
 "软件为了快一点存的，清掉会自己重新生成": "Kept to speed things up. Rebuilt on its own when cleaned",
 "这一周少了 {0}": "{0} less this week",
 "这一周没什么变化": "Not much changed this week",
-"原来的位置会留一个入口，软件照常用，感觉不到变化。": "A link stays in the old place, so the app keeps working as before.",
 "“{0}”已经搬走，C 盘多出 {1}": "“{0}” has moved. Drive C gained {1}",
 "先接上 AI，三步就好，再回来问": "Connect an AI first. It takes three steps",
 "卸载 C 盘账本？": "Uninstall C Drive Ledger?",
@@ -321,5 +319,8 @@
 "聊天记录、草稿、存档、设置，用得越久越大": "Chats, drafts, saves, settings. Grows the longer you use them",
 "正在检查能不能搬": "Checking whether it can be moved",
 "已经接好：{0}": "Connected: {0}",
-"：": ": "
+"不再显示": "Hide this",
+"清完才知道": "Known after cleaning",
+"至少 {0}": "At least {0}",
+"“{0}”已经搬走": "“{0}” has moved"
 }

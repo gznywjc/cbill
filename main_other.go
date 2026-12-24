@@ -46,12 +46,17 @@ func (d *demo) Who(p string) []string {
 	return topNames(d.b.Writers(strings.ToLower(Bucket(p+`\x`))), 3)
 }
 
-func (d *demo) Busy(r CleanRule) string { return "" }
+func (d *demo) Busy(r CleanRule) string {
+	if r.ID == "edge" {
+		return tr(r.App)
+	}
+	return ""
+}
 func (d *demo) Measure(r CleanRule, _ time.Time) (int64, string) {
 	if d.gone[r.ID] {
 		return 0, ""
 	}
-	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "recycle": 3 << 30}[r.ID], ""
+	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "chrome": 1<<30 + 340<<20, "edge": 2<<30 + 710<<20, "update": 1<<30 + 900<<20, "wer": 210 << 20, "thumb": 180 << 20, "jianying": 3<<30 + 600<<20, "steam": 420 << 20, "recycle": 3 << 30}[r.ID], ""
 }
 func (d *demo) Clean(r CleanRule) CleanResult {
 	time.Sleep(1500 * time.Millisecond)
@@ -248,6 +253,8 @@ func main() {
 	}
 	same := func(b []byte) ([]byte, error) { return b, nil }
 	w := NewWeb(d, d, f, NewAI("/tmp/cbill-ai", same, same, nil))
+	w.mover = newMover(w.desk)
+	w.desk.canMove = true
 	u, err := w.Open("127.0.0.1:8791")
 	fmt.Println(u, err)
 	os.WriteFile("/tmp/cbill.url", []byte(u), 0o600)
