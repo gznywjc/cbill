@@ -28,7 +28,7 @@ func init() {
 
 		// 搬之前提醒的
 		"搬之前先退出%s，搬的时候也别打开它":                        "Quit%s first, and don't open it while moving",
-		"搬走以后软件照常用。原来的位置会留一个入口，别删它":                 "The app keeps working. A link stays in the old place; don't delete it",
+		"搬走以后软件照常用，以后新存的也直接进 %s 盘。原来的位置会留一个入口，别删它":  "The app keeps working, and anything it saves from now on goes straight to %s:. A link stays in the old place; don't delete it",
 		"以后 %s 盘坏了或者拆了，这些东西就打不开了":                   "If drive %s ever fails or is removed, these files go with it",
 		"%s 盘是机械硬盘，搬过去以后打开会慢一些":                     "Drive %s is a hard disk, so things will open more slowly there",
 		"如果它是某个软件自己建的文件夹，先别搬，搬走后那个软件会找不到它":          "If an app created this folder, don't move it: the app wouldn't find it any more",

@@ -627,7 +627,7 @@ func (m *Mover) tips(p, how string, d *MoveDrive) []string {
 	var out []string
 	if how == moveLink {
 		who := linkOwner(homeShort(p, m.home))
-		out = append(out, trf("搬之前先退出%s，搬的时候也别打开它", spaced2(who)), tr("搬走以后软件照常用。原来的位置会留一个入口，别删它"), trf("以后 %s 盘坏了或者拆了，这些东西就打不开了", d.Name))
+		out = append(out, trf("搬之前先退出%s，搬的时候也别打开它", spaced2(who)), trf("搬走以后软件照常用，以后新存的也直接进 %s 盘。原来的位置会留一个入口，别删它", d.Name), trf("以后 %s 盘坏了或者拆了，这些东西就打不开了", d.Name))
 		if d.slow {
 			out = append(out, trf("%s 盘是机械硬盘，搬过去以后打开会慢一些", d.Name))
 		}
