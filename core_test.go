@@ -420,12 +420,17 @@ func TestSlotSharedByDirsAndFiles(t *testing.T) {
 	if l.Get(50) != 8*mb || l.DirCount() != 1 || l.Path(51, "f") != `C:\?\乙\f` {
 		t.Fatal(l.DirCount())
 	}
-	l.SetDir(50, 5, "丙") // 又变回文件夹，序号要重复利用
-	if l.Get(50) != 0 || len(l.dirs) != 2 || l.Path(51, "f") != `C:\丙\乙\f` {
-		t.Fatal(len(l.dirs))
+	l.SetDir(50, 5, "丙") // 又变回文件夹
+	if l.Get(50) != 0 || l.DirCount() != 2 || l.Path(51, "f") != `C:\丙\乙\f` {
+		t.Fatal(l.DirCount())
 	}
 	l.Trim()
-	if l.Path(51, "f") != `C:\丙\乙\f` {
+	if l.Path(51, "f") != `C:\丙\乙\f` || len(l.dirs) != 2 {
 		t.Fatal("整理后对不上")
+	}
+	l.Set(50, 3*mb) // 整理以后再来一遍：位置是现成的
+	l.SetDir(50, 5, "丁")
+	if l.DirCount() != 2 || len(l.late) != 0 || l.Path(51, "f") != `C:\丁\乙\f` {
+		t.Fatal(l.DirCount(), l.Path(51, "f"))
 	}
 }

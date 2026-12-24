@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -67,28 +66,6 @@ func totalBytes(root string) int64 {
 	var avail, total, free uint64
 	pFreeSpace.Call(uintptr(unsafe.Pointer(u16(root))), uintptr(unsafe.Pointer(&avail)), uintptr(unsafe.Pointer(&total)), uintptr(unsafe.Pointer(&free)))
 	return int64(total)
-}
-
-var pMemInfo = k32.NewProc("K32GetProcessMemoryInfo")
-
-// 自己占了多少内存：now 是此刻真正占着的内存条空间（和任务管理器显示的一致），all 是一共申请过的
-func memUse() (now, all int64) {
-	var m [12]uint64 // PROCESS_MEMORY_COUNTERS_EX2
-	p, _ := syscall.GetCurrentProcess()
-	if r, _, _ := pMemInfo.Call(uintptr(p), uintptr(unsafe.Pointer(&m[0])), 96); r != 0 {
-		return int64(m[10]), int64(m[9])
-	}
-	pMemInfo.Call(uintptr(p), uintptr(unsafe.Pointer(&m[0])), 80) // 旧版 Windows 没有前一个数
-	return int64(m[2]), int64(m[9])
-}
-
-var pEmptyWS = k32.NewProc("K32EmptyWorkingSet")
-
-// 账本绝大部分时间用不到，让系统把内存条腾给别的程序；要查的时候会自动调回来
-func yield() {
-	debug.FreeOSMemory()
-	p, _ := syscall.GetCurrentProcess()
-	pEmptyWS.Call(uintptr(p))
 }
 
 func cpuTime() time.Duration {

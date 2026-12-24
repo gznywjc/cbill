@@ -88,9 +88,9 @@ func newProps() []uint64 {
 	put(0, 512)
 	put(40, 1)       // 时间戳用 QPC
 	put(44, 0x20000) // WNODE_FLAG_TRACED_GUID
-	put(48, 64)      // 每块缓冲 64 KB
+	put(48, 32)      // 每块缓冲 32 KB。接收的一方会备下和全部缓冲一样大的内存，所以不能随手给大
 	put(52, 64)
-	put(56, 256)   // 忙的时候最多 16 MB
+	put(56, 256)   // 忙的时候最多 8 MB
 	put(64, 0x100) // 实时模式
 	put(68, 1)     // 每秒送达
 	put(116, 120)
@@ -209,6 +209,8 @@ func consume(name []uint16, cb func(unsafe.Pointer) uintptr) (uintptr, error) {
 	}
 	go func() {
 		runtime.LockOSThread()
+		th, _, _ := pThisTh.Call()
+		pSetPrio.Call(th, 1) // 电脑忙的时候也及时取走，缓冲小一点也不会漏
 		hs := []uintptr{h}
 		pProcessTrace.Call(uintptr(unsafe.Pointer(&hs[0])), 1, 0, 0)
 		runtime.KeepAlive(log)

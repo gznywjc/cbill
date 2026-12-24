@@ -42,7 +42,7 @@ func TestRealScaleMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("账本占内存 %s，存盘 %s，读回 %s", Plain(int64(m.HeapAlloc)), t1.Sub(t0).Round(time.Millisecond), time.Since(t1).Round(time.Millisecond))
-	if m.HeapAlloc > 40<<20 {
+	if m.HeapAlloc > 20<<20 {
 		t.Fatal("太占内存")
 	}
 	runtime.KeepAlive(l)

@@ -7,6 +7,8 @@ func init() {
 		"%s（由%s启动）":        "%s (started by %s)",
 		"Windows 系统服务（%s）": "Windows service (%s)",
 
+		"没有做完，请再试一次": "That didn't finish. Please try again",
+
 		"开始菜单": "Start menu", "Windows 小组件": "Windows Widgets", "Windows 设置": "Windows Settings", "任务管理器": "Task Manager", "Windows 组件": "Windows component",
 		"Windows 诊断记录": "Windows diagnostics", "Windows 错误报告": "Windows Error Reporting", "系统还原": "System Restore", "磁盘清理": "Disk Cleanup", "Windows 磁盘整理": "Windows drive optimization", "打印服务": "Print service",
 		"Windows 的 .NET 组件": "Windows .NET components", "Windows 应用商店": "Microsoft Store", "截图工具": "Snipping Tool", "记事本": "Notepad", "画图": "Paint", "照片": "Photos", "手机连接": "Phone Link",

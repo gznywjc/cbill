@@ -25,6 +25,7 @@ type winShell struct {
 	home string
 	mu   sync.Mutex
 	soft map[string]Soft // 上次列出的软件，取图标时用
+	far  *far            // 要动用系统外壳的活交给它；空着就自己做
 }
 
 func newWinShell() *winShell {
@@ -234,6 +235,11 @@ var (
 )
 
 func (s *winShell) Product(p string) (string, bool) {
+	if ext(p) == ".msi" {
+		if r, ok := s.far.call(farAsk{Do: "product", Path: p}); ok {
+			return r.Name, r.Setup
+		}
+	}
 	name, setup := "", false
 	switch ext(p) {
 	case ".exe":
@@ -351,6 +357,9 @@ var pChange = shell32.NewProc("SHChangeNotify")
 
 // 只进回收站：如果系统说这一项放不进去（比如太大），就整个取消，绝不悄悄直接删掉
 func (s *winShell) Recycle(p string) (Moved, error) {
+	if r, ok := s.far.call(farAsk{Do: "recycle", Path: p}); ok {
+		return r.Moved, r.err()
+	}
 	m := Moved{From: p}
 	err := errors.New(tr("没能移到回收站，可能有文件正在用"))
 	onSTA(func() {
@@ -406,6 +415,9 @@ func (s *winShell) Recycle(p string) (Moved, error) {
 }
 
 func (s *winShell) Restore(m Moved) error {
+	if r, ok := s.far.call(farAsk{Do: "restore", Path: m.From, Bin: m.Bin}); ok {
+		return r.err()
+	}
 	name := base(m.Bin)
 	if m.Bin == "" || !strings.HasPrefix(strings.ToLower(m.Bin), `c:\$recycle.bin\`) || !strings.HasPrefix(strings.ToUpper(name), "$R") {
 		return errors.New(tr("找不到它在回收站里的位置，请打开回收站还原"))
@@ -497,6 +509,9 @@ var (
 )
 
 func (s *winShell) Icon(key string) (out []byte) {
+	if r, ok := s.far.call(farAsk{Do: "icon", Path: key}); ok {
+		return r.PNG
+	}
 	var icon uintptr
 	onSTA(func() {
 		switch {

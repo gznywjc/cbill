@@ -19,7 +19,7 @@ var cjk = regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
 // 界面上会出现的每一句中文，都要在 english.go 里有对应的英文。
 // 加了新词条却没写英文时，这里会列出来。
 func TestEverythingHasEnglish(t *testing.T) {
-	skip := map[string]bool{"main_other.go": true, "selftest_windows.go": true, "window_windows.go": true, "etw_windows.go": true, "who_windows.go": true, "selftest_who_windows.go": true, "state.go": true} // 自测、日志用的不翻
+	skip := map[string]bool{"main_other.go": true, "selftest_windows.go": true, "window_windows.go": true, "etw_windows.go": true, "who_windows.go": true, "selftest_who_windows.go": true, "mem_windows.go": true, "state.go": true} // 自测、日志用的不翻
 	files, _ := os.ReadDir(".")
 	fs := token.NewFileSet()
 	for _, f := range files {
