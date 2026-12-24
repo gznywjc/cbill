@@ -182,6 +182,7 @@ dd{overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 
 /* 第一次打开 */
 #hello{position:fixed;inset:0;background:var(--bg);z-index:18;overflow:auto;display:grid;place-items:center;padding:24px}
+#hello:focus-visible{outline:none}
 #hello>div{width:min(620px,100%)}
 #hello h1{font-size:25px;line-height:1.4}
 #hello p{color:var(--ink2);margin-top:6px}
@@ -582,6 +583,7 @@ let greeted=false;
 function hello(){ // 第一次打开：先告诉他能腾出多少，再问要不要装好
   const box=$('#hello');if(!S||S.phase!=='run'||!S.new||greeted){if(!box.hidden){box.hidden=true;$('#app').inert=false}return}
   const first=box.hidden;box.hidden=false;if(first){$('#app').inert=true;box.focus();K.load();Setup.load().then(hello)}
+  const same=JSON.stringify([K.rows(),Setup.v,size(S.free)]);if(!first&&same===box.dataset.same)return;box.dataset.same=same; // 没变就不重画，免得正要点的按钮换了一个
   const rows=el('div','block');for(const [t,note,n,wait] of K.rows())rows.append(el('div','row',el('span','grow',el('div','t',t),el('div','s',note)),el('span','num',wait?el('span','dim',T('正在算')):size(n))));
   const end=async()=>{greeted=true;hello();try{await call('/api/met',{})}catch(e){}};
   const can=Setup.v.can&&!Setup.v.installed,use=btn(can?T('先不装，直接用'):T('开始用'),end,can?'':'main');
