@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"strings"
 	"unicode/utf16"
 )
 
@@ -17,6 +18,8 @@ const (
 	mftExtend = 11 // $Extend，里面是文件系统自己的东西
 	mftFirst  = 24 // 前面这些编号留给文件系统自己
 	noBucket  = ^uint32(0)
+
+	spareParts = `C:\Windows\WinSxS\`
 )
 
 type mftRun struct{ vcn, lcn, n int64 }
@@ -296,6 +299,7 @@ func scanMFT(vol io.ReaderAt, drive string, tick func(files int)) (*Ledger, erro
 		name string
 	}
 	tops, late := map[uint32]string{}, map[uint32]named{} // 直接放在盘根目录下的；名字写在别处的
+	alts := map[uint32][]uint32{}                         // 同一个文件还放在哪几个文件夹里（硬链接）
 	seen, files, broken := 0, 0, 0
 	put := func(i, parent uint32, name string) {
 		up[i] |= parent | live
@@ -337,11 +341,15 @@ func scanMFT(vol io.ReaderAt, drive string, tick func(files int)) (*Ledger, erro
 			switch kind {
 			case 0x30:
 				v := inside(a)
-				if parent != 0 || len(v) < 66 || v[65] == 2 || len(v) < 66+int(v[64])*2 { // 2 是给老程序看的短名字
+				if len(v) < 66 || v[65] == 2 || len(v) < 66+int(v[64])*2 { // 2 是给老程序看的短名字
 					return
 				}
 				if p := binary.LittleEndian.Uint64(v) & recMask; p < uint64(count) {
-					parent, name = uint32(p), v[66:66+int(v[64])*2]
+					if parent == 0 {
+						parent, name = uint32(p), v[66:66+int(v[64])*2]
+					} else if uint32(p) != parent && len(alts[at]) < 8 {
+						alts[at] = append(alts[at], uint32(p))
+					}
 				}
 			case 0x80:
 				if a[8] == 0 || binary.LittleEndian.Uint64(a[16:]) != 0 { // 小得存在记录里，不另占地方；后续片段的大小已经算在第一段里
@@ -440,6 +448,15 @@ func scanMFT(vol io.ReaderAt, drive string, tick func(files int)) (*Ledger, erro
 		}
 		if files++; size[i] == 0 {
 			continue
+		}
+		// 系统文件同时放在 WinSxS 和它真正的位置，算在真正的位置上；这样 WinSxS 里剩下的才是换下来的旧东西
+		if l := alts[i]; l != nil && strings.HasPrefix(names[k-1], spareParts) {
+			for _, q := range l {
+				if o := place(q); o != noBucket && q != mftRoot && !strings.HasPrefix(names[o-1], spareParts) {
+					k = o
+					break
+				}
+			}
 		}
 		if p == mftRoot {
 			k = 1 + intern(Bucket(drive+`\`+tops[i]))

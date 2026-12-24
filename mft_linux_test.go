@@ -92,6 +92,10 @@ func tryMFT(t *testing.T, cluster string, shred bool) {
 	for i := 1; i < 60; i++ { // 名字多到一条记录放不下
 		os.Link(filepath.Join(mnt, long+"0.bin"), filepath.Join(mnt, fmt.Sprintf("%s%d%s.bin", long, i, strings.Repeat("名", 40))))
 	}
+	put("Windows/WinSxS/amd64_x/a.dll", 3<<20)
+	put("Windows/WinSxS/amd64_old/a.dll", 1<<20) // 换下来的旧的，只在这里有
+	os.MkdirAll(filepath.Join(mnt, "Windows/System32"), 0o755)
+	os.Link(filepath.Join(mnt, "Windows/WinSxS/amd64_x/a.dll"), filepath.Join(mnt, "Windows/System32/a.dll"))
 	if s, err := os.Create(filepath.Join(mnt, "Users/小明/sparse.vhdx")); err == nil {
 		s.Truncate(80 << 20)
 		s.WriteAt(make([]byte, 1<<20), 40<<20)
@@ -118,6 +122,11 @@ func tryMFT(t *testing.T, cluster string, shred bool) {
 		}
 		files++
 		n := x.Blocks * 512
+		if strings.HasPrefix(win, `C:\Windows\WinSxS\amd64_x`) { // 它在 System32 里的那个名字会再遇到
+			delete(want, x.Ino)
+			files--
+			return nil
+		}
 		if x.Blocks*512 < 4096 {
 			n = 0
 		}
