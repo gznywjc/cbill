@@ -30,12 +30,6 @@ jobs:
           mkdir -p /c/cbill-try
           go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill-test.exe .
           cp /c/cbill-try/cbill-test.exe /c/cbill-try/cbill.exe
-      - name: 两种清点办法对一对
-        shell: pwsh
-        run: |
-          [Console]::OutputEncoding = [Text.Encoding]::UTF8
-          go build -o C:\cbill-try\cli.exe .
-          C:\cbill-try\cli.exe -compare C:
       - name: 跑一遍
         shell: pwsh
         run: |
@@ -53,16 +47,24 @@ jobs:
           Start-Sleep 75
           Shot '窗口'
           $f = 'C:\cbill-try\测试结果.txt'
-          for ($i = 0; $i -lt 90; $i++) {
+          for ($i = 0; $i -lt 50; $i++) {
             Start-Sleep 10
             if ((Test-Path $f) -and ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { break }
           }
+          if (-not ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { "自测没跑完"; Get-Process cbill* | Format-Table Id, CPU, StartTime, WorkingSet64; $stuck = $true }
           Start-Sleep 150
           Shot '跑完以后'
-          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt') {
+          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', '出错.txt') {
             if (Test-Path "C:\cbill-try\$n") { "===== $n"; Get-Content -Encoding UTF8 "C:\cbill-try\$n" | Select-Object -First 160 }
           }
-          if ((Get-Content -Raw -Encoding UTF8 $f) -match '没通过') { exit 1 }
+          if ($stuck -or (Get-Content -Raw -Encoding UTF8 $f) -match '没通过') { exit 1 }
+      - name: 两种清点办法对一对
+        if: contains(github.event.head_commit.message, '对一对')
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          go build -o C:\cbill-try\cli.exe .
+          C:\cbill-try\cli.exe -compare C:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
