@@ -355,14 +355,14 @@ func (a *App) save() {
 }
 
 func (a *App) tip() {
-	s := a.eng.B.Sum(1, time.Now())
+	used := a.eng.B.Used(1, time.Now())
 	d := a.eng.B.Days[dayOf(time.Now())]
 	t := trf("C 盘还剩 %s", Plain(d.Free1)) + "\n"
 	switch {
-	case s.Used > 50<<20:
-		t += trf("今天少了 %s", Plain(s.Used))
-	case s.Used < -50<<20:
-		t += trf("今天多出 %s", Plain(-s.Used))
+	case used > 50<<20:
+		t += trf("今天少了 %s", Plain(used))
+	case used < -50<<20:
+		t += trf("今天多出 %s", Plain(-used))
 	default:
 		t += tr("今天没什么变化")
 	}
