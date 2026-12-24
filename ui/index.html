@@ -770,7 +770,7 @@ const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,said:0,view:'
       ['unk',T('还没认出来'),T('说不准是哪个软件的，可以点进去问 AI'),'',null]].map(([k,...x])=>{const l=of(k);return {k,l,n:sum(l),x}}).filter(p=>p.n>0);
     const all=parts.reduce((n,p)=>n+p.n,0);$('#appSay').textContent=T('软件一共占了 C 盘 {0}',size(all));
     const say=this.busy?T('正在加 Windows 应用列表里写着的大小。'):T('Windows 的应用列表里，写着的大小加起来只有 {0}。',size(this.said));
-    const strip=el('div','strip');for(const p of parts){const i=el('i','',p.n/all>.13?p.x[0]:'');i.style.cssText=`flex:${p.n};background:var(--${p.k})`;i.title=p.x[0]+' '+size(p.n);strip.append(i)}
+    const strip=el('div','strip');for(const p of parts){const i=el('i','',p.n/all>.13?el('span','cut',p.x[0]):'');i.style.cssText=`flex:${p.n};background:var(--${p.k})`;i.title=p.x[0]+' '+size(p.n);strip.append(i)}
     const block=el('div','block');
     for(const p of parts){
       const dot=el('i'),op=this.open===p.k;dot.style.background=`var(--${p.k})`;

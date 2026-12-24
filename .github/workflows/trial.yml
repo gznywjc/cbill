@@ -1,0 +1,64 @@
+name: 真机试跑
+
+# 在 GitHub 的 Windows 机器上把整个程序真跑一遍：扫描、记账、清理、卸载、搬家，再看看窗口打不打得开
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: 编译
+        shell: bash
+        run: |
+          windres app.rc -O coff -o rsrc_windows_amd64.syso
+          mkdir -p /c/cbill-try
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill-test.exe .
+          cp /c/cbill-try/cbill-test.exe /c/cbill-try/cbill.exe
+      - name: 跑一遍
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          function Shot($name) {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+            $g = [System.Drawing.Graphics]::FromImage($b)
+            try { $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $b.Save("C:\cbill-try\$name.png") } catch { "截图没成：$_" }
+          }
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
+          Set-Content -NoNewline "$env:LOCALAPPDATA\CBill\lang.txt" 'zh'
+          Start-Process C:\cbill-try\cbill-test.exe
+          Start-Sleep 60
+          Shot '窗口'
+          $f = 'C:\cbill-try\测试结果.txt'
+          for ($i = 0; $i -lt 90; $i++) {
+            Start-Sleep 10
+            if ((Test-Path $f) -and ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { break }
+          }
+          Start-Sleep 150
+          Shot '跑完以后'
+          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt') {
+            if (Test-Path "C:\cbill-try\$n") { "===== $n"; Get-Content -Encoding UTF8 "C:\cbill-try\$n" | Select-Object -First 160 }
+          }
+          if ((Get-Content -Raw -Encoding UTF8 $f) -match '没通过') { exit 1 }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trial-${{ matrix.os }}
+          path: C:\cbill-try\*.*
