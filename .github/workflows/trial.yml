@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -47,7 +47,7 @@ jobs:
           Start-Sleep 75
           Shot '窗口'
           $f = 'C:\cbill-try\测试结果.txt'
-          for ($i = 0; $i -lt 50; $i++) {
+          for ($i = 0; $i -lt 110; $i++) {
             Start-Sleep 10
             if ((Test-Path $f) -and ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { break }
           }

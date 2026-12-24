@@ -14,11 +14,6 @@ import (
 // 搬家的自测：只在给它的那个新建的测试文件夹里自己造文件，在真的文件系统上完整走一遍。
 // 有别的硬盘时，再到那边建一个 cbill_test 文件夹跨盘走一遍，结束清掉。
 
-type tested struct {
-	ok   bool
-	name string
-}
-
 // 能在指定的动作上停掉（当作断电），或顺手做点别的
 type testDisk struct {
 	*winDisk
@@ -51,17 +46,18 @@ type stopHere struct{}
 type moveTest struct {
 	dir, home, into string
 	wine            bool
-	out             []tested
+	tell            func(bool, string)
+	at              time.Time
 	seed            *rand.Rand
 }
 
 func inWine() bool { return ntdll.NewProc("wine_get_version").Find() == nil }
 
-// moveTests 完整走一遍，返回每一项过没过。dir 必须是自测自己新建的、在 C 盘上的文件夹
-func moveTests(dir string) []tested {
+// moveTests 完整走一遍，每一项过没过随时告诉 tell。dir 必须是自测自己新建的、在 C 盘上的文件夹
+func moveTests(dir string, tell func(bool, string)) {
 	os.MkdirAll(dir, 0o755)
 	dir = longName(dir)
-	t := &moveTest{dir: dir, home: dir + `\home`, into: dir + `\另一个 盘`, wine: inWine(), seed: rand.New(rand.NewSource(1))}
+	t := &moveTest{dir: dir, home: dir + `\home`, into: dir + `\另一个 盘`, wine: inWine(), seed: rand.New(rand.NewSource(1)), tell: tell, at: time.Now()}
 	t.all("同一块盘")
 	for _, d := range newWinDisk(dir).Drives() {
 		far := d.Name + `:\cbill_test`
@@ -74,11 +70,11 @@ func moveTests(dir string) []tested {
 		break
 	}
 	os.RemoveAll(dir)
-	return t.out
 }
 
 func (t *moveTest) mark(ok bool, f string, a ...any) {
-	t.out = append(t.out, tested{ok, "搬家：" + fmt.Sprintf(f, a...)})
+	t.tell(ok, fmt.Sprintf("搬家：%s（%.1f 秒）", strings.TrimSpace(fmt.Sprintf(f, a...)), time.Since(t.at).Seconds()))
+	t.at = time.Now()
 }
 
 func (t *moveTest) mover(op func(name, path string)) *Mover {

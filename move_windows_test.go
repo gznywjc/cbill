@@ -19,13 +19,13 @@ func TestMoveOnDisk(t *testing.T) {
 		t.Skip("临时文件夹不在 C 盘")
 	}
 	defer os.RemoveAll(long(dir))
-	for _, x := range moveTests(dir + `\move`) {
-		if x.ok {
-			t.Log("通过", x.name)
+	moveTests(dir+`\move`, func(ok bool, name string) {
+		if ok {
+			t.Log("通过", name)
 		} else {
-			t.Error("没通过", x.name)
+			t.Error("没通过", name)
 		}
-	}
+	})
 }
 
 func TestUserCan(t *testing.T) {
