@@ -31,6 +31,8 @@ type CleanItem struct {
 	Note string `json:"note"`
 	Size int64  `json:"size"`
 	On   bool   `json:"on"`
+	Dev  bool   `json:"dev,omitempty"`  // 只有写代码的人才会有的，界面上放后面
+	Busy string `json:"busy,omitempty"` // 哪个软件正开着，要先关掉才能清
 }
 
 type CleanResult struct {

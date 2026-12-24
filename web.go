@@ -102,6 +102,8 @@ type Web struct {
 	host    Host
 	cleaner Cleaner
 	desk    *Desk
+	mover   *Mover // 搬到别的盘；没有就不提供
+	setup   Setup  // 安装和卸载；没有就不提供
 	key     string // 窗口的钥匙
 	once    string // 打开窗口时用的一次性钥匙，用过就作废
 	mu      sync.Mutex
@@ -313,6 +315,8 @@ func (w *Web) guard(host string) http.Handler {
 		s, err := d.ai.More(strings.Join(texts, "\n"), t.Q)
 		return map[string]string{"text": s}, err
 	})
+	w.moveRoutes(m)
+	w.setupRoutes(m)
 	act("/api/quit", func(ask) error { go func() { time.Sleep(200 * time.Millisecond); w.host.Quit() }(); return nil })
 	m.HandleFunc("GET /api/clean", func(rw http.ResponseWriter, r *http.Request) { reply(rw, w.list(r.URL.Query().Has("fresh"))) })
 	m.HandleFunc("POST /api/clean", func(rw http.ResponseWriter, r *http.Request) {
@@ -383,7 +387,7 @@ func (w *Web) list(fresh bool) []CleanItem {
 	items := []CleanItem{}
 	for _, r := range cleanRules {
 		if n := w.cleaner.Measure(r); n >= 1<<20 {
-			items = append(items, CleanItem{r.ID, tr(r.Name), tr(r.Note), n, r.On})
+			items = append(items, CleanItem{ID: r.ID, Name: tr(r.Name), Note: tr(r.Note), Size: n, On: r.On})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
