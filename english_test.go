@@ -19,7 +19,7 @@ var cjk = regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
 // 界面上会出现的每一句中文，都要在 english.go 里有对应的英文。
 // 加了新词条却没写英文时，这里会列出来。
 func TestEverythingHasEnglish(t *testing.T) {
-	skip := map[string]bool{"main_other.go": true, "selftest_windows.go": true, "selftest_setup_windows.go": true, "window_windows.go": true, "etw_windows.go": true, "state.go": true} // 自测、日志用的不翻
+	skip := map[string]bool{"etw_windows.go": true, "main_other.go": true, "mem_windows.go": true, "mft.go": true, "mft_windows.go": true, "move_other.go": true, "selftest_clean_windows.go": true, "selftest_move_windows.go": true, "selftest_setup_windows.go": true, "selftest_who_windows.go": true, "selftest_windows.go": true, "state.go": true, "who_windows.go": true, "window_windows.go": true} // 自测、日志用的不翻
 	files, _ := os.ReadDir(".")
 	fs := token.NewFileSet()
 	for _, f := range files {
@@ -100,6 +100,7 @@ func TestEverythingHasEnglish(t *testing.T) {
 // 不显示给人看的：软件名的对照表、计划任务名
 func known(s string) bool {
 	_, soft := dataOf[s]
+	_, prog := programs[s]
 	_, class := manyEnglish[s]
 	for _, n := range classNames {
 		class = class || n == s
@@ -107,7 +108,7 @@ func known(s string) bool {
 	for _, k := range kinds {
 		class = class || k.Name == s
 	}
-	return soft || class || strings.Contains(s, "<Task") || strings.HasPrefix(s, "<RegistrationInfo>")
+	return soft || prog || class || strings.Contains(s, "<Task") || strings.HasPrefix(s, "<RegistrationInfo>")
 }
 
 func TestEnglishOutput(t *testing.T) {

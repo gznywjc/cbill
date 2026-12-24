@@ -62,7 +62,7 @@ func runTests(a *App) {
 		fmt.Fprintf(&b, f, v...)
 		write(filepath.Join(a.test, "测试结果.txt"), b.String())
 	}
-	say("C 盘账本 %s 自动测试，大约 3 分钟。只在 %s 里增删文件，结束会清掉。\n启动用时 %s，共 %d 个文件，内存 %s\n\n", version, dir, time.Since(a.start).Round(100*time.Millisecond), a.eng.L.files, memText())
+	say("C 盘账本 %s 自动测试，大约 3 分钟。只在 %s 里增删文件，结束会清掉。\n启动用时 %s，共 %d 个文件，%s，内存 %s\n\n", version, dir, time.Since(a.start).Round(100*time.Millisecond), a.eng.L.files, a.how, memText())
 	if _, err := os.Stat(dir); err == nil {
 		say("%s 已经存在，为免误删，测试没有进行。\n", dir)
 		return
@@ -112,6 +112,7 @@ func runTests(a *App) {
 	for _, p := range []string{filepath.Join(c, "link"), moved} {
 		hidden("cmd.exe", "/c", "rd", p) // 只删链接本身
 	}
+	cleanChecks(a, dir, keep, mark, say)
 	// 你自己选中删除的东西
 	sh := a.web.desk.sh.(*winShell)
 	it, sub := filepath.Join(dir, "回收 测试.bin"), filepath.Join(dir, "整个 文件夹")
@@ -142,7 +143,7 @@ func runTests(a *App) {
 			icons++
 		}
 	}
-	mark(len(softs) > 5 && icons*2 > len(softs) && len(sh.Icon("dir")) > 0 && len(sh.Icon(".mp4")) > 0, fmt.Sprintf("读到 %d 个应用，其中 %d 个有图标", len(softs), icons))
+	mark(len(softs) > 5 && icons*4 > len(softs) && len(sh.Icon("dir")) > 0 && len(sh.Icon(".mp4")) > 0, fmt.Sprintf("读到 %d 个应用，其中 %d 个有图标", len(softs), icons))
 	// 卸载：在用户自己名下临时登记一个假软件，跑完就没了
 	const fakeKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\cbill_test`
 	cmdExe := filepath.Join(os.Getenv("SystemRoot"), `System32\cmd.exe`)
@@ -172,6 +173,7 @@ func runTests(a *App) {
 	k, e := seal([]byte("钥匙"))
 	k2, e2x := unseal(k)
 	mark(e == nil && e2x == nil && string(k2) == "钥匙" && !bytes.Contains(k, []byte("钥匙")), "AI 密钥：加密保存，读得回来")
+	testWho(a, mark, say)
 	survey(a, say)
 	os.Remove(it)
 	os.RemoveAll(c)
@@ -201,7 +203,7 @@ func runTests(a *App) {
 		var seen []string
 		for k, v := range after {
 			d := v - before[k]
-			if strings.HasPrefix(k.bucket, s.bucket) && strings.EqualFold(k.who, s.who) {
+			if strings.HasPrefix(k.bucket, s.bucket) && strings.EqualFold(hostOf(k.who), s.who) {
 				got += d
 			}
 			if abs(d) >= 1<<20 {

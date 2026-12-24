@@ -38,7 +38,7 @@ func fire(t *Trace, data1 uint32, id uint16, pid uint32, data []byte) {
 func TestTraceToOwner(t *testing.T) {
 	a := NewAttr()
 	open := []field{{"Irp", 16}, {"FileObject", 16}, {"IssuingThreadId", 8}, {"CreateOptions", 8}, {"CreateAttributes", 8}, {"ShareAccess", 8}, {"FileName", 1}}
-	tr := &Trace{attr: a, ntRoot: `\Device\HarddiskVolume3`, drive: "C:", self: 99, procs: map[uint32]string{}, ended: map[uint32]time.Time{}, objs: [2]map[uint64]fobj{{}, {}},
+	tr := &Trace{attr: a, ntRoot: `\Device\HarddiskVolume3`, drive: "C:", self: 99, procs: map[uint32]proc{}, ended: map[uint32]time.Time{}, objs: [2]map[uint64]fobj{{}, {}},
 		longs: map[string]string{`C:\Users\ADMINI~1\AppData\Local\Temp`: `C:\Users\Administrator\AppData\Local\Temp`},
 		schemas: map[schemaKey][]field{
 			{true, 1, 0}:   {{"ProcessID", 8}, {"CreateTime", 17}, {"ParentProcessID", 8}, {"MandatoryLabel", 19}, {"ImageName", 1}, {"Extra", 1}},
@@ -46,6 +46,7 @@ func TestTraceToOwner(t *testing.T) {
 			{false, 16, 0}: {{"ByteOffset", 10}, {"Irp", 16}, {"FileObject", 16}, {"FileKey", 16}, {"IssuingThreadId", 8}, {"IOSize", 8}},
 			{false, 26, 0}: {{"Irp", 16}, {"FileObject", 16}, {"FileKey", 16}, {"ExtraInformation", 16}, {"IssuingThreadId", 8}, {"InfoClass", 8}, {"FilePath", 1}},
 		}}
+	a.Name = tr.name
 	sid := []byte{1, 1, 0, 0, 0, 0, 0, 16, 0, 32, 0, 0}
 	fire(tr, guidProc.Data1, 1, 4, cat(u32(77), u64(0), u32(5), sid, w16(`\Device\HarddiskVolume3\py\python.exe`), w16("x")))
 	mk := func(obj uint64, p string) []byte {
@@ -83,11 +84,19 @@ func TestClassicProcess(t *testing.T) {
 	sid := []byte{1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 244, 1, 0, 0}
 	head := cat(u64(0xffff), u32(4312), u32(16008), u32(1), u32(0), u64(7))
 	v4 := cat(head, u32(0), u64(0xffffa), u64(0), sid, []byte("fsutil.exe\x00"), w16("fsutil file createnew"))
-	if p, n := classicProc(v4, 4); p != 4312 || n != "fsutil.exe" {
+	if p, up, n, line := classicProc(v4, 4); p != 4312 || up != 16008 || n != "fsutil.exe" || line != "" { // 普通程序不看命令行
+		t.Fatal(p, up, n, line)
+	}
+	if p, _, n, _ := classicProc(cat(head, u32(0), []byte("smss.exe\x00")), 3); p != 4312 || n != "smss.exe" {
 		t.Fatal(p, n)
 	}
-	if p, n := classicProc(cat(head, u32(0), []byte("smss.exe\x00")), 3); p != 4312 || n != "smss.exe" {
-		t.Fatal(p, n)
+	const web = `"C:\Program Files (x86)\Microsoft\EdgeWebView\Application\1\msedgewebview2.exe" --type=renderer --webview-exe-name=WXWork.exe`
+	long := cat(head, u32(0), u64(0xffffa), u64(0), sid, []byte("msedgewebview2\x00"), w16(web), w16(""))
+	if _, _, n, line := classicProc(long, 4); n != "msedgewebview2.exe" || line != web { // 名字被截短了，从命令行里补全
+		t.Fatal(n, line)
+	}
+	for i := range long {
+		classicProc(long[:i], 4)
 	}
 	for i := range v4 { // 任意截断都不能崩
 		classicProc(v4[:i], 4)
@@ -96,24 +105,24 @@ func TestClassicProcess(t *testing.T) {
 
 func TestNameArrivesLate(t *testing.T) {
 	a := NewAttr()
-	tr := &Trace{attr: a, procs: map[uint32]string{}, ended: map[uint32]time.Time{}}
+	tr := &Trace{attr: a, procs: map[uint32]proc{}, ended: map[uint32]time.Time{}}
 	a.Name = tr.name
 	a.Wrote(`C:\\x`, "进程 4312", prNew, time.Now())
-	tr.learn(4312, "fsutil.exe", 1)
+	tr.learn(4312, 0, "fsutil.exe", "", 1)
 	if w := a.Find([]string{`C:\\x`}, false); w != "fsutil.exe" {
 		t.Fatal(w)
 	}
-	tr.learn(5, "TrustedInstaller.exe", 0)
-	tr.learn(5, "TrustedInstall", 1)
-	if tr.lookup(5) != "TrustedInstaller.exe" {
-		t.Fatal(tr.lookup(5))
+	tr.learn(5, 0, "TrustedInstaller.exe", "", 0)
+	tr.learn(5, 0, "TrustedInstall", "", 1)
+	if tr.who(5) != "TrustedInstaller.exe" {
+		t.Fatal(tr.who(5))
 	}
 }
 
 func TestPidReuse(t *testing.T) {
-	tr := &Trace{attr: NewAttr(), procs: map[uint32]string{}, ended: map[uint32]time.Time{}}
+	tr := &Trace{attr: NewAttr(), procs: map[uint32]proc{}, ended: map[uint32]time.Time{}}
 	const pid = 4000001 // 不可能真实存在的编号
-	tr.learn(pid, "ITERHPGen.exe", 1)
+	tr.learn(pid, 0, "ITERHPGen.exe", "", 1)
 	tr.exited(pid, time.Now())
 	if tr.who(pid) != "ITERHPGen.exe" {
 		t.Fatal("刚退出的还要认得")
@@ -123,7 +132,7 @@ func TestPidReuse(t *testing.T) {
 	if late == "ITERHPGen.exe" {
 		t.Fatal("记错了人")
 	}
-	tr.learn(pid, "wps.exe", 1)
+	tr.learn(pid, 0, "wps.exe", "", 1)
 	if tr.who(pid) != "wps.exe" || tr.name(late) != "wps.exe" {
 		t.Fatal(tr.who(pid), tr.name(late))
 	}

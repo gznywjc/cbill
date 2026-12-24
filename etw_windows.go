@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -31,7 +30,6 @@ var (
 	guidClassic    = syscall.GUID{Data1: 0x3d6fa8d0}
 	sessionName, _ = syscall.UTF16FromString("CBill-Realtime")
 	procSession, _ = syscall.UTF16FromString("CBill-Process")
-	pProcImage     = k32.NewProc("QueryFullProcessImageNameW")
 )
 
 type field struct {
@@ -57,7 +55,7 @@ type Trace struct {
 	drive   string
 	self    uint32
 	pmu     sync.Mutex
-	procs   map[uint32]string
+	procs   map[uint32]proc
 	ended   map[uint32]time.Time // 已经退出的；名字留着备查，但不能再算到它头上
 	aux     uint64               // 第二个会话：只收程序启动
 	auxH    uintptr
@@ -90,9 +88,9 @@ func newProps() []uint64 {
 	put(0, 512)
 	put(40, 1)       // 时间戳用 QPC
 	put(44, 0x20000) // WNODE_FLAG_TRACED_GUID
-	put(48, 64)      // 每块缓冲 64 KB
+	put(48, 32)      // 每块缓冲 32 KB。接收的一方会备下和全部缓冲一样大的内存，所以不能随手给大
 	put(52, 64)
-	put(56, 256)   // 忙的时候最多 16 MB
+	put(56, 256)   // 忙的时候最多 8 MB
 	put(64, 0x100) // 实时模式
 	put(68, 1)     // 每秒送达
 	put(116, 120)
@@ -163,7 +161,7 @@ func (t *Trace) Diag() string {
 }
 
 func startTrace(drive string, a *Attr) (*Trace, error) {
-	t := &Trace{attr: a, drive: drive, self: uint32(os.Getpid()), procs: map[uint32]string{4: "System", 0: "System"}, ended: map[uint32]time.Time{},
+	t := &Trace{attr: a, drive: drive, self: uint32(os.Getpid()), procs: map[uint32]proc{4: {name: "System", key: "System"}, 0: {name: "System", key: "System"}}, ended: map[uint32]time.Time{},
 		objs: [2]map[uint64]fobj{{}, {}}, longs: map[string]string{}, schemas: map[schemaKey][]field{}}
 	var dev [512]uint16
 	if r, _, e := pDosDevice.Call(uintptr(unsafe.Pointer(u16(drive))), uintptr(unsafe.Pointer(&dev[0])), 512); r == 0 {
@@ -211,6 +209,8 @@ func consume(name []uint16, cb func(unsafe.Pointer) uintptr) (uintptr, error) {
 	}
 	go func() {
 		runtime.LockOSThread()
+		th, _, _ := pThisTh.Call()
+		pSetPrio.Call(th, 1) // 电脑忙的时候也及时取走，缓冲小一点也不会漏
 		hs := []uintptr{h}
 		pProcessTrace.Call(uintptr(unsafe.Pointer(&hs[0])), 1, 0, 0)
 		runtime.KeepAlive(log)
@@ -253,77 +253,61 @@ func (t *Trace) onClassic(rec unsafe.Pointer) uintptr {
 	if n == 0 {
 		return 0
 	}
-	if pid, name := classicProc(unsafe.Slice(*(**byte)(unsafe.Pointer(&h[96])), n), h[42]); name != "" {
+	if pid, up, name, line := classicProc(unsafe.Slice(*(**byte)(unsafe.Pointer(&h[96])), n), h[42]); name != "" {
 		if h[45] == 2 {
 			t.exited(pid, time.Now())
 		} else {
-			t.learn(pid, name, 1)
+			t.learn(pid, up, name, line, 1)
 		}
 	}
 	return 0
 }
 
-// 旧式 Process_TypeGroup1 事件（64 位，第 3 版起）
-func classicProc(d []byte, ver uint8) (uint32, string) {
+// 旧式 Process_TypeGroup1 事件（64 位，第 3 版起）：进程号、父进程、程序名、命令行
+func classicProc(d []byte, ver uint8) (pid, up uint32, name, line string) {
 	o := 32 // 进程键 8 + 进程号、父进程、会话、退出码各 4 + 页表 8
 	if ver < 3 || len(d) < o+8 {
-		return 0, ""
+		return
 	}
-	pid := le32(d, 8)
+	id := le32(d, 8)
 	if ver >= 4 {
 		o += 4 // Flags
 	}
 	if len(d) < o+4 {
-		return 0, ""
+		return
 	}
 	if le32(d, o) == 0 {
 		o += 4 // 没有用户信息
 	} else {
 		o += 16 // TOKEN_USER，后面跟 SID
 		if len(d) < o+2 {
-			return 0, ""
+			return
 		}
 		o += 8 + 4*int(d[o+1])
 	}
 	e := o
 	for e < len(d) && d[e] != 0 {
 		if d[e] < 0x20 {
-			return 0, ""
+			return
 		}
 		e++
 	}
 	if e >= len(d) || e == o {
-		return 0, ""
+		return
 	}
-	return pid, string(d[o:e])
-}
-
-func (t *Trace) exited(pid uint32, now time.Time) {
-	t.pmu.Lock()
-	t.ended[pid] = now
-	if len(t.ended) > 500 {
-		for p, at := range t.ended {
-			if now.Sub(at) > 5*time.Minute {
-				delete(t.ended, p)
-				delete(t.procs, p)
+	if name = string(d[o:e]); isHost(name) || len(name) >= 14 { // 别的程序用不着看命令行
+		end := e + 1
+		for end+1 < len(d) && (d[end] != 0 || d[end+1] != 0) {
+			end += 2
+		}
+		line = decode(d[e+1 : min(end, len(d))])
+		if a := splitArgs(line); len(name) >= 14 && len(a) > 0 { // 名字太长会被截短，从命令行里补全
+			if full := exeName(a[0]); samePrefix(full, name) {
+				name = full
 			}
 		}
 	}
-	t.pmu.Unlock()
-}
-
-func (t *Trace) learn(pid uint32, name string, src int) {
-	t.pmu.Lock()
-	if _, gone := t.ended[pid]; gone { // 编号给了新程序，旧名字作废
-		delete(t.ended, pid)
-		delete(t.procs, pid)
-	}
-	// 备用来源的名字可能被截短，不能覆盖完整的
-	if old := t.procs[pid]; src != 1 || !strings.HasPrefix(strings.ToLower(old), strings.ToLower(name)) {
-		t.procs[pid] = name
-	}
-	t.pmu.Unlock()
-	t.named[src].Add(1)
+	return id, le32(d, 12), name, line
 }
 
 func (t *Trace) ProcDiag() string {
@@ -372,41 +356,6 @@ func readOnlyKind(raw []byte) bool {
 	}
 	e := string([]byte{raw[n-8], raw[n-6] | 0x20, raw[n-4] | 0x20, raw[n-2] | 0x20})
 	return e == ".dll" || e == ".exe" || e == ".mui" || e == ".ttf" || e == ".ttc" || e == ".nls" || e == ".pyd" || e == ".pyc" || e == ".sys"
-}
-
-func (t *Trace) lookup(pid uint32) string {
-	t.pmu.Lock()
-	defer t.pmu.Unlock()
-	return t.procs[pid]
-}
-
-const pidPrefix = "进程 "
-
-// 入账时再查一次名字：名字可能比写入事件晚到一会儿
-func (t *Trace) name(who string) string {
-	if s, ok := strings.CutPrefix(who, pidPrefix); ok {
-		if n, err := strconv.Atoi(s); err == nil {
-			if x := t.lookup(uint32(n)); x != "" {
-				return x
-			}
-		}
-	}
-	return who
-}
-
-func (t *Trace) listProcs() {
-	s, err := syscall.CreateToolhelp32Snapshot(syscall.TH32CS_SNAPPROCESS, 0)
-	if err != nil {
-		return
-	}
-	defer syscall.CloseHandle(s)
-	var e syscall.ProcessEntry32
-	e.Size = uint32(unsafe.Sizeof(e))
-	for err = syscall.Process32First(s, &e); err == nil; err = syscall.Process32Next(s, &e) {
-		if e.ProcessID > 4 {
-			t.procs[e.ProcessID] = syscall.UTF16ToString(e.ExeFile[:])
-		}
-	}
 }
 
 // 事件字段的排列随 Windows 版本变化，所以向系统查询，不写死
@@ -532,39 +481,6 @@ func (t *Trace) long(dir string) string {
 	return out
 }
 
-func (t *Trace) who(pid uint32) string {
-	if pid == t.self {
-		return whoSelf
-	}
-	t.pmu.Lock()
-	n, at := t.procs[pid], t.ended[pid]
-	t.pmu.Unlock()
-	if n != "" && (at.IsZero() || time.Since(at) < 3*time.Second) { // 刚退出的，可能还有几条事件在路上
-		return n
-	}
-	// 还活着就直接问系统
-	const limited = 0x1000
-	if h, err := syscall.OpenProcess(limited, false, pid); err == nil {
-		defer syscall.CloseHandle(h)
-		var buf [1024]uint16
-		n := uint32(1024)
-		if r, _, _ := pProcImage.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); r != 0 {
-			name := filepath.Base(syscall.UTF16ToString(buf[:n]))
-			t.learn(pid, name, 2)
-			return name
-		}
-	}
-	return fmt.Sprintf("%s%d", pidPrefix, pid)
-}
-
-// 供主循环调用；查不到名字就返回空
-func (t *Trace) whoMain(pid uint32) string {
-	if n := t.who(pid); !strings.HasPrefix(n, pidPrefix) {
-		return n
-	}
-	return ""
-}
-
 func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 	h := unsafe.Slice((*byte)(rec), 112)
 	pid, id := le32(h, 12), le16(h, 40)
@@ -582,7 +498,7 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 	if !isProc {
 		t.kinds[id].Add(1)
 		switch id {
-		case 12, 14, 16, 18, 26, 27, 30:
+		case 12, 14, 16, 17, 18, 26, 27, 30:
 		default:
 			return 0
 		}
@@ -598,7 +514,7 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 		t.pdiag = d
 		t.pmu.Unlock()
 	}
-	var obj, npid, opts uint64
+	var obj, npid, up, opts, info uint64
 	var raw []byte
 	ok := len(fs) > 0 && parse(data, fs, func(name string, num uint64, str []byte) {
 		switch name {
@@ -608,6 +524,10 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 			opts = num
 		case "ProcessID":
 			npid = num
+		case "ParentProcessID":
+			up = num
+		case "InfoClass":
+			info = num
 		case "FileName", "FilePath", "ImageName":
 			raw = str
 		}
@@ -620,11 +540,11 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 	now := time.Now()
 	if isProc {
 		if s := decode(raw); s != "" {
-			t.learn(uint32(npid), filepath.Base(s), 0)
+			t.learn(uint32(npid), uint32(up), filepath.Base(s), "", 0)
 		}
 		return 0
 	}
-	if t.watch.Load() && id != 14 && id != 16 && t.who(pid) == "cmd.exe" {
+	if t.watch.Load() && id != 14 && id != 16 && strings.EqualFold(hostOf(t.who(pid)), "cmd.exe") {
 		t.pmu.Lock()
 		if len(t.samples) < 14 {
 			t.samples = append(t.samples, fmt.Sprintf("%d %x %s", id, opts, decode(raw)))
@@ -666,6 +586,10 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 			f.done = true
 			t.opened(obj, f)
 			t.attr.Wrote(f.path, t.who(pid), prWrite, now)
+		}
+	case 17: // 只改了大小（19 预留空间，20 文件末尾），没有写入事件：有些程序先占好地方，或者直接在内存里改文件
+		if f, ok := t.obj(obj); ok && !f.done && !f.rel && (info == 19 || info == 20) {
+			t.attr.Wrote(f.path, t.who(pid), prOpen, now)
 		}
 	case 18, 26: // 删除：18 只给文件对象，26 给路径
 		s := decode(raw)

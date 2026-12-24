@@ -28,6 +28,13 @@ var hives = []hive{{"m64", syscall.HKEY_LOCAL_MACHINE, 0x100}, {"m32", syscall.H
 var msiCode = regexp.MustCompile(`^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$`)
 
 func (s *winShell) Apps() []Soft {
+	if r, ok := s.far.call(farAsk{Do: "apps"}); ok && r.Err == "" {
+		out := make([]Soft, len(r.Softs))
+		for i, x := range r.Softs {
+			out[i] = x.open()
+		}
+		return out
+	}
 	used, ran := lastUsed(), prefetch()
 	var out []Soft
 	seen := map[string]bool{}
@@ -486,6 +493,10 @@ func (s *winShell) registered(x Soft) bool {
 }
 
 func (s *winShell) Uninstall(x Soft) error {
+	f := packSoft(x)
+	if r, ok := s.far.call(farAsk{Do: "uninstall", Soft: &f}); ok {
+		return r.err()
+	}
 	if x.Store {
 		if !pkgName.MatchString(x.key) {
 			return errors.New(tr("名字不对，没有卸载"))

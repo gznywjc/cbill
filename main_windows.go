@@ -40,7 +40,13 @@ type App struct {
 	cpuV   [2]time.Duration
 	places []Place
 	placeT time.Time
-	warnT  time.Time
+	memo   Memo   // 提醒说到哪了；只在账本那个循环里动
+	how    string // 第一次是怎么清点的
+	hint   string // 最近一次提醒说的是哪一页
+	next   string // 点了提醒，窗口打开后要去的那一页
+	shown  bool   // 窗口刚才开着
+	rest   func() // 窗口关了，帮手也可以走了
+	faults uint32
 	test   string // 自动测试时，结果写到哪个文件夹
 	own    *winSetup
 	opened time.Time // 窗口进程是什么时候启动的；空着表示没开
@@ -60,8 +66,19 @@ func main() {
 		fmt.Println("文件", l.files, "文件夹", l.DirCount(), "合计", Plain(st.bytes), "读不到", st.denied)
 		return
 	}
+	if len(os.Args) == 3 && os.Args[1] == "-compare" {
+		if err := compareScans(os.Args[2][:2]); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-window" {
 		runWindow()
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "-shell" {
+		runShell()
 		return
 	}
 	setLang(langNow())
@@ -72,14 +89,18 @@ func main() {
 		msgBox(tr("需要管理员权限，才能知道是哪个程序在写 C 盘。\n\n请右键点这个程序，选“以管理员身份运行”。"))
 		return
 	}
-	debug.SetGCPercent(30) // 多花一点点处理器，换更小的内存
+	debug.SetGCPercent(30)                       // 多花一点点处理器，换更小的内存
+	runtime.GOMAXPROCS(min(4, runtime.NumCPU())) // 核多的电脑上，Go 会给每个核都备一份零钱；记账用不着那么多
 	a := &App{jobs: make(chan func()), start: time.Now()}
 	if strings.Contains(strings.ToLower(filepath.Base(exe)), "test") {
 		a.test = filepath.Dir(exe)
 	}
 	a.style.Store(a.look())
-	a.web = NewWeb(a, winCleaner{}, newWinShell(), NewAI(dataDir(), seal, unseal, systemProxy))
-	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onEnd: a.save, isAuto: a.auto.Load,
+	sh := newWinShell()
+	sh.far = newFar()
+	a.web = NewWeb(a, winCleaner{}, sh, NewAI(dataDir(), seal, unseal, systemProxy))
+	a.rest = sh.far.quit
+	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onNote: a.follow, onEnd: a.save, isAuto: a.auto.Load,
 		onAuto: a.flipAuto}
 	a.own = newWinSetup()
 	a.web.setup = a.own
@@ -212,6 +233,7 @@ func (a *App) run() {
 	dir := dataDir()
 	os.MkdirAll(dir, 0o700)
 	a.file = filepath.Join(dir, "ledger.bin")
+	a.memo = loadMemo(a.memoFile())
 	enablePrivileges("SeBackupPrivilege", "SeSystemProfilePrivilege", "SeDebugPrivilege")
 	var err error
 	if a.j, err = openJournal(drive); err != nil {
@@ -231,7 +253,7 @@ func (a *App) run() {
 	}
 	if resume {
 		a.j.next = m.Usn // 接着上次记，关着的时候发生的也补上
-	} else if led, err = scan(drive+`\`, drive, &a.st); err != nil {
+	} else if led, err = a.count(); err != nil {
 		a.die(trf("扫描失败：%v", err))
 		return
 	}
@@ -285,20 +307,36 @@ func (a *App) loop() {
 		if n%30 == 0 {
 			a.eng.A.Prune(now)
 			a.eng.bury(now)
-			a.warn(now)
+			a.remind(now)
 			a.dump()
 		}
+		if on := a.serving(); on != a.shown { // 窗口关了：刚才为它准备的东西全放手
+			if a.shown = on; !on {
+				a.rest()
+				a.places, a.placeT = nil, time.Time{}
+				a.eng.L.Tidy()
+				yield()
+			}
+		}
 		if n%5400 == 0 { // 每 3 小时存一次；正常退出和关机时也会存
+			a.eng.L.Tidy()
 			a.store()
 			yield()
 		} else if n%60 == 0 {
-			if !a.web.Active() {
-				yield()
+			if !a.shown {
+				a.eng.L.Tidy()
+				tidyUp()
 			}
 			a.cpuT = [2]time.Time{a.cpuT[1], now}
 			a.cpuV = [2]time.Duration{a.cpuV[1], cpuTime()}
 		}
 	}
+}
+
+func (a *App) serving() bool {
+	a.web.mu.Lock()
+	defer a.web.mu.Unlock()
+	return a.web.ln != nil
 }
 
 func (a *App) store() error {
@@ -327,37 +365,44 @@ func (a *App) tip() {
 	a.tray.Tip(t)
 }
 
-// 平时不打扰。一小时内少了 5 GB 以上才提醒，而且六小时内最多一次。
-func (a *App) warn(now time.Time) {
-	b := a.eng.B
-	if now.Sub(a.warnT) < 6*time.Hour || a.test != "" {
+func (a *App) remind(now time.Time) {
+	if a.test != "" {
 		return
 	}
-	var before int64
-	for i := len(b.Series) - 1; i >= 0; i-- {
-		if p := b.Series[i]; now.Unix()-p.T <= 3900 {
-			before = max(before, p.Free)
-		}
+	free, _ := freeBytes(drive + `\`)
+	was := a.memo
+	n := a.memo.Next(a.eng.B, free, totalBytes(drive+`\`), now, present())
+	if a.memo != was {
+		a.memo.save(a.memoFile())
 	}
-	d := b.Days[dayOf(now)]
-	if d == nil || before-d.Free1 < 5<<30 {
-		return
+	if n != nil {
+		a.hint = n.Go
+		a.tray.Balloon(n.Title, n.Text)
 	}
-	by, top := map[string]int64{}, ""
-	for _, e := range b.Events {
-		if now.Unix()-e.T <= 3900 {
-			w := Explain(e.Bucket).what
-			if by[w] += e.Delta; by[w] > by[top] {
-				top = w
-			}
-		}
+}
+
+// 点了提醒进来的
+func (a *App) follow() {
+	a.do(func() { a.next = a.hint })
+	a.open()
+}
+
+var (
+	pLastInput = user32.NewProc("GetLastInputInfo")
+	pTicks     = k32.NewProc("GetTickCount")
+	pQuiet     = shell32.NewProc("SHQueryUserNotificationState")
+)
+
+// 人在电脑前，而且没有全屏玩游戏、放映、锁屏
+func present() bool {
+	in := struct{ size, at uint32 }{size: 8}
+	if r, _, _ := pLastInput.Call(uintptr(unsafe.Pointer(&in))); r == 0 {
+		return true
 	}
-	text := tr("点开看看是怎么回事")
-	if top != "" {
-		text = trf("主要是%s，%s", top, Size(by[top]))
-	}
-	a.warnT = now
-	a.tray.Balloon(trf("C 盘一小时内少了 %s", Plain(before-d.Free1)), text)
+	t, _, _ := pTicks.Call()
+	var q uint32
+	r, _, _ := pQuiet.Call(uintptr(unsafe.Pointer(&q)))
+	return uint32(t)-in.at < 120e3 && (r != 0 || q == 5 || q == 7)
 }
 
 func (a *App) self() Self {
@@ -388,6 +433,8 @@ func (a *App) State(days int) State {
 		b.Free(s.Free, now)
 		s.Phase, s.Files, s.Since = "run", a.eng.L.files, b.Since
 		s.Sheet, s.Events, s.Places, s.Self = b.Sum(days, now), LiveEvents(b.Events), a.places, a.self()
+		s.Week, s.Notify, s.New = b.Week(s.Free, now), !a.memo.Off, a.memo.Met == 0
+		s.Go, a.next = a.next, ""
 		if n := len(b.Series); n > 300 && days > 1 { // 画图用不着那么密
 			step := n/300 + 1
 			for i := (n - 1) % step; i < n; i += step {
@@ -399,6 +446,12 @@ func (a *App) State(days int) State {
 	})
 	return s
 }
+
+func (a *App) memoFile() string { return filepath.Join(dataDir(), "notice.json") }
+
+func (a *App) SetNotify(on bool) { a.do(func() { a.memo.Off = !on; a.memo.save(a.memoFile()) }) }
+
+func (a *App) Met() { a.do(func() { a.memo.Met = time.Now().Unix(); a.memo.save(a.memoFile()) }) }
 
 func (a *App) SetAuto(on bool) error {
 	st := a.own.State()
@@ -443,13 +496,13 @@ func (a *App) dump() {
 	}
 	s := a.eng.B.Sum(1, time.Now())
 	me := a.self()
-	var ms runtime.MemStats
-	runtime.ReadMemStats(&ms)
-	_, all := memUse()
+	m := memNow()
 	t := fmt.Sprintf("C 盘账本 %s，已运行 %s\n\n%s自检：CPU 最近 %.3f%%，内存 %s，跟踪事件 %d 个，丢失 %d 个，读不到大小 %d 次，正在盯着 %d 个文件\n　　　%s\n",
-		version, time.Since(a.start).Round(time.Second), s.Text(), me.CPU, Plain(me.Mem), a.tr.Events(), me.Lost, a.eng.noRead, len(a.eng.pend), a.tr.Sources())
-	t += fmt.Sprintf("内存明细：此刻占用 %s，申请过 %s；账本数据 %s，其中文件格子 %d 个、文件夹 %d 个、名字 %s；运行库已还给系统 %s，共要过 %s\n",
-		Plain(me.Mem), Plain(all), Plain(int64(ms.HeapAlloc)), len(a.eng.L.slot), a.eng.L.DirCount(), Plain(int64(len(a.eng.L.names))), Plain(int64(ms.HeapReleased)), Plain(int64(ms.Sys)))
+		version, time.Since(a.start).Round(time.Second), s.Text(), me.CPU, Plain(m.Now), a.tr.Events(), me.Lost, a.eng.noRead, len(a.eng.pend), a.tr.Sources())
+	l := a.eng.L
+	t += fmt.Sprintf("内存明细：%s　　账本：%d 个格子，%d 个文件夹（其中新来的 %d 个），名字原文 %s、压缩后 %s，%d 个位置；最近一分钟现取 %d 次；窗口%s\n",
+		memDetail(), len(l.slot), l.DirCount(), len(l.late), Plain(int64(l.names.Len())), Plain(int64(len(l.names.data)+len(l.names.tail))), len(l.totals), m.Faults-a.faults, map[bool]string{true: "开着", false: "关着"}[a.serving()])
+	a.faults = memNow().Faults
 	t += "\n现在占地方最多的：\n"
 	for i, p := range Places(a.eng.L.totals) {
 		if i == 40 {
@@ -460,7 +513,7 @@ func (a *App) dump() {
 	write(filepath.Join(a.test, "账单-最新.txt"), t)
 	if f, err := os.OpenFile(filepath.Join(a.test, "对账.csv"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
 		d := a.eng.B.Days[dayOf(time.Now())]
-		fmt.Fprintf(f, "%s,剩余 %d MB,已说清 %d MB,没说清 %d MB,CPU %.3f%%,内存 %d MB\r\n", time.Now().Format("15:04:05"), d.Free1>>20, s.Net>>20, (s.Used-s.Net)>>20, me.CPU, me.Mem>>20)
+		fmt.Fprintf(f, "%s,剩余 %d MB,已说清 %d MB,没说清 %d MB,CPU %.3f%%,内存 %d MB\r\n", time.Now().Format("15:04:05"), d.Free1>>20, s.Net>>20, (s.Used-s.Net)>>20, me.CPU, m.Now>>20)
 		f.Close()
 	}
 }

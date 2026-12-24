@@ -1,0 +1,132 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"syscall"
+	"time"
+)
+
+// 按位置读盘
+type volume syscall.Handle
+
+func (v volume) ReadAt(b []byte, at int64) (int, error) {
+	done := 0
+	for done < len(b) {
+		o := syscall.Overlapped{Offset: uint32(at), OffsetHigh: uint32(at >> 32)}
+		var n uint32
+		if err := syscall.ReadFile(syscall.Handle(v), b[done:], &n, &o); err != nil {
+			return done, err
+		}
+		if n == 0 {
+			return done, io.ErrUnexpectedEOF
+		}
+		done, at = done+int(n), at+int64(n)
+	}
+	return done, nil
+}
+
+func quickScan(drive string, st *scanStat) (*Ledger, error) {
+	const sequential = 0x08000000
+	h, err := syscall.CreateFile(u16(`\\.\`+drive), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, sequential, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer syscall.CloseHandle(h)
+	led, err := scanMFT(volume(h), drive, func(n int) { st.files.Store(int64(n)) })
+	if err != nil {
+		return nil, err
+	}
+	st.files.Store(int64(led.files))
+	st.bytes = 0
+	for _, n := range led.totals {
+		st.bytes += n
+	}
+	// 和系统说的已用空间差得离谱，说明哪里读错了
+	free, err := freeBytes(drive + `\`)
+	if err != nil {
+		return nil, err
+	}
+	if used := totalBytes(drive+`\`) - free; st.bytes < used*3/4 || st.bytes > used+used/50+1<<30 {
+		return nil, fmt.Errorf("合计 %s，系统说用了 %s", Plain(st.bytes), Plain(used))
+	}
+	return led, nil
+}
+
+// 第一次清点：先试快的，不行再一个个文件夹看
+func (a *App) count() (*Ledger, error) {
+	from := a.j.next
+	led, err := quickScan(drive, &a.st)
+	if err != nil {
+		a.how = fmt.Sprintf("一个个文件夹看的（快的办法没成：%v）", err)
+		a.st.files.Store(0)
+		a.st.bytes = 0
+		return scan(drive+`\`, drive, &a.st)
+	}
+	a.how = "直接读的总目录"
+	// 刚刚改过的，系统可能还没写回总目录。从变更日志里往回多看一段，把这些重新问一遍大小
+	const page = 4096 // 日志每页开头一定是一条完整的记录
+	if back := (from - 8<<20) &^ (page - 1); back > a.j.first {
+		a.j.next = back
+	} else {
+		a.j.next = a.j.first
+	}
+	back := a.j.next
+	if _, err := a.j.read(1); err != nil {
+		a.j.next = from
+	} else {
+		a.j.next = back
+	}
+	return led, nil
+}
+
+// 两种办法各清点一遍，比比差在哪（-compare，只在开发时用）
+func compareScans(drive string) error {
+	enablePrivileges("SeBackupPrivilege")
+	var a, b scanStat
+	t := time.Now()
+	x, err := quickScan(drive, &a)
+	if err != nil {
+		return err
+	}
+	t1 := time.Since(t)
+	t = time.Now()
+	y, err := scan(drive+`\`, drive, &b)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("读总目录 %s：%d 个文件，%d 个文件夹，%s\n一个个看 %s：%d 个文件，%d 个文件夹，%s，读不到 %d 处\n", t1.Round(time.Millisecond), x.files, x.DirCount(), Plain(a.bytes), time.Since(t).Round(time.Millisecond), y.files, y.DirCount(), Plain(b.bytes), b.denied)
+	n, off := 0, int64(0)
+	for i := uint64(0); i < uint64(max(len(x.slot), len(y.slot))); i++ {
+		if p, q := x.Get(i), y.Get(i); p != q {
+			n++
+			off += abs(p - q)
+		}
+	}
+	fmt.Printf("大小不同的文件 %d 个，相差合计 %s\n", n, Plain(off))
+	type gap struct {
+		b    string
+		p, q int64
+	}
+	var l []gap
+	for k, p := range x.totals {
+		if q := y.totals[k]; p != q {
+			l = append(l, gap{k, p, q})
+		}
+	}
+	for k, q := range y.totals {
+		if _, ok := x.totals[k]; !ok && q != 0 {
+			l = append(l, gap{k, 0, q})
+		}
+	}
+	sort.Slice(l, func(i, j int) bool { return abs(l[i].p-l[i].q) > abs(l[j].p-l[j].q) })
+	for _, g := range l[:min(25, len(l))] {
+		fmt.Printf("%12s  %12s  %s\n", Plain(g.p), Plain(g.q), g.b)
+	}
+	if n > y.files/50 {
+		return errors.New("差得太多")
+	}
+	return nil
+}

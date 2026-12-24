@@ -81,7 +81,7 @@ func (s *winSetup) State() SetupState {
 
 // 装过没有：文件夹是真的（没被转接到别处），里面有我们的记号，程序也在
 func (s *winSetup) note() (n setupNote, ok bool) {
-	if s.root == "" || !realDir(s.dir()) {
+	if s.root == "" || !ownDir(s.dir()) {
 		return
 	}
 	b, err := os.ReadFile(filepath.Join(s.dir(), setupMark))
@@ -146,7 +146,7 @@ func (s *winSetup) install(desktop, auto bool) error {
 func (s *winSetup) place() error {
 	dir := s.dir()
 	made := os.Mkdir(dir, 0o755) == nil
-	if !realDir(dir) {
+	if !ownDir(dir) {
 		return errors.New(tr("安装的文件夹被转到了别的地方"))
 	}
 	if _, err := os.Lstat(filepath.Join(dir, setupMark)); err != nil && !made {
@@ -395,7 +395,6 @@ func (s *winSetup) ours(link string) bool {
 
 var (
 	pRegCreate = adv.NewProc("RegCreateKeyExW")
-	pRegSet    = adv.NewProc("RegSetValueExW")
 	pRegDrop   = adv.NewProc("RegDeleteTreeW")
 )
 
@@ -552,7 +551,7 @@ func (s *winSetup) wipe() {
 		}
 	}
 	s.unregister()
-	if !ok || !realDir(s.dir()) { // 没有记号，就不是我们建的文件夹
+	if !ok || !ownDir(s.dir()) { // 没有记号，就不是我们建的文件夹
 		return
 	}
 	l, _ := filepath.Glob(filepath.Join(s.dir(), "cbill.old*"))
@@ -589,11 +588,9 @@ func eraseData() {
 	}
 }
 
-var pMoveFile = k32.NewProc("MoveFileExW")
-
 // 自己退出以后把这个文件删掉。先跟系统说好下次重启时删，再请命令行等一会儿删，哪个成了都行
 func deleteLater(p string) {
-	pMoveFile.Call(uintptr(unsafe.Pointer(u16(p))), 0, 4)
+	pMoveEx.Call(uintptr(unsafe.Pointer(u16(p))), 0, 4)
 	exe := filepath.Join(sysDir(), "cmd.exe")
 	c := exec.Command(exe)
 	c.Dir = sysDir()
@@ -640,7 +637,7 @@ func startDetached(exe string, args ...string) error {
 }
 
 // 是不是一个实实在在的文件夹：不是链接，也没有被转接到别处
-func realDir(p string) bool {
+func ownDir(p string) bool {
 	h, err := syscall.CreateFile(u16(p), accAttrs, 7, nil, syscall.OPEN_EXISTING, openFlags, 0)
 	if err != nil {
 		return false

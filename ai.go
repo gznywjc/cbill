@@ -79,6 +79,7 @@ type AIView struct {
 	Ready  bool              `json:"ready"`
 	Quiet  bool              `json:"quiet"`
 	Notes  map[string]AINote `json:"notes"`
+	Sites  []AISite          `json:"sites"` // 备好的几家
 }
 
 func (a *AI) View() AIView {
@@ -88,7 +89,7 @@ func (a *AI) View() AIView {
 	for k, v := range a.notes {
 		n[k] = v
 	}
-	return AIView{a.conf.URL, a.conf.Model, a.conf.Key != "", a.conf.URL != "" && a.conf.Model != "", a.conf.Quiet, n}
+	return AIView{a.conf.URL, a.conf.Model, a.conf.Key != "", a.conf.URL != "" && a.conf.Model != "", a.conf.Quiet, n, aiSitesNow()}
 }
 
 // 地址只认 https；http 只允许本机和家里局域网（Ollama、LM Studio 这类）
@@ -223,6 +224,13 @@ func (a *AI) do(method, u, key string, body, out any) error {
 	return nil
 }
 
+type aiFail struct {
+	code int
+	text string
+}
+
+func (e *aiFail) Error() string { return e.text }
+
 func aiError(code int, raw []byte) error {
 	var e struct {
 		Error   any
@@ -245,7 +253,7 @@ func aiError(code int, raw []byte) error {
 	if msg = clip(msg, 160); msg != "" {
 		why += tr("。对方说：") + msg
 	}
-	return errors.New(trf("%s（%d）", why, code))
+	return &aiFail{code, trf("%s（%d）", why, code)}
 }
 
 func clip(s string, n int) string {
@@ -291,6 +299,10 @@ func (a *AI) Chat(msgs ...aiMsg) (string, error) {
 	if c.URL == "" || c.Model == "" {
 		return "", errors.New(tr("还没有配置 AI"))
 	}
+	return a.talk(c, msgs...)
+}
+
+func (a *AI) talk(c AIConf, msgs ...aiMsg) (string, error) {
 	var out struct {
 		Choices []struct{ Message struct{ Content string } }
 	}
