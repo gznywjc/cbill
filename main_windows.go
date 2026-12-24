@@ -131,7 +131,7 @@ func main() {
 func (a *App) blackBox() {
 	p := filepath.Join(dataDir(), "crash.txt")
 	if a.test != "" {
-		p = filepath.Join(a.test, "崩溃.txt")
+		p = filepath.Join(a.test, "crash.txt")
 	}
 	os.MkdirAll(filepath.Dir(p), 0o700)
 	if st, err := os.Stat(p); err == nil && st.Size() > 0 { // 上次的先留一份

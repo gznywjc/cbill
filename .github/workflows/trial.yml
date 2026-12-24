@@ -59,7 +59,7 @@ jobs:
           if (-not ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { "自测没跑完"; $stuck = $true }
           Get-Process cbill-test -ErrorAction Ignore | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "关掉窗口：$($_.CloseMainWindow())" }
           if (-not $stuck) { Start-Sleep 200 }
-          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', '崩溃.txt') {
+          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', 'crash.txt') {
             if (Test-Path "C:\cbill-try\$n") { "===== $n"; Get-Content -Encoding UTF8 "C:\cbill-try\$n" | Select-Object -First 160 }
           }
           "语言设置：$(Get-Content -Raw "$env:LOCALAPPDATA\CBill\lang.txt")"
