@@ -192,7 +192,7 @@ func (t *moveTest) clean(m *Mover) string {
 	bad := ""
 	for _, root := range []string{t.home, t.into} {
 		filepath.WalkDir(long(root), func(p string, _ os.DirEntry, _ error) error {
-			if strings.Contains(p, asideZh) || strings.Contains(p, halfZh) {
+			if strings.Contains(p, tr(asideZh)) || strings.Contains(p, tr(halfZh)) {
 				bad = p
 				return filepath.SkipAll
 			}
@@ -281,7 +281,7 @@ func (t *moveTest) all(tag string) {
 
 	// 复制到一半，原来的变了
 	m = t.mover(func(name, p string) {
-		if name == "rename" && strings.Contains(p, halfZh) {
+		if name == "rename" && strings.Contains(p, tr(halfZh)) {
 			f, _ := os.OpenFile(vid+`\里层\1.txt`, os.O_APPEND|os.O_WRONLY, 0)
 			f.WriteString("changed")
 			f.Close()
@@ -304,8 +304,8 @@ func (t *moveTest) all(tag string) {
 
 	// 断在半路，再打开时收拾
 	for _, x := range []struct{ op, has, src, name string }{
-		{"copy", "2.txt", vid, "复制到一半"}, {"rename", halfZh, vid, "刚核对完"}, {"rename", vid, vid, "目标刚改成正式名字"}, {"drop", asideZh, vid, "删让开的那份之前"},
-		{"copy", "2.txt", soft, "软件数据复制到一半"}, {"link", soft, soft, "软件数据刚让开、入口还没建"}, {"drop", asideZh, soft, "软件数据的入口刚建好"},
+		{"copy", "2.txt", vid, "复制到一半"}, {"rename", tr(halfZh), vid, "刚核对完"}, {"rename", vid, vid, "目标刚改成正式名字"}, {"drop", tr(asideZh), vid, "删让开的那份之前"},
+		{"copy", "2.txt", soft, "软件数据复制到一半"}, {"link", soft, soft, "软件数据刚让开、入口还没建"}, {"drop", tr(asideZh), soft, "软件数据的入口刚建好"},
 	} {
 		want := was
 		if x.src == soft {
