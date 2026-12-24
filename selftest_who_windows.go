@@ -38,7 +38,7 @@ func testWho(a *App, mark func(bool, string), say func(string, ...any)) {
 
 	t := &Trace{procs: map[uint32]proc{}, ended: map[uint32]time.Time{}}
 	t.listProcs()
-	total, plain, pages, lost := 0, 0, 0, 0
+	total, shared, plain, pages, lost := 0, 0, 0, 0, 0
 	seen := map[string]int{}
 	t0 := time.Now()
 	for pid, p := range t.procs {
@@ -51,7 +51,11 @@ func testWho(a *App, mark func(bool, string), say func(string, ...any)) {
 		switch l {
 		case hostSvc:
 			if total++; !strings.Contains(k, ":") {
-				plain++
+				if len(servicesIn(pid)) > 1 { // 几个服务合住一个进程（服务器版的 Windows 都这样），本来就分不开
+					shared++
+				} else {
+					plain++
+				}
 			}
 		case hostWeb:
 			if pages++; strings.EqualFold(k, hostWeb) {
@@ -59,7 +63,7 @@ func testWho(a *App, mark func(bool, string), say func(string, ...any)) {
 			}
 		}
 	}
-	mark(total > 10 && plain*4 < total, fmt.Sprintf("系统服务：%d 个进程，说不清是哪个服务的 %d 个", total, plain))
+	mark(total > 10 && plain*10 <= total, fmt.Sprintf("系统服务：%d 个进程，几个服务合住的 %d 个，说不清的 %d 个", total, shared, plain))
 	mark(lost == 0, fmt.Sprintf("内嵌网页：%d 个进程，说不清是哪个软件的 %d 个", pages, lost))
 	var list []string
 	for s, n := range seen {
