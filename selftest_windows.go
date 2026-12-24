@@ -171,6 +171,7 @@ func runTests(a *App) {
 	k, e := seal([]byte("钥匙"))
 	k2, e2x := unseal(k)
 	mark(e == nil && e2x == nil && string(k2) == "钥匙" && !bytes.Contains(k, []byte("钥匙")), "AI 密钥：加密保存，读得回来")
+	testWho(a, mark, say)
 	survey(a, say)
 	os.Remove(it)
 	os.RemoveAll(c)
@@ -200,7 +201,7 @@ func runTests(a *App) {
 		var seen []string
 		for k, v := range after {
 			d := v - before[k]
-			if strings.HasPrefix(k.bucket, s.bucket) && strings.EqualFold(k.who, s.who) {
+			if strings.HasPrefix(k.bucket, s.bucket) && strings.EqualFold(hostOf(k.who), s.who) {
 				got += d
 			}
 			if abs(d) >= 1<<20 {

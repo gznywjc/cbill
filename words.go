@@ -197,26 +197,3 @@ func Bucket(path string) string {
 	}
 	return pre + `\` + strings.Join(append(rest[:len(rest):len(rest)], ""), `\`)
 }
-
-var programs = map[string]string{
-	"system": "Windows 系统", "svchost.exe": "Windows 系统服务", "explorer.exe": "你自己（文件资源管理器）",
-	"tiworker.exe": "Windows 更新", "trustedinstaller.exe": "Windows 更新", "msiexec.exe": "软件安装程序",
-	"chrome.exe": "Chrome 浏览器", "msedge.exe": "Edge 浏览器", "msedgewebview2.exe": "软件内嵌的浏览器", "msmpeng.exe": "Windows 安全中心",
-	"jianyingpro.exe": "剪映", "wxwork.exe": "企业微信", "wechat.exe": "微信", "weixin.exe": "微信", "wechatappex.exe": "微信小程序",
-	"qq.exe": "QQ", "wps.exe": "WPS", "wpscloudsvr.exe": "WPS 云服务", "promecefpluginhost.exe": "WPS", "wpp.exe": "WPS 演示", "et.exe": "WPS 表格", "searchindexer.exe": "Windows 搜索", "searchprotocolhost.exe": "Windows 搜索",
-	"dwm.exe": "Windows 桌面", "vmmem": "WSL 或虚拟机", "vmmemwsl": "WSL", "vmwp.exe": "WSL 或虚拟机",
-	"python.exe": "Python", "pythonw.exe": "Python", "pip.exe": "pip", "uv.exe": "uv", "node.exe": "Node.js", "git.exe": "Git",
-	"code.exe": "VS Code", "cursor.exe": "Cursor", "powershell.exe": "PowerShell", "pwsh.exe": "PowerShell", "cmd.exe": "命令行",
-	"claude.exe": "Claude", "steam.exe": "Steam", "compactos.exe": "Windows 系统", "wsearch.exe": "Windows 搜索",
-}
-
-func Program(who string) string {
-	if n, ok := programs[strings.ToLower(who)]; ok {
-		return tr(n)
-	}
-	if n, ok := strings.CutPrefix(who, "进程 "); ok {
-		return tr("进程 ") + n
-	}
-	who = tr(who)
-	return strings.TrimSuffix(strings.TrimSuffix(who, ".exe"), ".EXE")
-}
