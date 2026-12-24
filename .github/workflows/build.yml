@@ -60,4 +60,10 @@ jobs:
             echo
             echo "SHA-256：\`$(cut -d' ' -f1 dist/cbill.exe.sha256)\`"
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" dist/cbill.exe dist/cbill.exe.sha256 --title "C 盘账本 / C Drive Ledger $GITHUB_REF_NAME" --notes-file notes.md --prerelease
+          title="C 盘账本 / C Drive Ledger $GITHUB_REF_NAME"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then # 在网页上先建好了发布页，就把程序补进去
+            gh release upload "$GITHUB_REF_NAME" dist/cbill.exe dist/cbill.exe.sha256 --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "$title" --notes-file notes.md --prerelease
+          else
+            gh release create "$GITHUB_REF_NAME" dist/cbill.exe dist/cbill.exe.sha256 --title "$title" --notes-file notes.md --prerelease
+          fi
