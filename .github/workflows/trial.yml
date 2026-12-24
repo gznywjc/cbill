@@ -54,11 +54,12 @@ jobs:
           for ($i = 0; $i -lt 110; $i++) {
             Start-Sleep 10
             if ((Test-Path $f) -and ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { break }
+            if (-not (Get-Process cbill-test -ErrorAction Ignore)) { "程序自己没了"; break }
           }
-          if (-not ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { "自测没跑完"; Get-Process cbill* | Format-Table Id, CPU, StartTime, WorkingSet64; $stuck = $true }
-          Get-Process cbill-test | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "关掉窗口：$($_.CloseMainWindow())" }
-          Start-Sleep 200
-          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', '出错.txt') {
+          if (-not ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { "自测没跑完"; $stuck = $true }
+          Get-Process cbill-test -ErrorAction Ignore | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "关掉窗口：$($_.CloseMainWindow())" }
+          if (-not $stuck) { Start-Sleep 200 }
+          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', '崩溃.txt') {
             if (Test-Path "C:\cbill-try\$n") { "===== $n"; Get-Content -Encoding UTF8 "C:\cbill-try\$n" | Select-Object -First 160 }
           }
           "语言设置：$(Get-Content -Raw "$env:LOCALAPPDATA\CBill\lang.txt")"

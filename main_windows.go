@@ -96,6 +96,7 @@ func main() {
 	if strings.Contains(strings.ToLower(filepath.Base(exe)), "test") {
 		a.test = filepath.Dir(exe)
 	}
+	a.blackBox()
 	a.style.Store(a.look())
 	sh := newWinShell()
 	sh.far = newFar()
@@ -123,6 +124,23 @@ func main() {
 	a.save()
 	if a.tr != nil {
 		a.tr.Stop()
+	}
+}
+
+// 万一自己崩了，把当时的情况留在本机，方便查。不发给任何人
+func (a *App) blackBox() {
+	p := filepath.Join(dataDir(), "crash.txt")
+	if a.test != "" {
+		p = filepath.Join(a.test, "崩溃.txt")
+	}
+	os.MkdirAll(filepath.Dir(p), 0o700)
+	if st, err := os.Stat(p); err == nil && st.Size() > 0 { // 上次的先留一份
+		os.Remove(p + ".old")
+		os.Rename(p, p+".old")
+	}
+	if f, err := os.Create(p); err == nil {
+		debug.SetCrashOutput(f, debug.CrashOptions{})
+		f.Close()
 	}
 }
 
