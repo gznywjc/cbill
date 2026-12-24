@@ -112,6 +112,7 @@ func runTests(a *App) {
 	for _, p := range []string{filepath.Join(c, "link"), moved} {
 		hidden("cmd.exe", "/c", "rd", p) // 只删链接本身
 	}
+	cleanChecks(a, dir, keep, mark, say)
 	// 你自己选中删除的东西
 	sh := a.web.desk.sh.(*winShell)
 	it, sub := filepath.Join(dir, "回收 测试.bin"), filepath.Join(dir, "整个 文件夹")

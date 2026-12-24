@@ -138,7 +138,7 @@ type Around struct {
 type Note struct {
 	Desc string `json:"desc"`           // 这是什么
 	Hint string `json:"hint,omitempty"` // 为什么可以考虑删
-	Tag  string `json:"tag,omitempty"`  // 清理页归类：installer extracted dup partial old
+	Tag  string `json:"tag,omitempty"`  // 清理页归类：installer extracted dup partial chat video old
 
 	Unsure bool `json:"unsure,omitempty"` // 说不出是哪个软件的、做什么用的，可以问 AI
 }

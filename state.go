@@ -31,6 +31,7 @@ type saved struct {
 	Events []Event
 	Since  int64
 	Days   []savedDay
+	Cut    int
 }
 
 type savedDay struct {
@@ -47,8 +48,11 @@ type savedG struct {
 
 const magic = "CBILL007"
 
+// 位置的归类方法（Bucket）改了就加一：旧总账的分类对不上新的，要重新扫一遍，流水照样留着
+var cut = 1
+
 func Save(path string, l *Ledger, b *Bill, m Mark) error {
-	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since}
+	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since, Cut: cut}
 	for k, d := range b.Days {
 		x := savedDay{Day: k, Free0: d.Free0, Free1: d.Free1, From: d.from, Last: d.last}
 		for g, v := range d.G {
@@ -194,6 +198,9 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 			x.G[gkey{g.W, g.B}] = g.V
 		}
 		b.Days[d.Day] = x
+	}
+	if s.Cut != cut {
+		return nil, b, Mark{}, errors.New("归类方法变了，要重新扫描")
 	}
 	return l, b, s.Mark, nil
 }

@@ -445,7 +445,7 @@ func (s *winShell) Erase(p string) CleanResult {
 	return res
 }
 
-// 和 removeTree 一样按句柄核对着删，区别是遇到链接时删掉链接本身（不碰它指向的东西）
+// 和清理规则一样按句柄核对着删，区别是遇到链接时删掉链接本身（不碰它指向的东西）
 func eraseTree(dir, guard string, buf []uint64, res *CleanResult) {
 	fs, ds, _ := readDir(`\\?\`+dir+`\`, buf, true)
 	for _, f := range fs {

@@ -42,15 +42,16 @@ func (d *demo) Who(p string) []string {
 	return topNames(d.b.Writers(strings.ToLower(Bucket(p+`\x`))), 3)
 }
 
-func (d *demo) Measure(r CleanRule) int64 {
+func (d *demo) Busy(r CleanRule) string { return "" }
+func (d *demo) Measure(r CleanRule, _ time.Time) (int64, string) {
 	if d.gone[r.ID] {
-		return 0
+		return 0, ""
 	}
-	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "recycle": 3 << 30}[r.ID]
+	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "recycle": 3 << 30}[r.ID], ""
 }
 func (d *demo) Clean(r CleanRule) CleanResult {
 	time.Sleep(1500 * time.Millisecond)
-	n := d.Measure(r)
+	n, _ := d.Measure(r, time.Time{})
 	d.gone[r.ID] = true
 	return CleanResult{Freed: n, Files: 1200, Skipped: 37}
 }

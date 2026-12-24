@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -381,22 +382,65 @@ func reply(rw http.ResponseWriter, v any) {
 func (w *Web) list(fresh bool) []CleanItem {
 	w.measure.Lock()
 	defer w.measure.Unlock()
-	if !fresh && time.Since(w.itemsAt) < time.Minute {
-		return w.items
+	if fresh || time.Since(w.itemsAt) >= time.Minute {
+		w.items, w.itemsAt = w.weigh(), time.Now()
 	}
+	out := append([]CleanItem{}, w.items...)
+	for i := range out { // 大小可以记一分钟，软件开没开要当场看
+		out[i].Busy = w.cleaner.Busy(*ruleByID(out[i].ID))
+	}
+	return out
+}
+
+const (
+	weighEach = 2500 * time.Millisecond // 一条规则最多量这么久
+	weighAll  = 6 * time.Second         // 全部加起来最多这么久；到点还没量完的，按已经量到的算
+)
+
+func (w *Web) weigh() []CleanItem {
+	stop := time.Now().Add(weighAll)
+	todo := make(chan int)
+	size, fuzzy := make([]int64, len(cleanRules)), make([]string, len(cleanRules))
+	var wg sync.WaitGroup
+	for i := 0; i < min(3, max(1, runtime.NumCPU()/2)); i++ { // 留一半处理器给别的程序
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range todo {
+				until := time.Now().Add(weighEach)
+				if until.After(stop) {
+					until = stop
+				}
+				size[i], fuzzy[i] = w.cleaner.Measure(cleanRules[i], until)
+			}
+		}()
+	}
+	slow := func(r CleanRule) bool { return r.ID == "temp" || r.ID == "oldwin" } // 文件特别多的放最后，不耽误别的
+	for _, last := range []bool{false, true} {
+		for i, r := range cleanRules {
+			if slow(r) == last {
+				todo <- i
+			}
+		}
+	}
+	close(todo)
+	wg.Wait()
 	items := []CleanItem{}
-	for _, r := range cleanRules {
-		if n := w.cleaner.Measure(r); n >= 1<<20 {
-			items = append(items, CleanItem{ID: r.ID, Name: tr(r.Name), Note: tr(r.Note), Size: n, On: r.On})
+	for i, r := range cleanRules {
+		if size[i] >= 1<<20 || fuzzy[i] == "none" {
+			items = append(items, CleanItem{ID: r.ID, Name: tr(r.Name), Note: tr(r.Note), Size: size[i], On: r.On, Dev: r.Dev, Fuzzy: fuzzy[i]})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].On != items[j].On {
-			return items[i].On
+		a, b := items[i], items[j]
+		switch {
+		case a.Dev != b.Dev:
+			return b.Dev
+		case a.On != b.On:
+			return a.On
 		}
-		return items[i].Size > items[j].Size
+		return a.Size > b.Size
 	})
-	w.items, w.itemsAt = items, time.Now()
 	return items
 }
 
@@ -420,6 +464,10 @@ func (w *Web) start(ids []string) bool {
 		var notes []string
 		for _, r := range todo {
 			w.set(func(j *Job) { j.Now = tr(r.Name) })
+			if b := w.cleaner.Busy(r); b != "" { // 页面上看着没开，点的时候可能又开了
+				notes = append(notes, tr(r.Name)+tr("：")+trf("先关掉 %s 再清", b))
+				continue
+			}
 			x := w.cleaner.Clean(r)
 			if x.Note != "" {
 				notes = append(notes, tr(r.Name)+tr("：")+x.Note)
