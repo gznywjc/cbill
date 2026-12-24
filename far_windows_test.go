@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"fmt"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,9 +27,16 @@ func TestFarShell(t *testing.T) {
 	defer s.far.quit()
 	near := newWinShell()
 	pid := func() bool { s.far.mu.Lock(); defer s.far.mu.Unlock(); return s.far.now != nil }
-	want := map[string]int{}
+	size := func(b []byte) string { // 两个进程里画出来的，个别像素会差一点，只比有没有、多大
+		if len(b) == 0 {
+			return "没有"
+		}
+		c, err := png.DecodeConfig(bytes.NewReader(b))
+		return fmt.Sprint(c.Width, c.Height, err)
+	}
+	want := map[string]string{}
 	for _, k := range []string{"dir", ".txt", ".", "a:没有"} {
-		want[k] = len(near.Icon(k))
+		want[k] = size(near.Icon(k))
 	}
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ { // 同时要很多图标，各拿各的
@@ -34,8 +44,8 @@ func TestFarShell(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			k := []string{"dir", ".txt", ".", "a:没有"}[i%4]
-			if a := s.Icon(k); len(a) != want[k] {
-				t.Error(k, len(a), want[k])
+			if a := size(s.Icon(k)); a != want[k] {
+				t.Error(k, a, want[k])
 			}
 		}()
 	}
@@ -68,7 +78,7 @@ func TestFarShell(t *testing.T) {
 	if pid() {
 		t.Error("闲着还不走")
 	}
-	if len(s.Icon("dir")) != len(near.Icon("dir")) || !pid() { // 再要用，重新起一个
+	if size(s.Icon("dir")) != want["dir"] || !pid() { // 再要用，重新起一个
 		t.Error("没有重新起来")
 	}
 	// 干到一半它没了：等着的要收到失败，不能一直等

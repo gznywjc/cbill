@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"unsafe"
@@ -10,7 +9,8 @@ import (
 
 // 和自测是同一套，在真的文件系统上走。Wine 里建不了入口，那几项会改成看“失败时退不退得回去”
 func TestMoveOnDisk(t *testing.T) {
-	dir, err := filepath.EvalSymlinks(t.TempDir())
+	home, _ := os.UserHomeDir() // 放在用户文件夹下面，不放临时文件夹：那里的东西算缓存，本来就不给搬
+	dir, err := os.MkdirTemp(home, "cbill_test")
 	if err != nil {
 		t.Fatal(err)
 	}
