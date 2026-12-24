@@ -131,7 +131,9 @@ func newFake() *fake {
 	f.apps = append(f.apps, Soft{ID: "hs", Name: "炉石传说", Maker: "Blizzard Entertainment", Version: "31.4", Dir: `D:\Hearthstone`, Installed: ago(200), Used: ago(30)},
 		Soft{ID: "cm", Name: "网易云音乐", Maker: "网易公司", Version: "3.1.9", Dir: `D:\CloudMusic`, Installed: ago(210), Used: ago(0), Quiet: true},
 		Soft{ID: "wx", Name: "微信", Maker: "腾讯科技(深圳)有限公司", Version: "4.1.2", Dir: `D:\WeChat`, Installed: ago(260), Used: ago(0)})
+	said := map[string]int64{"ps": 4100, "jy": 2300, "of": 3200, "st": 0, "qq": 990, "bl": 1240, "obs": 610, "7z": 5, "hs": 0, "cm": 520, "wx": 780}
 	for i := range f.apps {
+		f.apps[i].guess = max(f.apps[i].guess, said[f.apps[i].ID]<<20)
 		f.apps[i].Icon = "a:" + f.apps[i].ID
 	}
 	return f
