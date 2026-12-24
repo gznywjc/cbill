@@ -22,6 +22,7 @@ type Mark struct {
 
 type saved struct {
 	Drive  string
+	Rules  int // 归类办法的版本，见 words.go 的 bucketRules
 	Root   uint64
 	Files  int
 	Mark   Mark
@@ -48,7 +49,7 @@ type savedG struct {
 const magic = "CBILL007"
 
 func Save(path string, l *Ledger, b *Bill, m Mark) error {
-	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since}
+	s := saved{Drive: l.drive, Rules: bucketRules, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since}
 	for k, d := range b.Days {
 		x := savedDay{Day: k, Free0: d.Free0, Free1: d.Free1, From: d.from, Last: d.last}
 		for g, v := range d.G {
@@ -166,6 +167,9 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 	var s saved
 	if err := json.Unmarshal(meta, &s); err != nil {
 		return bad(err)
+	}
+	if s.Rules != bucketRules { // 归类的分法变了，每个位置的总数对不上：当成没接上，重新扫一遍，流水照样留着
+		s.Mark = Mark{}
 	}
 	l := NewLedger(s.Drive, s.Root)
 	l.files, l.slot, l.names = s.Files, slot, names

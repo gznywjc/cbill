@@ -12,6 +12,8 @@ import "strings"
 //   verdict clean 能清 / ask 你自己决定 / ok 不用管
 //   clean   能一键清理时，对应 clean.go 里的规则名
 // 从上往下匹配，先写具体的，再写笼统的。
+//
+// 只是想说“这个文件夹是某某软件的”，写到 names.go 里更省事；这里放要专门说明的，和能一键清理的。
 
 type Word struct{ match, what, advice, kind, verdict, clean string }
 
@@ -30,12 +32,37 @@ var words = []Word{
 	{`c:\windows\temp`, "软件用过的临时文件", "三天前的可以清", "cache", "clean", "temp"},
 	{`c:\windows\winsxs`, "Windows 系统本体", "别动", "sys", "ok", ""},
 	{`c:\windows\logs`, "Windows 日志", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\systemtemp`, "Windows 自己用的临时文件", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\serviceprofiles`, "Windows 后台服务的数据和缓存", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\fonts`, "电脑里装的字体", "别手动删，去“设置 → 个性化 → 字体”里卸载", "sys", "ok", ""},
+	{`c:\windows\assembly`, "很多软件都要用的 .NET 运行库", "别删，删了很多软件会打不开", "sys", "ok", ""},
+	{`c:\windows\microsoft.net`, "很多软件都要用的 .NET 运行库", "别删，删了很多软件会打不开", "sys", "ok", ""},
+	{`c:\windows\minidump`, "蓝屏时留下的记录", "用来查蓝屏的原因，可以用系统自带的“磁盘清理”来清", "sys", "ok", ""},
+	{`c:\windows\livekernelreports`, "硬件或驱动出错时留下的记录", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\prefetch`, "让软件打开得更快的记录", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\panther`, "安装和升级 Windows 时的记录", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\csc`, "网络文件夹在这台电脑上的副本", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\web`, "Windows 自带的壁纸", "正常，不用管", "sys", "ok", ""},
+	{`c:\windows\system32\driverstore`, "硬件驱动的安装文件", "别手动删，删错了硬件会用不了", "sys", "ok", ""},
+	{`c:\windows\system32\config`, "Windows 的设置都存在这里", "别动", "sys", "ok", ""},
 	{`c:\windows\installer`, "软件的卸载和修复信息", "别删，删了以后软件会卸不掉", "sys", "ok", ""},
 	{`c:\windows`, "Windows 系统本体", "别动", "sys", "ok", ""},
 	{`c:\recovery`, "Windows 恢复环境", "别动", "sys", "ok", ""},
+	{`c:\$winreagent`, "更新 Windows 恢复环境时用的文件", "正常，不用管", "sys", "ok", ""},
+	{`c:\$sysreset`, "重置电脑时留下的记录", "正常，不用管", "sys", "ok", ""},
+	{`c:\$getcurrent`, "升级 Windows 时留下的记录", "正常，不用管", "sys", "ok", ""},
+	{`c:\config.msi`, "安装软件时的临时文件", "装完会自己消失", "sys", "ok", ""},
 	{`c:\programdata\microsoft\search`, "Windows 搜索的索引", "正常，不用管", "sys", "ok", ""},
 	{`c:\programdata\microsoft\windows defender`, "Windows 安全中心的病毒库", "正常，不用管", "sys", "ok", ""},
 	{`c:\programdata\microsoft\visualstudio`, "Visual Studio 的安装缓存", "卸载或修改 Visual Studio 时要用，别动", "app", "ok", ""},
+	{`c:\programdata\microsoft\windows\wer`, "软件出错时留下的记录", "正常，不用管", "sys", "ok", ""},
+	{`\appdata\local\microsoft\windows\wer`, "软件出错时留下的记录", "正常，不用管", "sys", "ok", ""},
+	{`\appdata\local\microsoft\windows\inetcache`, "Outlook 和老软件看网页留下的缓存", "正常，不用管", "sys", "ok", ""},
+	{`\appdata\local\microsoft\windows\webcache`, "Windows 记网页缓存用的数据库", "正常，不用管", "sys", "ok", ""},
+	{`\appdata\local\microsoft\windows\explorer`, "图片和文件的缩略图", "正常，不用管", "sys", "ok", ""},
+	{`\appdata\local\microsoft\windows\fonts`, "你自己装的字体", "别手动删，去“设置 → 个性化 → 字体”里卸载", "sys", "ok", ""},
+	{`\appdata\roaming\microsoft\windows\start menu`, "开始菜单里的快捷方式", "正常，不用管", "sys", "ok", ""},
+	{`\appdata\roaming\microsoft\windows\recent`, "最近打开过哪些文件的记录", "正常，不用管", "sys", "ok", ""},
 	{`c:\programdata\usoshared`, "Windows 更新的记录", "正常，不用管", "sys", "ok", ""},
 	{`c:\programdata\package cache`, "软件的卸载和修复信息", "别删，删了以后软件会卸不掉", "sys", "ok", ""},
 
@@ -84,26 +111,16 @@ var words = []Word{
 	// 软件存的数据
 	{`\appdata\local\jianyingpro\apps`, "剪映的程序", "更新后旧版本可能还留着", "app", "ok", ""},
 	{`\appdata\local\jianyingpro`, "剪映的草稿和缓存", "草稿也在这里，删之前先进去看清楚", "data", "ok", ""},
-	{`\appdata\roaming\tencent\wxwork`, "企业微信的数据", "聊天记录和文件也在这里，删之前先进去看清楚", "data", "ok", ""},
-	{`\appdata\roaming\tencent\wegame`, "WeGame 的数据", "不玩了可以直接卸载 WeGame", "data", "ok", ""},
-	{`\appdata\roaming\tencent\wechat`, "微信的数据", "聊天记录也在这里，删之前先进去看清楚", "data", "ok", ""},
-	{`\appdata\roaming\tencent\xwechat`, "微信的数据", "聊天记录也在这里，删之前先进去看清楚", "data", "ok", ""},
 	{`\xwechat_files`, "微信的聊天记录和文件", "聊天记录也在这里，删之前先进去看清楚", "data", "ask", ""},
 	{`\wechat files`, "微信的聊天记录和文件", "聊天记录也在这里，删之前先进去看清楚", "data", "ask", ""},
 	{`\wxwork`, "企业微信的聊天记录和文件", "聊天记录和文件也在这里，删之前先进去看清楚", "data", "ask", ""},
 	{`\tencent files`, "QQ 的聊天记录和文件", "聊天记录也在这里，删之前先进去看清楚", "data", "ask", ""},
-	{`\appdata\roaming\tencent`, "腾讯软件的数据", "软件自己的数据，可以先进去看看是哪个", "data", "ok", ""},
-	{`\appdata\local\google`, "Chrome 浏览器的数据", "网页缓存、密码和登录状态都在这里，别整个删", "data", "ok", ""},
-	{`\appdata\local\microsoft\edge`, "Edge 浏览器的数据", "网页缓存、密码和登录状态都在这里，别整个删", "data", "ok", ""},
-	{`\appdata\local\microsoft`, "Windows 和 Office 的数据", "正常，不用管", "data", "ok", ""},
-	{`\appdata\local\packages`, "应用商店软件的数据", "卸载对应的软件时会一起清掉", "data", "ok", ""},
 	{`\appdata\roaming\kingsoft`, "WPS 的数据和备份", "里面有文档备份，删之前先进去看清楚", "data", "ok", ""},
-	{`\appdata\roaming\claude`, "Claude 桌面版的数据", "别手动删", "data", "ok", ""},
 	{`\appdata\local\anthropicclaude`, "Claude 桌面版的程序", "不用了可以直接卸载", "app", "ok", ""},
 	{`\appdata\local\cbill`, "C 盘账本自己", "就是这个软件的记录", "app", "ok", ""},
 
 	// 软件本体
-	{`\windowsapps`, "应用商店装的软件", "不用了可以直接卸载", "app", "ok", ""},
+	{`c:\program files\windowsapps`, "应用商店装的软件", "不用了可以直接卸载", "app", "ok", ""},
 	{`\xboxgames`, "Xbox 游戏", "不玩了可以直接卸载", "app", "ask", ""},
 	{`\steamapps`, "Steam 游戏", "不玩了可以直接卸载", "app", "ask", ""},
 
@@ -114,6 +131,7 @@ var words = []Word{
 	{`\pictures`, "你的图片", "你自己决定", "mine", "ask", ""},
 	{`\music`, "你的音乐", "你自己决定", "mine", "ask", ""},
 	{`\documents`, "你的文档", "你自己决定；有些软件也把数据放在这里", "mine", "ask", ""},
+	{`\saved games`, "游戏存档", "删了进度就没了，要留着", "data", "ok", ""},
 	{`\onedrive`, "OneDrive 同步的文件", "同步的文件，删了云端也会一起删", "mine", "ask", ""},
 }
 
@@ -131,45 +149,178 @@ func spaced(name, tail string) string {
 }
 
 func Explain(bucket string) Word {
-	b := strings.TrimSuffix(strings.ToLower(bucket), `\`) + `\`
-	for _, w := range words {
-		if m := w.match + `\`; strings.HasPrefix(b, m) || m[0] == '\\' && strings.Contains(b, m) {
-			w.what, w.advice = tr(w.what), tr(w.advice)
-			return w
-		}
-	}
-	w := guessWord(bucket)
-	w.what, w.advice = tr(w.what), tr(w.advice)
+	w, _ := look(bucket)
 	return w
 }
 
-func guessWord(bucket string) Word {
-	// 不认识，但至少能说出是哪个软件的
-	p := strings.Split(strings.TrimSuffix(bucket, `\`), `\`)
-	if len(p) >= 2 {
-		switch low := strings.ToLower(p[1]); {
-		case low == "program files" || low == "program files (x86)":
-			if len(p) > 2 {
-				return Word{"", spaced(p[2], "的程序"), "不用了可以直接卸载", "app", "ok", ""}
-			}
-		case p[0] != "~" && strings.HasPrefix(low, "python"):
-			return Word{"", "Python 和它装的包", "不用这个 Python 了，可以整个卸载", "model", "ask", ""}
-		case low == "appdata" && len(p) > 4 && strings.EqualFold(p[3], "Programs"):
-			return Word{"", spaced(p[4], "的程序"), "不用了可以直接卸载", "app", "ok", ""}
-		case low == "programdata" && len(p) > 2:
-			return Word{"", spaced(p[2], "存的数据"), "软件自己的数据，别手动删", "data", "ok", ""}
-		case low == "appdata" && len(p) > 3:
-			return Word{"", spaced(p[3], "存的数据"), "软件自己的数据，别手动删", "data", "ok", ""}
+// 说明一个文件夹，要求有一条正好就是说它的。用在翻文件夹的时候，那里比账本里的位置更深
+func explainHere(place string) (Word, bool) {
+	w, whole := look(place)
+	return w, whole && w.match != "" && (w.match[0] != '\\' || softSpot(strings.ToLower(place)))
+}
+
+// 两张表里都找一遍，谁写得更具体听谁的；一样具体时听词典的。whole：这条说的正好就是这个文件夹，不是它外面的哪一层
+func look(place string) (w Word, whole bool) {
+	place = strings.TrimSuffix(place, `\`)
+	b := strings.ToLower(place) + `\`
+	soft, end := softSpot(b), 0
+	for _, x := range words {
+		if soft && x.match[0] == '\\' && !strings.HasPrefix(x.match, `\appdata\`) { // 软件的数据里也会有叫 downloads、desktop 的，那不是你的
+			continue
 		}
+		if e := matchEnd(b, x.match); e > 0 {
+			w, end = x, e
+			break
+		}
+	}
+	n, e, at := nameOf(b)
+	if at == 'L' && updater(b) != "" {
+		n = nil
+	}
+	switch {
+	case n != nil && e > end:
+		end = e
+		if w = n.word(at, end < len(b)-1); w.match == "" && at == 'F' { // 公司名下没听说过的，至少有个名字
+			p := place[end+1:]
+			if i := strings.IndexByte(p, '\\'); i >= 0 {
+				p = p[:i]
+			}
+			w.what = spaced(p, "的程序")
+		}
+		return w, end == len(b)-1
+	case end > 0:
+	default:
+		w = guessWord(place, at)
+	}
+	w.what, w.advice = tr(w.what), tr(w.advice)
+	return w, end == len(b)-1
+}
+
+// m 是完整的几层文件夹名。对得上就返回它在 b 里到哪为止
+func matchEnd(b, m string) int {
+	if m[0] != '\\' {
+		if len(b) > len(m) && b[:len(m)] == m && b[len(m)] == '\\' {
+			return len(m)
+		}
+		return 0
+	}
+	if strings.HasPrefix(m, `\appdata\`) { // 只会紧跟在用户文件夹后面，不用满篇去找
+		if b[0] == '~' {
+			if e := matchEnd(b[2:], m[1:]); e > 0 {
+				return e + 2
+			}
+		}
+		return 0
+	}
+	for from := 0; ; {
+		i := strings.Index(b[from:], m)
+		if i < 0 {
+			return 0
+		}
+		if from += i + len(m); b[from] == '\\' { // b 总是以 \ 结尾，不会越界
+			return from
+		}
+	}
+}
+
+// 很多软件用同一套更新办法（electron-updater），都把下载的新版安装包放在 AppData\Local 的“名字-updater”里。返回那个名字
+func updater(b string) string {
+	b, _, _ = strings.Cut(strings.TrimPrefix(b, `~\appdata\local\`), `\`)
+	if s, ok := strings.CutSuffix(b, "-updater"); ok {
+		return s
+	}
+	return ""
+}
+
+// 不认识，但至少能从文件夹名说出是哪个软件的
+func guessWord(place string, at byte) Word {
+	p := strings.Split(place, `\`)
+	i := map[byte]int{'F': 2, 'O': 3, 'A': 3, 'P': 2, 'K': 4, 'L': 3, 'R': 3, 'W': 3, 'U': 1}[at]
+	if at == 'F' && p[0] == "~" { // Local\Programs 里的
+		i = 4
+	}
+	if at == 'K' && p[0] != "~" { // ProgramData\Packages 里的
+		i = 3
+	}
+	if i > 0 && len(p) > i {
+		name, low := shortName(p[i]), strings.ToLower(p[i])
+		switch at {
+		case 'F':
+			return Word{"", spaced(name, "的程序"), "不用了可以直接卸载", "app", "ok", ""}
+		case 'O':
+			return Word{"", spaced(name, "共用的程序文件"), "几个软件一起用的，别手动删", "app", "ok", ""}
+		case 'K', 'A': // 发布者.名字_版本_编号，只要中间的名字
+			name, _, _ = strings.Cut(p[i], "_")
+			if _, s, ok := strings.Cut(name, "."); ok && s != "" {
+				name = s
+			}
+			if at == 'A' {
+				return Word{"", spaced(name, "的程序"), "不用了可以直接卸载", "app", "ok", ""}
+			}
+			return Word{"", spaced(name, "存的数据"), "卸载对应的软件时会一起清掉", "data", "ok", ""}
+		case 'L':
+			if s := updater(low + `\`); s != "" {
+				name = name[:len(name)-len("-updater")]
+				for _, r := range []string{`~\appdata\local\`, `~\appdata\roaming\`, `~\appdata\local\programs\`} {
+					if n, e, _ := nameOf(r + s + `\`); n != nil && e == len(r)+len(s) {
+						if name = n.zh; english.Load() {
+							name = n.en
+						}
+						break
+					}
+				}
+				return Word{"-updater", spaced(name, "更新时下载的安装包"), "可以删，下次更新会重新下载", "cache", "ask", ""}
+			}
+			if len(p) > i+1 && strings.EqualFold(p[i+1], "Saved") { // 虚幻引擎做的游戏都这么放
+				return Word{"", spaced(name, "存的数据"), "多半是个游戏，存档也在这里，别手动删", "data", "ok", ""}
+			}
+		case 'W': // 多半是 公司\游戏，后一个名字才认得出来
+			if len(p) > i+1 && !plainDir[strings.ToLower(p[i+1])] {
+				name = p[i+1]
+			}
+			return Word{"", spaced(name, "存的数据"), "多半是游戏的存档，别手动删", "data", "ok", ""}
+		case 'U':
+			if low == ".cache" && len(p) > 2 {
+				return Word{"", spaced(p[2], "存的缓存"), "多半能重新下载，拿不准就先别动", "model", "ask", ""}
+			}
+			if strings.HasPrefix(low, ".") && len(low) > 1 && low != ".cache" {
+				return Word{"", spaced(p[i][1:], "存的数据"), "多半是开发工具或 AI 工具的，别手动删", "model", "ok", ""}
+			}
+		}
+		if at != 'U' {
+			return Word{"", spaced(name, "存的数据"), "软件自己的数据，别手动删", "data", "ok", ""}
+		}
+	}
+	switch {
+	case at == 'K':
+		return Word{"packages", "应用商店软件的数据", "卸载对应的软件时会一起清掉", "data", "ok", ""}
+	case at == 'C' && len(p) > 1 && strings.HasPrefix(strings.ToLower(p[1]), "python"):
+		return Word{"", "Python 和它装的包", "不用这个 Python 了，可以整个卸载", "model", "ask", ""}
 	}
 	return Word{"", "还没认出来的位置", "不确定是什么，先别动", "unk", "unk", ""}
 }
+
+// 看不出是哪个软件的文件夹名
+var plainDir = map[string]bool{"cache": true, "caches": true, "logs": true, "log": true, "config": true, "data": true, "temp": true, "unity": true, "saved": true, "webcache": true, "user data": true, "update": true, "common": true}
+
+// 几家大公司的软件都装在同一个公司文件夹里，要多看一层才知道是哪个
+func isMaker(dir string) bool {
+	switch strings.ToLower(dir) {
+	case "tencent", "bytedance", "alibaba", "baidu", "netease", "kingsoft", "microsoft", "google", "adobe", "autodesk", "jetbrains", "nvidia corporation", "huawei", "lenovo", "asus",
+		"epic games", "ea games", "electronic arts", "ubisoft", "common files":
+		return true
+	}
+	return false
+}
+
+// 归类办法的版本。改了 Bucket 的分法就加一，旧存档会重新扫一遍，已经记下的流水还留着
+const bucketRules = 1
 
 // 归类位置：细到能看出用途，又不至于一堆零碎；同时隐去用户名
 func Bucket(path string) string {
 	p := strings.Split(path, `\`)
 	dirs := p[:len(p)-1] // 去掉文件名
-	if len(dirs) == 1 {  // 直接放在 C 盘根目录的文件，如虚拟内存
+	if len(dirs) < 2 {   // 直接放在 C 盘根目录的文件，如虚拟内存
 		return path
 	}
 	pre, rest := dirs[0], dirs[1:]
@@ -184,8 +335,8 @@ func Bucket(path string) string {
 			if len(rest) > 2 && strings.EqualFold(rest[2], "Temp") {
 				n = 3
 			}
-		case "programdata":
-			if len(rest) > 1 && strings.EqualFold(rest[1], "Microsoft") {
+		case "programdata", "program files", "program files (x86)":
+			if len(rest) > 1 && isMaker(rest[1]) {
 				n = 3
 			}
 		case "downloads", "desktop", "videos", "pictures", "music", "onedrive", "$recycle.bin", "system volume information":

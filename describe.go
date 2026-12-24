@@ -133,6 +133,7 @@ type Around struct {
 	Beside  map[string]Node // 同一个文件夹里的其他东西，键是小写名字
 	Has     func(product string) bool
 	Now     time.Time
+	Soft    bool // 在软件放数据的地方，不是你自己的文件夹
 }
 
 type Note struct {
@@ -210,6 +211,18 @@ var folderNames = map[string]string{
 	"my games": "游戏存档，删了进度就没了", "saved games": "游戏存档，删了进度就没了", "wps cloud files": "WPS 云文档在本机的副本", "blobs": "模型的实际内容", "snapshots": "模型的各个版本",
 }
 
+// 点进软件的数据文件夹以后常见的几层，很多软件都是同一套（浏览器内核、游戏引擎）。只在软件放数据的地方才这么认
+var appFolders = map[string]string{
+	"cache": "缓存，一般删了会重新生成", "caches": "缓存，一般删了会重新生成", "cache2": "网页缓存，删了会重新下载", "code cache": "网页缓存，删了会重新生成", "service worker": "网页缓存，删了会重新下载", "webcache": "网页缓存，删了会重新下载", "htmlcache": "网页缓存，删了会重新下载",
+	"gpucache": "画面加速文件，删了会重新生成", "shadercache": "画面加速文件，删了会重新生成", "grshadercache": "画面加速文件，删了会重新生成", "graphitedawncache": "画面加速文件，删了会重新生成", "dawncache": "画面加速文件，删了会重新生成", "dawngraphitecache": "画面加速文件，删了会重新生成", "dawnwebgpucache": "画面加速文件，删了会重新生成", "deriveddatacache": "虚幻引擎的画面缓存，删了会重新生成",
+	"cachedextensionvsixs": "装插件时下载的安装包，删了不影响用", "cacheddata": "编辑器加快打开用的缓存，删了会重新生成", "workspacestorage": "编辑器记着的每个项目的状态", "globalstorage": "编辑器插件存的数据",
+	"crashpad": "软件崩溃时留下的记录", "crashes": "软件崩溃时留下的记录", "crashreports": "软件崩溃时留下的记录", "crash reports": "软件崩溃时留下的记录", "log": "日志",
+	"indexeddb": "软件存的内容，聊天记录可能也在里面，别删", "local storage": "软件的设置和登录状态，别删", "session storage": "软件没关时的状态", "network": "登录状态，删了要重新登录",
+	"ebwebview": "软件内嵌浏览器的数据，登录状态也在里面", "tdata": "Telegram 的登录状态和缓存",
+	"savegames": "游戏存档，删了进度就没了", "saves": "游戏存档，删了进度就没了", "saved": "游戏的存档、设置和日志",
+	"extensions": "装的插件", "plugins": "装的插件", "backup": "软件自动做的备份", "backups": "软件自动做的备份",
+}
+
 func hub(name string) string { // Hugging Face 缓存：models--BAAI--bge-m3
 	for p, w := range map[string]string{"models--": "Hugging Face 上的模型 %s", "datasets--": "Hugging Face 上的数据集 %s", "spaces--": "Hugging Face 上的应用 %s"} {
 		if r, ok := strings.CutPrefix(name, p); ok {
@@ -229,6 +242,8 @@ func DescribeFolder(n Node, m *Mix, a Around) Note {
 	}
 	if s, ok := folderNames[strings.ToLower(n.Name)]; ok {
 		d.Desc = tr(s)
+	} else if a.Soft {
+		d.Desc = tr(appFolders[strings.ToLower(n.Name)])
 	}
 	inside := Inside(m)
 	switch {
@@ -426,6 +441,9 @@ func GuardOf(p, home string, installed func(string) bool) Guard {
 			}
 			return Guard{mindful, tr(w)}
 		}
+	}
+	if s := precious(`~\` + strings.Join(r, `\`) + `\`); s != "" {
+		return Guard{mindful, tr(s) + strings.TrimSpace(tr("。"))}
 	}
 	if strings.HasPrefix(r[0], ".") {
 		return Guard{mindful, tr("这是开发工具或 AI 工具存的，再用时可能要重新下载或设置。")}

@@ -512,8 +512,23 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		return it
 	}
 	exact := low(strings.Replace(bk, "~", strings.TrimRight(d.sh.Home(), `\`), 1)) == low(p) // 这个文件夹正好是词典里的一条
+	if !exact {
+		if x, ok := explainHere(s); ok { // 比账本分得更细的地方，词典里也可能有
+			w, exact = x, true
+		}
+	}
+	a.Soft = softSpot(strings.ToLower(s) + `\`)
+	if a.Soft && it.Guard.Level == mindful && w.kind == "data" && w.match != "" && w.advice != tr(says[0].advice) {
+		it.Guard.Why = w.advice + strings.TrimSpace(tr("。")) // 聊天记录、存档、草稿这些，删之前说清楚
+	}
+	if exact && w.kind == "data" && a.Soft && appFolders[strings.ToLower(n.Name)] != "" {
+		_, exact = explainHere(s) // 说的是外面那层，而这一层的名字自己就说明了用途，比如“网页缓存”
+	}
 	if exact && !n.Link && w.kind != "unk" {
 		it.Note, it.Clean = Note{Desc: w.what, Unsure: w.match == ""}, w.clean
+		if in := Inside(mix); it.Unsure && in != "" { // 只知道名字，就再说说里面有什么
+			it.Desc += tr("。") + in
+		}
 		if it.Guard.Level == canDelete || w.kind == "model" || w.kind == "cache" {
 			it.Hint = w.advice
 		}
@@ -761,16 +776,40 @@ var shared = func() map[string]bool {
 	return m
 }()
 
-// 名字对不上文件夹名的常见软件。左边是软件名（去掉版本号和空格），右边是它放数据的地方
+// 名字对不上文件夹名的常见软件。左边是软件名（小写，去掉版本号和空格），右边是它放数据的地方。
+// names.go 里有的会自动对上，这里只写对不上的：软件登记的名字和表里不一样，或者数据放在用户文件夹里
 var dataOf = map[string][]string{
-	"微信": {`Tencent\WeChat`, `Tencent\xwechat`, `xwechat_files`, `WeChat Files`}, "企业微信": {`Tencent\WXWork`, `WXWork`},
-	"qq": {`Tencent\QQ`, `Tencent\QQNT`, `Tencent Files`}, "腾讯qq": {`Tencent\QQ`, `Tencent Files`}, "腾讯会议": {`Tencent\WeMeet`}, "qq音乐": {`Tencent\QQMusic`},
-	"网易云音乐": {`NetEase\CloudMusic`}, "炉石传说": {`Blizzard\Hearthstone`}, "暴雪战网": {`Battle.net`, `Blizzard Entertainment`}, "英雄联盟": {`Riot Games`},
-	"剪映专业版": {`JianyingPro`}, "wpsoffice": {`kingsoft`}, "googlechrome": {`Google\Chrome`}, "microsoftedge": {`Microsoft\Edge`},
-	"microsoftvisualstudiocode": {`Code`, `.vscode`}, "夸克": {`Quark`}, "百度网盘": {`baidu\BaiduNetdisk`, `BaiduNetdisk`}, "小黑盒": {`heybox-desktop`, `heybox-desktop-updater`},
-	"搜狗输入法": {`SogouInput`, `SogouPY`}, "飞书": {`LarkShell`, `Feishu`}, "钉钉": {`DingTalk`}, "oppo互联": {`O+Connect`}, "dockerdesktop": {`Docker`}, "迅雷": {`Thunder Network`},
-	"trae": {`Trae`, `.trae`}, "cursor": {`Cursor`, `.cursor`}, "ollama": {`Ollama`, `.ollama`},
-	"哔哩哔哩": {`bilibili`}, "抖音": {`douyin`}, "酷狗音乐": {`KuGou8`},
+	// 腾讯
+	"微信": {`Tencent\WeChat`, `Tencent\xwechat`, `xwechat_files`, `WeChat Files`}, "企业微信": {`Tencent\WXWork`, `WXWork`}, "tim": {`Tencent\TIM`},
+	"qq": {`Tencent\QQ`, `Tencent\QQNT`, `QQ`, `QQEX`, `Tencent Files`}, "腾讯qq": {`Tencent\QQ`, `Tencent Files`}, "腾讯会议": {`Tencent\WeMeet`}, "qq音乐": {`Tencent\QQMusic`},
+	"wegame": {`WeGame`, `Tencent\WeGame`}, "腾讯手游助手": {`Tencent\MobileGamePC`, `TxGameAssistant`}, "应用宝": {`Tencent\Androws`}, "腾讯应用宝": {`Tencent\Androws`},
+	// 字节跳动、阿里、百度、网易
+	"飞书": {`LarkShell`, `Feishu`}, "feishu": {`LarkShell`, `Feishu`}, "lark": {`LarkInternational`, `LarkShell`}, "剪映专业版": {`JianyingPro`}, "剪映": {`JianyingPro`}, "抖音": {`douyin`}, "直播伴侣": {`webcast_mate`}, "抖音直播伴侣": {`webcast_mate`},
+	"钉钉": {`DingTalk`}, "阿里云盘": {`aDrive`}, "千牛工作台": {`AliWorkbench`, `aliim`}, "千牛": {`AliWorkbench`, `aliim`}, "夸克": {`Quark`}, "夸克浏览器": {`Quark`}, "夸克网盘": {`quark-cloud-drive`}, "优酷": {`youku-app`, `youku`}, "优酷客户端": {`youku-app`, `youku`},
+	"百度网盘": {`baidu\BaiduNetdisk`, `BaiduNetdisk`, `BaiduYunKernel`, `BaiduYunGuanjia`}, "百度输入法": {`Baidu\BaiduPinyin`},
+	"网易云音乐": {`NetEase\CloudMusic`}, "uu加速器": {`Netease\UU`}, "网易uu加速器": {`Netease\UU`}, "uu远程": {`GameViewer`, `Netease\GameViewer`}, "网易uu远程": {`GameViewer`, `Netease\GameViewer`}, "网易有道词典": {`Yodao`, `Youdao\Dict`}, "网易有道翻译": {`Yodao`, `Youdao\Dict`},
+	// 听歌、看视频、下载
+	"哔哩哔哩": {`bilibili`}, "哔哩哔哩直播姬": {`livehime`}, "必剪": {`BCUT`, `BcutBilibili`}, "酷狗音乐": {`KuGou8`, `KuGou`}, "酷我音乐": {`kuwodata`, `KWMUSIC`}, "爱奇艺": {`IQIYI Video`, `iQIYI`}, "芒果tv": {`MGTV`, `芒果TV`}, "汽水音乐": {`SodaMusic`, `Soda Music`},
+	"迅雷": {`Thunder Network`, `thunder`, `Thunderx`}, "internetdownloadmanager": {`IDM`},
+	// 办公、输入法
+	"wpsoffice": {`kingsoft`}, "搜狗输入法": {`SogouInput`, `SogouPY`, `SogouPY.users`}, "搜狗拼音输入法": {`SogouInput`, `SogouPY`, `SogouPY.users`}, "搜狗高速浏览器": {`SogouExplorer`, `Sogou\SogouExplorer`}, "讯飞输入法": {`iFlytek\iFlyIME`}, "希沃白板5": {`Seewo\EasiNote5`}, "学习通": {`cxstudy`},
+	"vivo办公套件": {`pcsuite`}, "oppo互联": {`O+Connect`}, "华为手机助手": {`HiSuite`}, "cajviewer": {`TTKN`},
+	// 安全、管家、远程
+	"腾讯电脑管家": {`Tencent\QQPCMgr`, `QQPCMgr`}, "360安全卫士": {`360safe`}, "360安全浏览器": {`360se6`}, "360极速浏览器": {`360Chrome`}, "360极速浏览器x": {`360ChromeX`}, "360压缩": {`360zip`}, "火绒安全软件": {`Huorong`}, "鲁大师": {`Ludashi`}, "2345加速浏览器": {`2345Explorer`}, "驱动人生": {`DriveTheLife`, `DTLSoft`},
+	"联想电脑管家": {`Lenovo\PCManager`}, "华为电脑管家": {`Comms\PCManager`, `Huawei\PCManager`}, "向日葵远程控制": {`Oray`}, "向日葵": {`Oray`}, "雷神加速器": {`leigod`}, "雷神网游加速器": {`leigod`},
+	// 游戏
+	"炉石传说": {`Blizzard\Hearthstone`}, "暴雪战网": {`Battle.net`, `Blizzard Entertainment`}, "battlenet": {`Battle.net`}, "英雄联盟": {`Riot Games`}, "小黑盒": {`heybox-desktop`, `HeyboxDesktop`, `heybox-desktop-updater`}, "米哈游启动器": {`miHoYo`}, "hoyoplay": {`HoYoPlay`, `Cognosphere`},
+	"epicgameslauncher": {`EpicGamesLauncher`, `Epic`}, "ubisoftconnect": {`Ubisoft Game Launcher`}, "eaapp": {`EADesktop`, `EA Desktop`, `Electronic Arts\EA Desktop`}, "rockstargameslauncher": {`Rockstar Games`}, "goggalaxy": {`GOG.com`}, "完美世界竞技平台": {`Wmpvp`, `perfectworldarena`},
+	"雷电模拟器": {`XuanZhi9`, `leidian9`}, "雷电模拟器9": {`XuanZhi9`, `leidian9`}, "bluestacksappplayer": {`BlueStacks_nxt`, `BlueStacks_nxt_cn`, `BlueStacks`}, "mumu模拟器": {`Netease\MuMuPlayer`}, "mumu模拟器12": {`Netease\MuMuPlayer`},
+	// 浏览器、聊天
+	"googlechrome": {`Google\Chrome`}, "googledrive": {`Google\DriveFS`}, "microsoftedge": {`Microsoft\Edge`}, "mozillafirefox": {`Mozilla\Firefox`}, "mozillathunderbird": {`Thunderbird`}, "brave": {`BraveSoftware`}, "opera": {`Opera Software`}, "operastable": {`Opera Software`}, "operagxstable": {`Opera Software\Opera GX Stable`},
+	"zoomworkplace": {`Zoom`}, "yy语音": {`duowan`}, "yy": {`duowan`}, "kook": {`KOOK`, `kaiheila`},
+	// 设计、外设
+	"adobepremierepro": {`Adobe\Premiere Pro`}, "adobeaftereffects": {`Adobe\After Effects`}, "adobelightroomclassic": {`Adobe\Lightroom`}, "adobeacrobat": {`Adobe\Acrobat`}, "davinciresolve": {`Blackmagic Design\DaVinci Resolve`},
+	"logitechghub": {`LGHUB`}, "logicoolghub": {`LGHUB`}, "logioptions+": {`LogiOptionsPlus`}, "razersynapse": {`Razer`}, "corsairicuesoftware": {`Corsair`}, "steelseriesgg": {`SteelSeries`}, "nvidiaapp": {`NVIDIA Corporation\NVIDIA App`},
+	// 开发和 AI 工具
+	"microsoftvisualstudiocode": {`Code`, `.vscode`}, "microsoftvisualstudiocodeinsiders": {`Code - Insiders`, `.vscode-insiders`}, "trae": {`Trae`, `.trae`}, "traecn": {`Trae CN`, `.trae-cn`}, "cursor": {`Cursor`, `.cursor`}, "windsurf": {`Windsurf`, `.windsurf`, `.codeium`}, "qoder": {`Qoder`, `.qoder`}, "kiro": {`Kiro`, `.kiro`}, "codebuddy": {`CodeBuddy`, `.codebuddy`}, "codebuddycn": {`CodeBuddy CN`, `.codebuddycn`},
+	"dockerdesktop": {`Docker`, `.docker`}, "ollama": {`Ollama`, `.ollama`}, "lmstudio": {`LM Studio`, `.lmstudio`}, "cherrystudio": {`CherryStudio`, `.cherrystudio`}, "unityhub": {`UnityHub`}, "oraclevirtualbox": {`.VirtualBox`}, "vmwareworkstation": {`VMware`}, "anaconda3": {`.anaconda`, `.conda`},
 }
 
 // 从安装位置里找出说得上名字的那一层，比如 D:\Games\Hearthstone\bin → hearthstone
@@ -845,6 +884,13 @@ func (d *Desk) match(softs []Soft) {
 			give(best, p)
 		}
 	}
+	known := func(p string) { // 文件夹名和软件名不一样的，查一下 names.go：LarkShell 就是飞书
+		b := strings.ToLower(d.short(p)) + `\`
+		if n, e, _ := nameOf(b); n != nil && e == len(b)-1 && !sayOf(n.say).many {
+			try(p, strings.Trim(n.zh, "《》"))
+			try(p, n.en)
+		}
+	}
 	for _, r := range roots {
 		if low(r) == low(d.sh.Home()) { // 用户文件夹里的只按上面的对照表认，不按名字猜
 			continue
@@ -856,6 +902,7 @@ func (d *Desk) match(softs []Soft) {
 			}
 			p := join(r, n.Name)
 			try(p, n.Name)
+			known(p)
 			if k := plainName(n.Name); k == "packages" || k == "temp" || k == "microsoft" || k == "programs" {
 				continue
 			}
@@ -863,6 +910,7 @@ func (d *Desk) match(softs []Soft) {
 			for _, x := range sub {
 				if x.Dir && !x.Link {
 					try(join(p, x.Name), x.Name)
+					known(join(p, x.Name))
 				}
 			}
 		}
