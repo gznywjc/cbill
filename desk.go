@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -32,6 +33,7 @@ type Shell interface {
 	Origin(path string) string          // 从哪个网站下载的
 	Product(path string) (string, bool) // 程序自带的产品名，以及它是不是安装程序
 	Reveal(path string) error           // 在文件资源管理器里打开并选中
+	Browse(url string) error            // 用平时的浏览器打开网页
 	Recycle(path string) (Moved, error)
 	Restore(m Moved) error
 	Erase(path string) CleanResult
@@ -53,6 +55,8 @@ type Item struct {
 	Kind  string `json:"kind"`
 	Clean string `json:"clean,omitempty"`
 	From  string `json:"from,omitempty"`
+	Move  string `json:"move,omitempty"` // 能搬到别的盘，用哪种搬法
+	Stay  string `json:"stay,omitempty"` // 不能搬，但有话要说
 }
 
 type Listing struct {
@@ -125,24 +129,25 @@ type sized struct {
 }
 
 type Desk struct {
-	sh    Shell
-	mu    sync.Mutex
-	sizes map[string]*sized // 键是小写路径
-	notes map[string]string // 下载来源、产品名，查过就记住
-	gen   int               // 换了文件夹，前一个就不用再算
-	busy  string
-	softs []Soft
-	softT time.Time
-	softB bool
-	finds []Find
-	findT time.Time
-	findB bool
-	task  Task
-	moved []Moved
-	once  sync.Once
-	known []Folder
-	ai    *AI
-	who   func(path string) []string // 账本里记的：是哪些程序在往这里写
+	sh      Shell
+	mu      sync.Mutex
+	sizes   map[string]*sized // 键是小写路径
+	notes   map[string]string // 下载来源、产品名，查过就记住
+	gen     int               // 换了文件夹，前一个就不用再算
+	busy    string
+	canMove bool // 提供“搬到别的盘”
+	softs   []Soft
+	softT   time.Time
+	softB   bool
+	finds   []Find
+	findT   time.Time
+	findB   bool
+	task    Task
+	moved   []Moved
+	once    sync.Once
+	known   []Folder
+	ai      *AI
+	who     func(path string) []string // 账本里记的：是哪些程序在往这里写
 }
 
 func NewDesk(sh Shell) *Desk {
@@ -457,6 +462,9 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 	if !n.Mod.IsZero() {
 		it.Mod = n.Mod.Unix()
 	}
+	if !n.Link && d.canMove {
+		it.Move, it.Stay = MoveHow(p, d.sh.Home(), n.Dir, it.Guard)
+	}
 	s := d.short(p)
 	a := Around{Beside: beside, Has: d.hasSoft, Now: now}
 	probe := p
@@ -492,6 +500,9 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		if low(bk) == low(p) && w.what != "" && w.kind != "unk" { // C 盘最外层的系统文件
 			it.Note = Note{Desc: w.what, Hint: ""}
 		}
+		if r := cleanFile(s); r != nil { // 有清理规则专门管着的文件，比如蓝屏记录
+			it.Note, it.Clean = Note{Desc: tr(r.Name)}, r.ID
+		}
 		if it.Guard.Level != canDelete {
 			it.Hint, it.Tag = "", ""
 		}
@@ -512,8 +523,23 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		return it
 	}
 	exact := low(strings.Replace(bk, "~", strings.TrimRight(d.sh.Home(), `\`), 1)) == low(p) // 这个文件夹正好是词典里的一条
+	if !exact {
+		if x, ok := explainHere(s); ok { // 比账本分得更细的地方，词典里也可能有
+			w, exact = x, true
+		}
+	}
+	a.Soft = softSpot(strings.ToLower(s) + `\`)
+	if a.Soft && it.Guard.Level == mindful && w.kind == "data" && w.match != "" && w.advice != tr(says[0].advice) {
+		it.Guard.Why = w.advice + strings.TrimSpace(tr("。")) // 聊天记录、存档、草稿这些，删之前说清楚
+	}
+	if exact && w.kind == "data" && a.Soft && appFolders[strings.ToLower(n.Name)] != "" {
+		_, exact = explainHere(s) // 说的是外面那层，而这一层的名字自己就说明了用途，比如“网页缓存”
+	}
 	if exact && !n.Link && w.kind != "unk" {
 		it.Note, it.Clean = Note{Desc: w.what, Unsure: w.match == ""}, w.clean
+		if in := Inside(mix); it.Unsure && in != "" { // 只知道名字，就再说说里面有什么
+			it.Desc += tr("。") + in
+		}
 		if it.Guard.Level == canDelete || w.kind == "model" || w.kind == "cache" {
 			it.Hint = w.advice
 		}
@@ -761,16 +787,40 @@ var shared = func() map[string]bool {
 	return m
 }()
 
-// 名字对不上文件夹名的常见软件。左边是软件名（去掉版本号和空格），右边是它放数据的地方
+// 名字对不上文件夹名的常见软件。左边是软件名（小写，去掉版本号和空格），右边是它放数据的地方。
+// appnames.go 里有的会自动对上，这里只写对不上的：软件登记的名字和表里不一样，或者数据放在用户文件夹里
 var dataOf = map[string][]string{
-	"微信": {`Tencent\WeChat`, `Tencent\xwechat`, `xwechat_files`, `WeChat Files`}, "企业微信": {`Tencent\WXWork`, `WXWork`},
-	"qq": {`Tencent\QQ`, `Tencent\QQNT`, `Tencent Files`}, "腾讯qq": {`Tencent\QQ`, `Tencent Files`}, "腾讯会议": {`Tencent\WeMeet`}, "qq音乐": {`Tencent\QQMusic`},
-	"网易云音乐": {`NetEase\CloudMusic`}, "炉石传说": {`Blizzard\Hearthstone`}, "暴雪战网": {`Battle.net`, `Blizzard Entertainment`}, "英雄联盟": {`Riot Games`},
-	"剪映专业版": {`JianyingPro`}, "wpsoffice": {`kingsoft`}, "googlechrome": {`Google\Chrome`}, "microsoftedge": {`Microsoft\Edge`},
-	"microsoftvisualstudiocode": {`Code`, `.vscode`}, "夸克": {`Quark`}, "百度网盘": {`baidu\BaiduNetdisk`, `BaiduNetdisk`}, "小黑盒": {`heybox-desktop`, `heybox-desktop-updater`},
-	"搜狗输入法": {`SogouInput`, `SogouPY`}, "飞书": {`LarkShell`, `Feishu`}, "钉钉": {`DingTalk`}, "oppo互联": {`O+Connect`}, "dockerdesktop": {`Docker`}, "迅雷": {`Thunder Network`},
-	"trae": {`Trae`, `.trae`}, "cursor": {`Cursor`, `.cursor`}, "ollama": {`Ollama`, `.ollama`},
-	"哔哩哔哩": {`bilibili`}, "抖音": {`douyin`}, "酷狗音乐": {`KuGou8`},
+	// 腾讯
+	"微信": {`Tencent\WeChat`, `Tencent\xwechat`, `xwechat_files`, `WeChat Files`}, "企业微信": {`Tencent\WXWork`, `WXWork`}, "tim": {`Tencent\TIM`},
+	"qq": {`Tencent\QQ`, `Tencent\QQNT`, `QQ`, `QQEX`, `Tencent Files`}, "腾讯qq": {`Tencent\QQ`, `Tencent Files`}, "腾讯会议": {`Tencent\WeMeet`}, "qq音乐": {`Tencent\QQMusic`},
+	"wegame": {`WeGame`, `Tencent\WeGame`}, "腾讯手游助手": {`Tencent\MobileGamePC`, `TxGameAssistant`}, "应用宝": {`Tencent\Androws`}, "腾讯应用宝": {`Tencent\Androws`},
+	// 字节跳动、阿里、百度、网易
+	"飞书": {`LarkShell`, `Feishu`}, "feishu": {`LarkShell`, `Feishu`}, "lark": {`LarkInternational`, `LarkShell`}, "剪映专业版": {`JianyingPro`}, "剪映": {`JianyingPro`}, "抖音": {`douyin`}, "直播伴侣": {`webcast_mate`}, "抖音直播伴侣": {`webcast_mate`},
+	"钉钉": {`DingTalk`}, "阿里云盘": {`aDrive`}, "千牛工作台": {`AliWorkbench`, `aliim`}, "千牛": {`AliWorkbench`, `aliim`}, "夸克": {`Quark`}, "夸克浏览器": {`Quark`}, "夸克网盘": {`quark-cloud-drive`}, "优酷": {`youku-app`, `youku`}, "优酷客户端": {`youku-app`, `youku`},
+	"百度网盘": {`baidu\BaiduNetdisk`, `BaiduNetdisk`, `BaiduYunKernel`, `BaiduYunGuanjia`}, "百度输入法": {`Baidu\BaiduPinyin`},
+	"网易云音乐": {`NetEase\CloudMusic`}, "uu加速器": {`Netease\UU`}, "网易uu加速器": {`Netease\UU`}, "uu远程": {`GameViewer`, `Netease\GameViewer`}, "网易uu远程": {`GameViewer`, `Netease\GameViewer`}, "网易有道词典": {`Yodao`, `Youdao\Dict`}, "网易有道翻译": {`Yodao`, `Youdao\Dict`},
+	// 听歌、看视频、下载
+	"哔哩哔哩": {`bilibili`}, "哔哩哔哩直播姬": {`livehime`}, "必剪": {`BCUT`, `BcutBilibili`}, "酷狗音乐": {`KuGou8`, `KuGou`}, "酷我音乐": {`kuwodata`, `KWMUSIC`}, "爱奇艺": {`IQIYI Video`, `iQIYI`}, "芒果tv": {`MGTV`, `芒果TV`}, "汽水音乐": {`SodaMusic`, `Soda Music`},
+	"迅雷": {`Thunder Network`, `thunder`, `Thunderx`}, "internetdownloadmanager": {`IDM`},
+	// 办公、输入法
+	"wpsoffice": {`kingsoft`}, "搜狗输入法": {`SogouInput`, `SogouPY`, `SogouPY.users`}, "搜狗拼音输入法": {`SogouInput`, `SogouPY`, `SogouPY.users`}, "搜狗高速浏览器": {`SogouExplorer`, `Sogou\SogouExplorer`}, "讯飞输入法": {`iFlytek\iFlyIME`}, "希沃白板5": {`Seewo\EasiNote5`}, "学习通": {`cxstudy`},
+	"vivo办公套件": {`pcsuite`}, "oppo互联": {`O+Connect`}, "华为手机助手": {`HiSuite`}, "cajviewer": {`TTKN`},
+	// 安全、管家、远程
+	"腾讯电脑管家": {`Tencent\QQPCMgr`, `QQPCMgr`}, "360安全卫士": {`360safe`}, "360安全浏览器": {`360se6`}, "360极速浏览器": {`360Chrome`}, "360极速浏览器x": {`360ChromeX`}, "360压缩": {`360zip`}, "火绒安全软件": {`Huorong`}, "鲁大师": {`Ludashi`}, "2345加速浏览器": {`2345Explorer`}, "驱动人生": {`DriveTheLife`, `DTLSoft`},
+	"联想电脑管家": {`Lenovo\PCManager`}, "华为电脑管家": {`Comms\PCManager`, `Huawei\PCManager`}, "向日葵远程控制": {`Oray`}, "向日葵": {`Oray`}, "雷神加速器": {`leigod`}, "雷神网游加速器": {`leigod`},
+	// 游戏
+	"炉石传说": {`Blizzard\Hearthstone`}, "暴雪战网": {`Battle.net`, `Blizzard Entertainment`}, "battlenet": {`Battle.net`}, "英雄联盟": {`Riot Games`}, "小黑盒": {`heybox-desktop`, `HeyboxDesktop`, `heybox-desktop-updater`}, "米哈游启动器": {`miHoYo`}, "hoyoplay": {`HoYoPlay`, `Cognosphere`},
+	"epicgameslauncher": {`EpicGamesLauncher`, `Epic`}, "ubisoftconnect": {`Ubisoft Game Launcher`}, "eaapp": {`EADesktop`, `EA Desktop`, `Electronic Arts\EA Desktop`}, "rockstargameslauncher": {`Rockstar Games`}, "goggalaxy": {`GOG.com`}, "完美世界竞技平台": {`Wmpvp`, `perfectworldarena`},
+	"雷电模拟器": {`XuanZhi9`, `leidian9`}, "雷电模拟器9": {`XuanZhi9`, `leidian9`}, "bluestacksappplayer": {`BlueStacks_nxt`, `BlueStacks_nxt_cn`, `BlueStacks`}, "mumu模拟器": {`Netease\MuMuPlayer`}, "mumu模拟器12": {`Netease\MuMuPlayer`},
+	// 浏览器、聊天
+	"googlechrome": {`Google\Chrome`}, "googledrive": {`Google\DriveFS`}, "microsoftedge": {`Microsoft\Edge`}, "mozillafirefox": {`Mozilla\Firefox`}, "mozillathunderbird": {`Thunderbird`}, "brave": {`BraveSoftware`}, "opera": {`Opera Software`}, "operastable": {`Opera Software`}, "operagxstable": {`Opera Software\Opera GX Stable`},
+	"zoomworkplace": {`Zoom`}, "yy语音": {`duowan`}, "yy": {`duowan`}, "kook": {`KOOK`, `kaiheila`},
+	// 设计、外设
+	"adobepremierepro": {`Adobe\Premiere Pro`}, "adobeaftereffects": {`Adobe\After Effects`}, "adobelightroomclassic": {`Adobe\Lightroom`}, "adobeacrobat": {`Adobe\Acrobat`}, "davinciresolve": {`Blackmagic Design\DaVinci Resolve`},
+	"logitechghub": {`LGHUB`}, "logicoolghub": {`LGHUB`}, "logioptions+": {`LogiOptionsPlus`}, "razersynapse": {`Razer`}, "corsairicuesoftware": {`Corsair`}, "steelseriesgg": {`SteelSeries`}, "nvidiaapp": {`NVIDIA Corporation\NVIDIA App`},
+	// 开发和 AI 工具
+	"microsoftvisualstudiocode": {`Code`, `.vscode`}, "microsoftvisualstudiocodeinsiders": {`Code - Insiders`, `.vscode-insiders`}, "trae": {`Trae`, `.trae`}, "traecn": {`Trae CN`, `.trae-cn`}, "cursor": {`Cursor`, `.cursor`}, "windsurf": {`Windsurf`, `.windsurf`, `.codeium`}, "qoder": {`Qoder`, `.qoder`}, "kiro": {`Kiro`, `.kiro`}, "codebuddy": {`CodeBuddy`, `.codebuddy`}, "codebuddycn": {`CodeBuddy CN`, `.codebuddycn`},
+	"dockerdesktop": {`Docker`, `.docker`}, "ollama": {`Ollama`, `.ollama`}, "lmstudio": {`LM Studio`, `.lmstudio`}, "cherrystudio": {`CherryStudio`, `.cherrystudio`}, "unityhub": {`UnityHub`}, "oraclevirtualbox": {`.VirtualBox`}, "vmwareworkstation": {`VMware`}, "anaconda3": {`.anaconda`, `.conda`},
 }
 
 // 从安装位置里找出说得上名字的那一层，比如 D:\Games\Hearthstone\bin → hearthstone
@@ -845,6 +895,13 @@ func (d *Desk) match(softs []Soft) {
 			give(best, p)
 		}
 	}
+	known := func(p string) { // 文件夹名和软件名不一样的，查一下 appnames.go：LarkShell 就是飞书
+		b := strings.ToLower(d.short(p)) + `\`
+		if n, e, _ := nameOf(b); n != nil && e == len(b)-1 && !sayOf(n.say).many {
+			try(p, strings.Trim(n.zh, "《》"))
+			try(p, n.en)
+		}
+	}
 	for _, r := range roots {
 		if low(r) == low(d.sh.Home()) { // 用户文件夹里的只按上面的对照表认，不按名字猜
 			continue
@@ -856,6 +913,7 @@ func (d *Desk) match(softs []Soft) {
 			}
 			p := join(r, n.Name)
 			try(p, n.Name)
+			known(p)
 			if k := plainName(n.Name); k == "packages" || k == "temp" || k == "microsoft" || k == "programs" {
 				continue
 			}
@@ -863,6 +921,7 @@ func (d *Desk) match(softs []Soft) {
 			for _, x := range sub {
 				if x.Dir && !x.Link {
 					try(join(p, x.Name), x.Name)
+					known(join(p, x.Name))
 				}
 			}
 		}
@@ -1044,7 +1103,111 @@ var findKinds = []Find{
 	{ID: "extracted", Name: "已经解压过的压缩包", Why: "旁边就有解压出来的同名文件夹"},
 	{ID: "dup", Name: "重复的文件", Why: "同一个文件夹里有大小一模一样的另一份"},
 	{ID: "partial", Name: "没下载完的文件", Why: "下载中断留下的，打不开"},
+	{ID: "chat", Name: "聊天软件里一年以前的视频和文件", Why: "删了以后，聊天里会打不开这些视频和文件，文字还在"},
+	{ID: "video", Name: "很大的视频和录屏", Why: "看过、传完了的可以删，想留的建议搬到别的盘"},
 	{ID: "old", Name: "一年多没动过的大文件", Why: "不一定没用，先看看再决定"},
+}
+
+const bigVideo = 500 << 20
+
+// 聊天软件把收到的视频和文件按月放，一个月一个文件夹，名字是 2024-05 这样。
+// 只认下面这几个位置里的月份文件夹；聊天记录本身（数据库）不在这些位置里
+var chatSpots = []struct {
+	root, app string
+	subs      []chatSub
+}{
+	{"wechat files", "微信", []chatSub{{`*\FileStorage\Video`, "%s收到的视频"}, {`*\FileStorage\File`, "%s收到的文件"}}}, // 3.x
+	{"xwechat_files", "微信", []chatSub{{`*\msg\video`, "%s收到的视频"}, {`*\msg\file`, "%s收到的文件"}}},                // 4.x
+	{"wxwork", "企业微信", []chatSub{{`*\Cache\Video`, "%s收到的视频"}, {`*\Cache\File`, "%s收到的文件"}}},
+	{"tencent files", "QQ", []chatSub{{`*\nt_qq\nt_data\Video`, "%s收到的视频"}, {`nt_qq\*\nt_data\Video`, "%s收到的视频"}}},
+}
+
+type chatSub struct{ path, name string }
+
+var monthDir = regexp.MustCompile(`^(20\d\d)-(0[1-9]|1[0-2])$`)
+
+func (d *Desk) oldChats(now time.Time) (out []Item) {
+	limit := now.AddDate(-1, 0, 0)
+	roots := append(d.sh.ChatDirs(), join(d.sh.Home(), "xwechat_files"))
+	seen := map[string]bool{}
+	for _, root := range roots {
+		if !validPath(root) || seen[low(root)] { // 搬到别的盘的不占 C 盘，不管
+			continue
+		}
+		seen[low(root)] = true
+		if n, err := d.sh.Real(root); err != nil || !n.Dir || n.Link {
+			continue
+		}
+		for _, spot := range chatSpots {
+			if spot.root != strings.ToLower(base(root)) {
+				continue
+			}
+			var got []Item
+			who := map[string]string{} // 哪个文件夹是哪个账号的
+			for _, sub := range spot.subs {
+				d.descend(root, strings.Split(sub.path, `\`), "", func(dir, account string) {
+					l, _ := d.sh.Read(dir)
+					for _, n := range l {
+						if !n.Dir || n.Link || !monthDir.MatchString(n.Name) {
+							continue
+						}
+						at, _ := time.ParseInLocation("2006-01", n.Name, now.Location())
+						if at.AddDate(0, 1, 0).After(limit) {
+							continue
+						}
+						p := join(dir, n.Name)
+						c, ok := d.sizeOf(p, func() bool { return true })
+						// 有人会直接打开收到的文档接着改，一年内动过的整个月都不列
+						if !ok || c.size < 5<<20 || c.mix.Last.After(limit) {
+							continue
+						}
+						if d.guard(p).Level != mindful { // 应该属于“只能进回收站”的那一类；不是的话，说明位置不对
+							continue
+						}
+						g := Guard{mindful, tr("删了以后，聊天里会打不开这些视频和文件，文字还在。")}
+						who[p] = account
+						got = append(got, Item{Name: trf(sub.name, at.Format(tr("2006 年 1 月"))), Path: p, Dir: true, Size: c.size, Mod: c.mix.Last.Unix(), Icon: "dir", Kind: "data", Guard: g,
+							Note: Note{Desc: tr(spot.app) + tr("：") + Inside(c.mix), Tag: "chat"}})
+					}
+				})
+			}
+			many := map[string]bool{}
+			for _, a := range who {
+				many[a] = true
+			}
+			if len(many) > 1 { // 登过几个账号时要分得清是哪个，但只露最后几位
+				for i := range got {
+					got[i].Name += trf("（账号 …%s）", tail(who[got[i].Path], 4))
+				}
+			}
+			out = append(out, got...)
+		}
+	}
+	return out
+}
+
+// 沿着写好的几层往下找；* 那一层是账号，每个都进去看。遇到链接就不走了
+func (d *Desk) descend(dir string, path []string, account string, f func(dir, account string)) {
+	if len(path) == 0 {
+		f(dir, account)
+		return
+	}
+	l, _ := d.sh.Read(dir)
+	for _, n := range l {
+		if !n.Dir || n.Link || !wild(path[0], n.Name) {
+			continue
+		}
+		a := account
+		if path[0] == "*" {
+			a = n.Name
+		}
+		d.descend(join(dir, n.Name), path[1:], a, f)
+	}
+}
+
+func tail(s string, n int) string {
+	r := []rune(s)
+	return string(r[max(0, len(r)-n):])
 }
 
 // 里面是一整套互相配合的文件，单独挑出来删会坏
@@ -1088,10 +1251,15 @@ func (d *Desk) search() {
 			if c == "exe" && depth > 1 { // 藏在深处的 setup.exe 多半是某个软件的一部分
 				continue
 			}
-			if c != "exe" && DescribeFile(n, Around{Beside: beside, Now: now}).Tag == "" {
+			big := c == "video" && n.Size >= bigVideo
+			if c != "exe" && !big && DescribeFile(n, Around{Beside: beside, Now: now}).Tag == "" {
 				continue
 			}
-			if it := d.item(p, n, beside, now, true); it.Tag != "" && it.Guard.Level == canDelete {
+			it := d.item(p, n, beside, now, true)
+			if it.Tag == "" && big {
+				it.Tag = "video"
+			}
+			if it.Tag != "" && it.Guard.Level == canDelete {
 				by[it.Tag] = append(by[it.Tag], it)
 			}
 		}
@@ -1099,6 +1267,7 @@ func (d *Desk) search() {
 	for _, f := range d.places() {
 		walk(f.Path, 0)
 	}
+	by["chat"] = d.oldChats(now)
 	out := []Find{}
 	for _, k := range findKinds {
 		k.Items, k.Name, k.Why = by[k.ID], trMany(k.Name), tr(k.Why)

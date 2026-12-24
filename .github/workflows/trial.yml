@@ -1,0 +1,120 @@
+name: 真机试跑
+
+# 在 GitHub 的 Windows 机器上把整个程序真跑一遍：扫描、记账、清理、卸载、搬家，再看看窗口打不打得开
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: 编译
+        shell: bash
+        run: |
+          windres app.rc -O coff -o rsrc_windows_amd64.syso
+          mkdir -p /c/cbill-try
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill-test.exe .
+          cp /c/cbill-try/cbill-test.exe /c/cbill-try/cbill.exe
+      - name: 跑一遍
+        if: ${{ !contains(github.event.head_commit.message, '只清理') }}
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          $ErrorActionPreference = 'Continue'
+          function Shot($name) {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
+            $g = [System.Drawing.Graphics]::FromImage($b)
+            try { $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $b.Save("C:\cbill-try\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg) } catch { "截图没成：$_" }
+          }
+          function Send($name) { # 截图也写进日志，方便远程看
+            $p = "C:\cbill-try\$name.jpg"
+            if (Test-Path $p) { "<<<$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) -split '(.{4000})' | Where-Object { $_ }; '>>>' }
+          }
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
+          [IO.File]::WriteAllText("$env:LOCALAPPDATA\CBill\lang.txt", 'zh')
+          Get-ChildItem "$env:LOCALAPPDATA\CBill" | Format-Table Name, Length
+          Start-Process C:\cbill-try\cbill-test.exe
+          Start-Sleep 75
+          Shot '窗口'
+          $f = 'C:\cbill-try\测试结果.txt'
+          for ($i = 0; $i -lt 110; $i++) {
+            Start-Sleep 10
+            if ((Test-Path $f) -and ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { break }
+            if (-not (Get-Process cbill-test -ErrorAction Ignore)) { "程序自己没了"; break }
+          }
+          if (-not ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { "自测没跑完"; $stuck = $true }
+          Get-Process cbill-test -ErrorAction Ignore | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "关掉窗口：$($_.CloseMainWindow())" }
+          if (-not $stuck) { Start-Sleep 200 }
+          foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', 'crash.txt') {
+            if (Test-Path "C:\cbill-try\$n") { "===== $n"; Get-Content -Encoding UTF8 "C:\cbill-try\$n" -ErrorAction Continue | Select-Object -First 420 }
+          }
+          "语言设置：$(Get-Content -Raw "$env:LOCALAPPDATA\CBill\lang.txt")"
+          Get-Process cbill-test -ErrorAction Ignore | Stop-Process -Force
+          Remove-Item "$env:LOCALAPPDATA\CBill\notice.json" -ErrorAction Ignore
+          Start-Process C:\cbill-try\cbill.exe
+          Start-Sleep 60
+          Shot '第一次打开'
+          Send '窗口'; Send '第一次打开'
+          # 像用户一样点“装好，开机自动记”，再卸载
+          $sh = New-Object -ComObject WScript.Shell
+          $p = Get-Process cbill | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+          "窗口到前面：$($sh.AppActivate($p.Id))"; Start-Sleep 1
+          $sh.SendKeys('{TAB}'); Start-Sleep 1; $sh.SendKeys('{ENTER}'); Start-Sleep 45
+          Shot '装好以后'
+          $exe = "$env:ProgramFiles\CBill\cbill.exe"
+          function Look($when) {
+            "【$when】程序 $(Test-Path $exe)；正在跑的 $((Get-Process cbill -ErrorAction Ignore | Select-Object -ExpandProperty Path -Unique) -join '、')"
+            "  开始菜单 $(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\C 盘账本.lnk")；桌面 $(Test-Path "$([Environment]::GetFolderPath('Desktop'))\C 盘账本.lnk")；登记 $(Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CBill')；开机启动 $([bool](Get-ScheduledTask 'C 盘账本' -ErrorAction Ignore))；记录 $(Test-Path "$env:LOCALAPPDATA\CBill\ledger.bin")"
+          }
+          Look '装好以后'
+          Send '装好以后'
+          if (Test-Path $exe) { Start-Process $exe '-uninstall', '-quiet'; Start-Sleep 30; Look '卸载以后' } else { $stuck = $true }
+          if (Test-Path $exe) { $stuck = $true }
+          if ($stuck -or (Get-Content -Raw -Encoding UTF8 $f) -match '没通过') { exit 1 }
+      - name: 两种清点办法对一对
+        if: contains(github.event.head_commit.message, '对一对')
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          go build -o C:\cbill-try\cli.exe .
+          C:\cbill-try\cli.exe -compare C:
+      - name: 每条清理规则真跑一遍
+        if: always()
+        timeout-minutes: 25
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          # 造一点浏览器缓存出来
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          Start-Process $edge 'https://github.com/gznywjc/cbill', '--no-first-run'; Start-Sleep 25; Stop-Process -Name msedge -Force -ErrorAction Ignore; Start-Sleep 5
+          go build -o C:\cbill-try\cli.exe .
+          C:\cbill-try\cli.exe -clean-all *> C:\cbill-try\clean.txt
+      - name: 清理的结果
+        if: always()
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          Get-Content -Encoding UTF8 C:\cbill-try\clean.txt
+          Get-Process | Where-Object { $_.Name -match 'cleanmgr|dism|cli|powershell' } | Format-Table Name, Id, StartTime, MainWindowTitle
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: trial-${{ matrix.os }}
+          path: C:\cbill-try\*.*

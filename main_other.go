@@ -23,6 +23,9 @@ type demo struct {
 	look string
 	lang string
 	gone map[string]bool
+	mute bool
+	met  bool
+	put  bool
 }
 
 func (d *demo) State(days int) State {
@@ -30,27 +33,46 @@ func (d *demo) State(days int) State {
 	if d.scan && now.Sub(d.t0) < 6*time.Second {
 		return State{Phase: "scan", Files: int(now.Sub(d.t0).Seconds() * 220000), Free: 154 << 30, Total: 476 << 30, Now: now.Unix(), Look: d.look}
 	}
-	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5",
+	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.10.0", Notify: !d.mute, Week: d.b.Week(d.b.Days[dayOf(now)].Free1, now), New: !d.met,
 		Self: Self{CPU: 0.03, Mem: 34 << 20}, Sheet: d.b.Sum(days, now), Events: LiveEvents(d.b.Events), Series: d.b.Series, Places: Places(d.l.totals), Auto: d.auto}
 }
 func (d *demo) SetAuto(on bool) error { d.auto = on; return nil }
 func (d *demo) SetLook(s string)      { d.look = s }
 func (d *demo) SetLang(s string)      { d.lang = s; setLang(s) }
+func (d *demo) SetNotify(on bool)     { d.mute = !on }
+func (d *demo) Met()                  { d.met = true }
 func systemChinese() bool             { return true }
 func (d *demo) Quit()                 {}
 func (d *demo) Who(p string) []string {
 	return topNames(d.b.Writers(strings.ToLower(Bucket(p+`\x`))), 3)
 }
 
-func (d *demo) Measure(r CleanRule) int64 {
-	if d.gone[r.ID] {
-		return 0
+func (d *demo) Busy(r CleanRule) string {
+	if r.ID == "edge" {
+		return tr(r.App)
 	}
-	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "recycle": 3 << 30}[r.ID]
+	return ""
+}
+func (d *demo) setupState() SetupState {
+	return SetupState{Can: true, Installed: d.put, Here: d.put, Path: `C:\Program Files\CBill\cbill.exe`, Version: "0.10.0"}
+}
+
+type demoSetup struct{ d *demo }
+
+func (s demoSetup) State() SetupState           { return s.d.setupState() }
+func (s demoSetup) Install(bool) error          { time.Sleep(time.Second); s.d.put = true; return nil }
+func (s demoSetup) InstallAuto(desk bool) error { s.d.auto = true; return s.Install(desk) }
+func (s demoSetup) Remove(bool) error           { s.d.put = false; return nil }
+
+func (d *demo) Measure(r CleanRule, _ time.Time) (int64, string) {
+	if d.gone[r.ID] {
+		return 0, ""
+	}
+	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "chrome": 1<<30 + 340<<20, "edge": 2<<30 + 710<<20, "update": 1<<30 + 900<<20, "wer": 210 << 20, "thumb": 180 << 20, "jianying": 3<<30 + 600<<20, "steam": 420 << 20, "recycle": 3 << 30}[r.ID], ""
 }
 func (d *demo) Clean(r CleanRule) CleanResult {
 	time.Sleep(1500 * time.Millisecond)
-	n := d.Measure(r)
+	n, _ := d.Measure(r, time.Time{})
 	d.gone[r.ID] = true
 	return CleanResult{Freed: n, Files: 1200, Skipped: 37}
 }
@@ -102,7 +124,7 @@ func newFake() *fake {
 		{h + `my-website\node_modules\a.js`, 880, 100}, {h + `my-website\src\index.ts`, .2, 100},
 		{`C:\Program Files\obs-studio\bin\64bit\obs64.exe`, 760, 201}, {`C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, 1240, 12}, {`C:\Program Files\Adobe\Adobe Photoshop 2026\Photoshop.exe`, 5900, 90}, {`C:\Program Files\Tencent\QQNT\QQ.exe`, 1320, 9}, {`C:\Program Files\老软件\a.dll`, 210, 900},
 		{`C:\Program Files (x86)\Steam\steam.exe`, 1100, 50}, {`C:\Program Files (x86)\Steam\steamapps\common\星露谷物语\x`, 720, 50}, {`C:\Program Files\Microsoft Office\root\WINWORD.EXE`, 4300, 30}, {`C:\Program Files\7-Zip\7zFM.exe`, 6, 400},
-		{`D:\Hearthstone\Data\x.unity3d`, 9800, 30}, {`D:\Hearthstone\Hearthstone.exe`, 2, 30}, {`D:\CloudMusic\cloudmusic.exe`, 640, 3}, {h + `AppData\Local\NetEase\CloudMusic\Cache\x`, 1450, 1}, {`D:\WeChat\WeChat.exe`, 780, 20}, {`D:\WeChat Files\a.db`, 23400, 0}, {h + `AppData\Local\Blizzard\Hearthstone\x`, 310, 30}, {h + `AppData\Local\b1\Saved\SaveGames\a.sav`, 619, 80}, {h + `AppData\Local\Discovery\x.dat`, 298, 200},
+		{`D:\Hearthstone\Data\x.unity3d`, 9800, 30}, {`D:\Hearthstone\Hearthstone.exe`, 2, 30}, {`D:\CloudMusic\cloudmusic.exe`, 640, 3}, {h + `AppData\Local\NetEase\CloudMusic\Cache\x`, 1450, 1}, {`D:\WeChat\WeChat.exe`, 780, 20}, {`D:\WeChat Files\a.db`, 23400, 0}, {h + `AppData\Local\Blizzard\Hearthstone\x`, 310, 30}, {h + `AppData\Local\XLRec\drafts\a.dat`, 840, 80}, {h + `AppData\Local\b1\Saved\SaveGames\a.sav`, 619, 80}, {h + `AppData\Local\nplcore\x.dat`, 298, 200},
 		{`C:\Windows\System32\ntdll.dll`, 18000, 9}, {`C:\Windows\WinSxS\x`, 14000, 9}, {`C:\ProgramData\Ubisoft\x`, 5100, 100}, {`C:\pagefile.sys`, 9700, 0}, {`C:\hiberfil.sys`, 6400, 0},
 	} {
 		put(x.p, x.mb, x.days)
@@ -127,7 +149,9 @@ func newFake() *fake {
 	f.apps = append(f.apps, Soft{ID: "hs", Name: "炉石传说", Maker: "Blizzard Entertainment", Version: "31.4", Dir: `D:\Hearthstone`, Installed: ago(200), Used: ago(30)},
 		Soft{ID: "cm", Name: "网易云音乐", Maker: "网易公司", Version: "3.1.9", Dir: `D:\CloudMusic`, Installed: ago(210), Used: ago(0), Quiet: true},
 		Soft{ID: "wx", Name: "微信", Maker: "腾讯科技(深圳)有限公司", Version: "4.1.2", Dir: `D:\WeChat`, Installed: ago(260), Used: ago(0)})
+	said := map[string]int64{"ps": 4100, "jy": 2300, "of": 3200, "st": 0, "qq": 990, "bl": 1240, "obs": 610, "7z": 5, "hs": 0, "cm": 520, "wx": 780}
 	for i := range f.apps {
+		f.apps[i].guess = max(f.apps[i].guess, said[f.apps[i].ID]<<20)
 		f.apps[i].Icon = "a:" + f.apps[i].ID
 	}
 	return f
@@ -163,6 +187,7 @@ func (f *fake) Real(p string) (Node, error) {
 func (f *fake) Origin(p string) string          { return f.from[low(p)] }
 func (f *fake) Product(p string) (string, bool) { n := f.prod[low(p)]; return n, n != "" }
 func (f *fake) Reveal(string) error             { return nil }
+func (f *fake) Browse(string) error             { return nil }
 func (f *fake) drop(p string) Node {
 	n, _ := f.Real(p)
 	k := low(parent(p))
@@ -240,6 +265,8 @@ func main() {
 	}
 	same := func(b []byte) ([]byte, error) { return b, nil }
 	w := NewWeb(d, d, f, NewAI("/tmp/cbill-ai", same, same, nil))
+	w.mover, w.setup = newMover(w.desk), demoSetup{d}
+	w.desk.canMove = true
 	u, err := w.Open("127.0.0.1:8791")
 	fmt.Println(u, err)
 	os.WriteFile("/tmp/cbill.url", []byte(u), 0o600)

@@ -12,6 +12,13 @@ import (
 
 var english atomic.Bool
 
+// 各功能的英文可以放在自己的 english_xxx.go 里，用 init 调这个加进来
+func addEnglish(m map[string]string) {
+	for zh, e := range m {
+		inEnglish[zh] = e
+	}
+}
+
 func tr(zh string) string {
 	if english.Load() {
 		if e, ok := inEnglish[zh]; ok {

@@ -12,12 +12,12 @@ import (
 )
 
 // 开机启动：用系统的计划任务，登录后半分钟以管理员身份启动，不会每次弹确认。
-// 只有用户自己打开开关才会创建；关掉就删除。
+// 只有用户自己打开开关才会创建；关掉就删除。只指向装好的那一份，不指向下载文件夹里的，见 setup_windows.go。
 
 const taskName = "C 盘账本"
 
 func schtasks(args ...string) (string, error) {
-	c := exec.Command(filepath.Join(os.Getenv("SystemRoot"), "System32", "schtasks.exe"), args...)
+	c := exec.Command(filepath.Join(sysDir(), "schtasks.exe"), args...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 	b, err := c.CombinedOutput()
 	return string(b), err
@@ -26,6 +26,18 @@ func schtasks(args ...string) (string, error) {
 func autoOn() bool {
 	_, err := schtasks("/query", "/tn", taskName)
 	return err == nil
+}
+
+// 计划任务现在运行的是哪个程序；没有这个任务就返回空
+func taskExe() string {
+	b, err := os.ReadFile(filepath.Join(sysDir(), "Tasks", taskName))
+	if err != nil {
+		return ""
+	}
+	if len(b) > 2 && b[0] == 0xff && b[1] == 0xfe {
+		return taskCommand(utf16At(b[2:]))
+	}
+	return taskCommand(string(b))
 }
 
 func taskXML(user, exe string) string {
@@ -40,18 +52,14 @@ func taskXML(user, exe string) string {
 </Task>`
 }
 
-func setAuto(on bool) error {
+func setAuto(on bool, exe string) error {
 	if !on {
 		if out, err := schtasks("/delete", "/tn", taskName, "/f"); err != nil && autoOn() {
 			return errors.New(strings.TrimSpace(out))
 		}
 		return nil
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp("", "cbill*.xml")
+	f, err := os.CreateTemp(filepath.Dir(exe), "task*.xml") // 和程序放在一起：放临时文件夹的话，别的程序能抢在前面改掉
 	if err != nil {
 		return err
 	}

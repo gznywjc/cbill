@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -67,28 +66,6 @@ func totalBytes(root string) int64 {
 	var avail, total, free uint64
 	pFreeSpace.Call(uintptr(unsafe.Pointer(u16(root))), uintptr(unsafe.Pointer(&avail)), uintptr(unsafe.Pointer(&total)), uintptr(unsafe.Pointer(&free)))
 	return int64(total)
-}
-
-var pMemInfo = k32.NewProc("K32GetProcessMemoryInfo")
-
-// 自己占了多少内存：now 是此刻真正占着的内存条空间（和任务管理器显示的一致），all 是一共申请过的
-func memUse() (now, all int64) {
-	var m [12]uint64 // PROCESS_MEMORY_COUNTERS_EX2
-	p, _ := syscall.GetCurrentProcess()
-	if r, _, _ := pMemInfo.Call(uintptr(p), uintptr(unsafe.Pointer(&m[0])), 96); r != 0 {
-		return int64(m[10]), int64(m[9])
-	}
-	pMemInfo.Call(uintptr(p), uintptr(unsafe.Pointer(&m[0])), 80) // 旧版 Windows 没有前一个数
-	return int64(m[2]), int64(m[9])
-}
-
-var pEmptyWS = k32.NewProc("K32EmptyWorkingSet")
-
-// 账本绝大部分时间用不到，让系统把内存条腾给别的程序；要查的时候会自动调回来
-func yield() {
-	debug.FreeOSMemory()
-	p, _ := syscall.GetCurrentProcess()
-	pEmptyWS.Call(uintptr(p))
 }
 
 func cpuTime() time.Duration {
@@ -160,7 +137,7 @@ func scan(root, drive string, st *scanStat) (*Ledger, error) {
 				mu.Unlock()
 
 				fs, ds, bad := readDir(`\\?\`+j.path, buf, j.depth == 0)
-				if j.depth > 0 && j.depth <= 7 { // 再深的，归类和上一层一样
+				if j.depth > 0 && follow(j.depth, j.bucket) {
 					j.bucket = Bucket(j.path + "x")
 				}
 				mu.Lock()
@@ -452,5 +429,12 @@ func (j *Journal) Stat(frn uint64) (int64, bool, bool) {
 	if r, _, _ := pGetByHandleEx.Call(uintptr(h), 1, uintptr(unsafe.Pointer(&fi[0])), 24); r == 0 {
 		return 0, true, false
 	}
-	return int64(fi[0]), true, true
+	size := int64(fi[0])
+	if fi[0] < fi[1] { // 比内容还小：压缩过，或中间有空洞。系统自己压缩的（CompactOS），前一个数是 0，要另外问
+		var c [2]uint64
+		if r, _, _ := pGetByHandleEx.Call(uintptr(h), 8, uintptr(unsafe.Pointer(&c[0])), 16); r != 0 {
+			size = max(size, (int64(c[0])+unit-1)&^(unit-1))
+		}
+	}
+	return size, true, true
 }

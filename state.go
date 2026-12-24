@@ -31,6 +31,7 @@ type saved struct {
 	Events []Event
 	Since  int64
 	Days   []savedDay
+	Cut    int
 }
 
 type savedDay struct {
@@ -45,10 +46,16 @@ type savedG struct {
 	V    int64
 }
 
-const magic = "CBILL007"
+const (
+	magic = "CBILL007"
+	isDir = 1 << 31 // 存档里的一格：文件夹
+)
+
+// 位置的归类方法（Bucket）改了就加一：旧总账的分类对不上新的，要重新扫一遍，流水照样留着
+var cut = 1
 
 func Save(path string, l *Ledger, b *Bill, m Mark) error {
-	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since}
+	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since, Cut: cut}
 	for k, d := range b.Days {
 		x := savedDay{Day: k, Free0: d.Free0, Free1: d.Free1, From: d.from, Last: d.last}
 		for g, v := range d.G {
@@ -60,25 +67,6 @@ func Save(path string, l *Ledger, b *Bill, m Mark) error {
 	if err != nil {
 		return err
 	}
-	// 文件夹名只写还在用的，顺便把改名留下的空洞挤掉
-	// 顺序和总账里的“文件夹”格子一一对应，编号就不用再存一遍
-	recs := make([]uint32, 0, len(l.dirs)*2)
-	names := make([]byte, 0, len(l.names))
-	at := make(map[uint32]uint32, len(l.dirs)/2)
-	put1 := func(d dirEnt) {
-		off, ok := at[d.name]
-		if !ok {
-			off = uint32(len(names))
-			at[d.name] = off
-			names = append(names, l.names[d.name:int(d.name)+2+(int(l.names[d.name])|int(l.names[d.name+1])<<8)]...)
-		}
-		recs = append(recs, d.parent, off)
-	}
-	for _, v := range l.slot {
-		if v&isDir != 0 {
-			put1(l.dirs[v&^isDir])
-		}
-	}
 	tmp := path + ".new"
 	f, err := os.Create(tmp)
 	if err != nil {
@@ -87,25 +75,45 @@ func Save(path string, l *Ledger, b *Bill, m Mark) error {
 	h := crc32.NewIEEE()
 	bw, _ := flate.NewWriter(f, flate.BestSpeed)
 	w := io.MultiWriter(bw, h)
-	put := func(p []byte) {
-		binary.Write(w, binary.LittleEndian, uint32(len(p)))
-		w.Write(p)
-	}
 	io.WriteString(w, magic)
-	put(meta)
-	put(asBytes(recs))
-	put(names)
-	page := make([]uint32, 0, 16384) // 分块写，不为存盘再复制一份总账
-	binary.Write(w, binary.LittleEndian, uint32(len(l.slot)))
-	for i, v := range l.slot {
-		if v&isDir != 0 {
-			v = isDir
-		}
-		if page = append(page, v); len(page) == cap(page) || i == len(l.slot)-1 {
+	binary.Write(w, binary.LittleEndian, uint32(len(meta)))
+	w.Write(meta)
+	// 全都分块写，不为存盘再复制一份总账
+	page := make([]uint32, 0, 16384)
+	flush := func(least int) {
+		if len(page) > least {
 			w.Write(asBytes(page))
 			page = page[:0]
 		}
 	}
+	// 文件夹的顺序和总账里的“文件夹”格子一一对应，编号就不用再存一遍
+	n := 0
+	for _, v := range l.slot {
+		if v == dirSlot {
+			n++
+		}
+	}
+	binary.Write(w, binary.LittleEndian, uint32(n*8))
+	l.eachDir(func(_ uint32, d *dirEnt) {
+		page = append(page, d.parent, d.name)
+		flush(cap(page) - 2)
+	})
+	flush(0)
+	binary.Write(w, binary.LittleEndian, uint32(l.names.Len()))
+	l.names.WriteTo(w)
+	binary.Write(w, binary.LittleEndian, uint32(len(l.slot)))
+	for r, v := range l.slot {
+		x := uint32(v)
+		switch v {
+		case dirSlot:
+			x = isDir
+		case hugeSlot:
+			x = uint32(min(l.huge[uint32(r)], isDir-1))
+		}
+		page = append(page, x)
+		flush(cap(page) - 1)
+	}
+	flush(0)
 	binary.Write(bw, binary.LittleEndian, h.Sum32())
 	err = errors.Join(bw.Close(), f.Close())
 	if err != nil {
@@ -129,31 +137,58 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 	if _, err := io.ReadFull(r, head); err != nil || string(head) != magic {
 		return bad(errors.New("存档版本不对"))
 	}
-	get := func(align int) []byte {
-		var n uint32
-		if err != nil {
-			return nil
+	size := func(most uint32, align int) (n uint32) {
+		if err == nil {
+			err = binary.Read(r, binary.LittleEndian, &n)
 		}
-		if err = binary.Read(r, binary.LittleEndian, &n); err != nil {
-			return nil
-		}
-		if int64(n) > 1<<30 || int(n)%align != 0 {
+		if err == nil && (n > most || int(n)%align != 0) {
 			err = errors.New("存档损坏")
-			return nil
 		}
-		p := asBytes(make([]uint32, (n+3)/4))[:n]
-		_, err = io.ReadFull(r, p)
-		return p
+		if err != nil {
+			return 0
+		}
+		return n
 	}
-	meta, recs, names := get(1), asU32(get(4)), get(1)
-	var count uint32
-	if err == nil {
-		err = binary.Read(r, binary.LittleEndian, &count)
+	read := func(p []byte) {
+		if err == nil {
+			_, err = io.ReadFull(r, p)
+		}
 	}
-	var slot []uint32
-	if err == nil && count <= bigRec*2 {
-		slot = make([]uint32, count, int(count)+int(count)/64)
-		_, err = io.ReadFull(r, asBytes(slot))
+	meta := make([]byte, size(1<<30, 1))
+	read(meta)
+	dirs := make([]dirEnt, size(1<<30, 8)/8)
+	read(asBytes(dirs))
+	var names pool
+	if n := size(1<<30, 1); err == nil {
+		err = names.ReadN(r, int(n))
+	}
+	// 存档里每格 4 个字节，读进来换成紧凑的样子
+	count := size(bigRec*2, 1)
+	slot, has, huge := make([]uint16, count, int(count)+int(count)/64), make([]uint64, (int(count)+63)/64), map[uint32]int64{}
+	page, found := make([]uint32, 16384), 0
+	for at := 0; at < len(slot) && err == nil; at += len(page) {
+		page = page[:min(len(page), len(slot)-at)]
+		read(asBytes(page))
+		for i, v := range page {
+			switch k := at + i; {
+			case v&isDir != 0:
+				slot[k] = dirSlot
+				has[k/64] |= 1 << (k % 64)
+				found++
+			case v >= hugeSlot:
+				slot[k], huge[uint32(k)] = hugeSlot, int64(v)
+			default:
+				slot[k] = uint16(v)
+			}
+		}
+	}
+	if err == nil && found != len(dirs) {
+		err = errors.New("存档损坏")
+	}
+	for _, d := range dirs {
+		if int(d.name)+2 > names.Len() {
+			err = errors.New("存档损坏")
+		}
 	}
 	if err != nil {
 		return bad(err)
@@ -168,24 +203,17 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 		return bad(err)
 	}
 	l := NewLedger(s.Drive, s.Root)
-	l.files, l.slot, l.names = s.Files, slot, names
+	l.files, l.slot, l.huge, l.names = s.Files, slot, huge, names
 	if s.Totals != nil {
 		l.totals = s.Totals
 	}
 	if s.Big != nil {
 		l.big = s.Big
 	}
-	l.dirs = make([]dirEnt, 0, len(recs)/2)
-	for i, v := range slot {
-		if v&isDir != 0 {
-			n := len(l.dirs)
-			if n*2+1 >= len(recs) {
-				return bad(errors.New("存档损坏"))
-			}
-			slot[i] = isDir | uint32(n)
-			l.dirs = append(l.dirs, dirEnt{recs[n*2], recs[n*2+1]})
-		}
-	}
+	l.adopt(dirs, has)
+	l.squeeze()
+	l.names.Trim()
+	l.keep = l.names.Len()
 	b := NewBill()
 	b.Series, b.Events, b.Since = s.Series, s.Events, s.Since
 	for _, d := range s.Days {
@@ -195,19 +223,15 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 		}
 		b.Days[d.Day] = x
 	}
+	if s.Cut != cut {
+		return nil, b, Mark{}, errors.New("归类方法变了，要重新扫描")
+	}
 	return l, b, s.Mark, nil
 }
 
-func asBytes(u []uint32) []byte {
+func asBytes[T uint32 | dirEnt](u []T) []byte {
 	if len(u) == 0 {
 		return nil
 	}
-	return unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), len(u)*4)
-}
-
-func asU32(b []byte) []uint32 {
-	if len(b) < 4 {
-		return nil
-	}
-	return unsafe.Slice((*uint32)(unsafe.Pointer(&b[0])), len(b)/4)
+	return unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), len(u)*int(unsafe.Sizeof(u[0])))
 }

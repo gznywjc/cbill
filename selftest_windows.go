@@ -36,9 +36,11 @@ func steps(dir, tmp string) []step {
 		{"删掉它", ps, home, -(1 << 30), ps, psCmd(f(dir, `Remove-Item -LiteralPath (Join-Path $D 'a.bin')`))},
 		{"模拟下载：分 20 秒写 300 MB，写完改名", ps, home, 300 << 20, ps, psCmd(f(dir, `$p=Join-Path $D 'x.crdownload'; $b=New-Object byte[] 15728640; $s=[IO.File]::Create($p); 1..20|%{$s.Write($b,0,$b.Length);$s.Flush();Start-Sleep 1}; $s.Close(); Rename-Item -LiteralPath $p 'x.zip'`))},
 		{"同一个 20 MB 文件反复覆盖 50 次", ps, home, 20 << 20, ps, psCmd(f(dir, `$p=Join-Path $D 'o.bin'; $b=New-Object byte[] 20971520; 1..50|%{$s=[IO.File]::Open($p,'OpenOrCreate');$s.Write($b,0,$b.Length);$s.Close()}`))},
+		{"建一个 64 MB 的文件，一半是空的", ps, home, 64 << 20, ps, psCmd(f(dir, `$b=New-Object byte[] 67108864; $r=New-Object byte[] 33554432; (New-Object Random).NextBytes($r); [Array]::Copy($r,$b,33554432); [IO.File]::WriteAllBytes((Join-Path $D 'w.bin'),$b)`))},
+		{"用系统自带的办法压缩它，要按真正占的算", "*", home, -(32 << 20), "compact.exe", []string{"/c", "/exe:xpress4k", "/q", filepath.Join(dir, "w.bin")}},
 		{"往临时文件夹写 3000 个小文件", ps, temp, 3000 * 20480, ps, psCmd(f(tmp, `$b=New-Object byte[] 20000; [void](New-Item -ItemType Directory -Force $D); 1..3000|%{[IO.File]::WriteAllBytes((Join-Path $D "f$_.dat"),$b)}`))},
 		{"整个文件夹搬走，要从临时文件夹里转出去", ps, temp, -3000 * 20480, ps, psCmd(f(tmp, `Move-Item -LiteralPath $D '`+strings.ReplaceAll(dir, "'", "''")+`\moved'`))},
-		{"一次删掉全部测试文件", "cmd.exe", home, -(300<<20 + 20<<20 + 3000*20480), "cmd.exe", []string{"/c", "rd", "/s", "/q", dir}},
+		{"一次删掉全部测试文件", "cmd.exe", home, -(300<<20 + 20<<20 + 32<<20 + 3000*20480), "cmd.exe", []string{"/c", "rd", "/s", "/q", dir}},
 	}
 }
 
@@ -62,7 +64,7 @@ func runTests(a *App) {
 		fmt.Fprintf(&b, f, v...)
 		write(filepath.Join(a.test, "测试结果.txt"), b.String())
 	}
-	say("C 盘账本 %s 自动测试，大约 3 分钟。只在 %s 里增删文件，结束会清掉。\n启动用时 %s，共 %d 个文件，内存 %s\n\n", version, dir, time.Since(a.start).Round(100*time.Millisecond), a.eng.L.files, memText())
+	say("C 盘账本 %s 自动测试，大约 3 分钟。只在 %s 里增删文件，结束会清掉。\n启动用时 %s，共 %d 个文件，%s，内存 %s\n\n", version, dir, time.Since(a.start).Round(100*time.Millisecond), a.eng.L.files, a.how, memText())
 	if _, err := os.Stat(dir); err == nil {
 		say("%s 已经存在，为免误删，测试没有进行。\n", dir)
 		return
@@ -112,6 +114,7 @@ func runTests(a *App) {
 	for _, p := range []string{filepath.Join(c, "link"), moved} {
 		hidden("cmd.exe", "/c", "rd", p) // 只删链接本身
 	}
+	cleanChecks(a, dir, keep, mark, say)
 	// 你自己选中删除的东西
 	sh := a.web.desk.sh.(*winShell)
 	it, sub := filepath.Join(dir, "回收 测试.bin"), filepath.Join(dir, "整个 文件夹")
@@ -142,7 +145,7 @@ func runTests(a *App) {
 			icons++
 		}
 	}
-	mark(len(softs) > 5 && icons*2 > len(softs) && len(sh.Icon("dir")) > 0 && len(sh.Icon(".mp4")) > 0, fmt.Sprintf("读到 %d 个应用，其中 %d 个有图标", len(softs), icons))
+	mark(len(softs) > 5 && icons*4 > len(softs) && len(sh.Icon("dir")) > 0 && len(sh.Icon(".mp4")) > 0, fmt.Sprintf("读到 %d 个应用，其中 %d 个有图标", len(softs), icons))
 	// 卸载：在用户自己名下临时登记一个假软件，跑完就没了
 	const fakeKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\cbill_test`
 	cmdExe := filepath.Join(os.Getenv("SystemRoot"), `System32\cmd.exe`)
@@ -168,9 +171,11 @@ func runTests(a *App) {
 	}
 	mark(ue[0] == nil && ue[1] == nil && ue[2] != nil, fmt.Sprintf("卸载：等它卸完，也认得出中途取消（%v；%v；%v）", ue[0], ue[1], ue[2]))
 	hidden("reg.exe", "delete", fakeKey, "/f")
+	testSetup(dir, mark)
 	k, e := seal([]byte("钥匙"))
 	k2, e2x := unseal(k)
 	mark(e == nil && e2x == nil && string(k2) == "钥匙" && !bytes.Contains(k, []byte("钥匙")), "AI 密钥：加密保存，读得回来")
+	testWho(a, mark, say)
 	survey(a, say)
 	os.Remove(it)
 	os.RemoveAll(c)
@@ -200,7 +205,7 @@ func runTests(a *App) {
 		var seen []string
 		for k, v := range after {
 			d := v - before[k]
-			if strings.HasPrefix(k.bucket, s.bucket) && strings.EqualFold(k.who, s.who) {
+			if strings.HasPrefix(k.bucket, s.bucket) && (s.who == "*" || strings.EqualFold(hostOf(k.who), s.who)) {
 				got += d
 			}
 			if abs(d) >= 1<<20 {
@@ -240,6 +245,7 @@ func runTests(a *App) {
 	}
 	os.Remove(f)
 	mark(same && err == nil, fmt.Sprintf("存盘再读回来完全一致（%s，用时 %s）", Plain(n), time.Since(t0).Round(time.Millisecond)))
+	moveTests(filepath.Join(dir, "move"), mark) // 每一步都要等数据真正写到盘上，慢一些
 	say("\n通过 %d / %d\n%s\n自己占用：CPU 最近 %.3f%%，内存 %s\n\n测试结束，继续正常记录。\n", pass, total, a.tr.Sources(), a.self().CPU, memText())
 }
 

@@ -25,6 +25,7 @@ type winShell struct {
 	home string
 	mu   sync.Mutex
 	soft map[string]Soft // 上次列出的软件，取图标时用
+	far  *farShell       // 要动用系统外壳的活交给它；空着就自己做
 }
 
 func newWinShell() *winShell {
@@ -234,6 +235,11 @@ var (
 )
 
 func (s *winShell) Product(p string) (string, bool) {
+	if ext(p) == ".msi" {
+		if r, ok := s.far.call(farAsk{Do: "product", Path: p}); ok {
+			return r.Name, r.Setup
+		}
+	}
 	name, setup := "", false
 	switch ext(p) {
 	case ".exe":
@@ -345,12 +351,26 @@ func (s *winShell) Reveal(p string) error {
 	return nil
 }
 
+// 以普通权限打开，免得浏览器跟着变成管理员身份
+func (s *winShell) Browse(url string) error {
+	h, err := start(`"`+filepath.Join(os.Getenv("SystemRoot"), `System32\rundll32.exe`)+`" url.dll,FileProtocolHandler `+url, true)
+	if err != nil {
+		return errors.New(tr("浏览器没有打开，请自己打开这个网页：") + url)
+	}
+	pResume.Call(uintptr(h))
+	syscall.CloseHandle(h)
+	return nil
+}
+
 // ---------- 回收站 ----------
 
 var pChange = shell32.NewProc("SHChangeNotify")
 
 // 只进回收站：如果系统说这一项放不进去（比如太大），就整个取消，绝不悄悄直接删掉
 func (s *winShell) Recycle(p string) (Moved, error) {
+	if r, ok := s.far.call(farAsk{Do: "recycle", Path: p}); ok {
+		return r.Moved, r.err()
+	}
 	m := Moved{From: p}
 	err := errors.New(tr("没能移到回收站，可能有文件正在用"))
 	onSTA(func() {
@@ -406,6 +426,9 @@ func (s *winShell) Recycle(p string) (Moved, error) {
 }
 
 func (s *winShell) Restore(m Moved) error {
+	if r, ok := s.far.call(farAsk{Do: "restore", Path: m.From, Bin: m.Bin}); ok {
+		return r.err()
+	}
 	name := base(m.Bin)
 	if m.Bin == "" || !strings.HasPrefix(strings.ToLower(m.Bin), `c:\$recycle.bin\`) || !strings.HasPrefix(strings.ToUpper(name), "$R") {
 		return errors.New(tr("找不到它在回收站里的位置，请打开回收站还原"))
@@ -445,7 +468,7 @@ func (s *winShell) Erase(p string) CleanResult {
 	return res
 }
 
-// 和 removeTree 一样按句柄核对着删，区别是遇到链接时删掉链接本身（不碰它指向的东西）
+// 和清理规则一样按句柄核对着删，区别是遇到链接时删掉链接本身（不碰它指向的东西）
 func eraseTree(dir, guard string, buf []uint64, res *CleanResult) {
 	fs, ds, _ := readDir(`\\?\`+dir+`\`, buf, true)
 	for _, f := range fs {
@@ -497,6 +520,9 @@ var (
 )
 
 func (s *winShell) Icon(key string) (out []byte) {
+	if r, ok := s.far.call(farAsk{Do: "icon", Path: key}); ok {
+		return r.PNG
+	}
 	var icon uintptr
 	onSTA(func() {
 		switch {

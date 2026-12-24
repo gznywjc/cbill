@@ -5,11 +5,14 @@
 
 ![Overview: all of drive C as a map of colored blocks](docs/en/overview.png)
 
-- **Records as it happens.** Normally it's just a tray icon. No repeated scans, no snapshots, and changes made while the PC was off are picked up too.
+- **Records as it happens.** Normally it's just a tray icon using ten to twenty MB of memory. No repeated scans, no snapshots, and changes made while the PC was off are picked up too.
 - **Plain language.** Instead of a list of paths, it says "Old versions may remain after updates". If it doesn't recognize something, it says so and doesn't guess.
 - **Your own files are described too.** What an installer installs, which site it came from and whether you already installed it; whether an archive was already extracted; what a folder mostly contains.
-- **Fix it on the spot.** Open the folder, delete, undo, clear caches and uninstall apps without digging through Windows Settings.
-- **Ask your own AI about the rest.** Connect any OpenAI-compatible API, or Ollama on your own PC, and ask follow-up questions.
+- **Shows where apps really put it.** The Windows app list may add up to a dozen gigabytes while apps take hundreds. The rest is broken down into the apps themselves, their data, caches, and models and dev tools.
+- **Fix it on the spot.** Clear caches, delete, undo and uninstall without digging through Windows Settings.
+- **Move what you can't delete.** Video drafts, footage and AI models are copied to another drive and checked file by file before the originals are touched. You can move them back any time.
+- **Ask your own AI about the rest.** Pick a provider, copy a key from its site, paste it. Any OpenAI-compatible API works, and so does Ollama on your own PC.
+- **Speaks up only when it matters.** A sudden drop, a nearly full drive, or a week that adds up to a lot.
 - **Offline by default.** It looks only at names, sizes, times, download sources and the product names built into programs and installers, never at what's inside your files.
 
 | Every file explained | What apps really take up, and uninstalling them |
@@ -17,21 +20,25 @@
 | ![Files page](docs/en/files.png) | ![Apps page](docs/en/apps.png) |
 | **What's safe to clean, and what's worth a look** | **Ask AI about what it can't identify** |
 | ![Clean up page](docs/en/clean.png) | ![Ask AI](docs/en/ai.png) |
+| **Where the space goes that the app list doesn't show** | **Move it to another drive instead** |
+| ![Where apps put it](docs/en/tally.png) | ![Moving to another drive](docs/en/move.png) |
 
 <sub>All screenshots use made-up demo data.</sub>
 
 ## Using it
 
-Download `cbill.exe` from [Releases](https://github.com/gznywjc/cbill/releases) and double-click it; there is nothing to install. Administrator rights are needed to see which program is writing. The first run spends between ten seconds and a minute getting to know your drive.
+Download `cbill.exe` from [Releases](https://github.com/gznywjc/cbill/releases) and double-click it. Administrator rights are needed to see which program is writing. The first run spends a few seconds to a minute getting to know your drive, then tells you what you can free up.
+
+To keep it around, choose "Install and start with Windows": it goes into `C:\Program Files\CBill` with Start menu and desktop icons, and you can delete the downloaded file. It also runs fine without installing.
 
 > The program isn't code-signed yet, so Windows may stop it the first time: choose "More info", then "Run anyway". If you'd rather not, build it yourself or compare the SHA-256 on the release page.
 
 - The language follows Windows. Switch between English and Chinese under Settings
 - Left-click the tray icon to open the window. Closing the window doesn't stop recording
 - Right-click for Start with Windows and Quit
-- To update, double-click the new version. It asks the old one to save and quit, then carries on
+- To update, double-click the new version. It asks the old one to save and quit, replaces the installed copy if there is one, and carries on
 - Requires 64-bit Windows 10 or 11 with an NTFS drive C
-- To remove it, turn off Start with Windows, quit, then delete `cbill.exe` and `%LOCALAPPDATA%\CBill`
+- To remove it, uninstall from its own Settings page or from Installed apps in Windows. If you never installed it, quit, then delete `cbill.exe` and `%LOCALAPPDATA%\CBill`
 
 ## How it works
 
@@ -39,7 +46,7 @@ Download `cbill.exe` from [Releases](https://github.com/gznywjc/cbill/releases) 
 |---|---|
 | Which files changed | The NTFS change journal (USN), including changes made while it wasn't running |
 | Who wrote or deleted them | Event Tracing for Windows (ETW), no driver installed |
-| How big each file is | After the first scan, 4 bytes per file |
+| How big each file is | One sequential read of the NTFS master file table (`$MFT`), a few seconds to a minute for a million files; after that, 2 bytes per file |
 | Which apps are installed and when they were last opened | Windows' own records |
 
 The window is a separate process drawn with the WebView2 that ships with Windows. Closing it ends that process, leaving only the recorder.
@@ -54,6 +61,8 @@ Everything it records lives in `%LOCALAPPDATA%\CBill`. Delete that folder to era
 2. Links are never followed. If a folder is redirected elsewhere, the whole item is left alone.
 3. Each file is opened and its real location checked before it is deleted by handle.
 4. Temporary files must be at least three days old, and if anything in a folder is in use, the whole folder is left alone.
+5. Browser and app caches are skipped while the app is open. Passwords, bookmarks and sign-ins are never touched.
+6. Windows' own leftovers and old versions are removed with Microsoft's tools, not by deleting files.
 
 **Deleting what you select**
 
@@ -61,6 +70,13 @@ Everything it records lives in `%LOCALAPPDATA%\CBill`. Delete that folder to era
 2. System files, app program files, and the Desktop, Downloads and Documents folders themselves can't be deleted. See `GuardOf` in `describe.go`.
 3. App data, chats, drafts and cloud-synced files can only go to the Recycle Bin, and you're told the consequences first.
 4. Only your own files offer "Delete for good".
+
+**Moving to another drive**
+
+1. Everything is copied under a temporary name, read back from the disk and compared by SHA-256. Only when every file matches is the original touched.
+2. Each step is written down before it happens. After a power cut, an error or a cancel, the next start cleans up accordingly; if it can't be sure, it keeps both copies and tells you where they are.
+3. For app data, only the few locations listed in `move.go` can be moved. A link stays in the old place so the app keeps working. For apps that can change the location themselves, it points you to that setting.
+4. Only internal NTFS drives are offered, never USB sticks.
 
 **Asking AI**
 
@@ -75,18 +91,21 @@ Only the uninstall command registered in Windows is run; the window sends just a
 
 ## Contributing
 
-The most useful help is **teaching it more locations**: add a line to [`words.go`](words.go) in the same format, plus its English in [`english.go`](english.go), and everyone's ledger recognizes one more place. If you don't write code, [open an issue](https://github.com/gznywjc/cbill/issues/new/choose) saying which app a folder belongs to.
+The most useful help is **teaching it more locations**: add a line to [`appnames.go`](appnames.go) in the same format, with the Chinese and English names side by side, and everyone's ledger recognizes one more place. If you don't write code, [open an issue](https://github.com/gznywjc/cbill/issues/new/choose) saying which app a folder belongs to.
 
 | To change | Look at |
 |---|---|
-| What a location is | `words.go` |
+| Which app a folder belongs to | `appnames.go` |
+| What system and common locations are | `words.go` |
+| Names of programs and Windows services | `programs.go` |
 | How files and folders are described, and what can't be deleted | `describe.go` |
 | Caches that are safe to clear | `clean.go` |
+| What can be moved to another drive | `linkable` in `move.go` |
 | Which data belongs to which app | `dataOf` in `desk.go` |
 | The window | `ui/index.html` |
-| English wording | `english.go`, `ui/en.json` |
+| English wording | `english*.go`, `ui/en.json` |
 
-Source text is Chinese, with the English kept in those two files. `go test` lists anything that lacks a translation. Issues and pull requests in English are welcome.
+Source text is Chinese, with the English kept in those files. `go test` lists anything that lacks a translation. Issues and pull requests in English are welcome.
 
 You can see the interface without Windows, using made-up data:
 
@@ -106,7 +125,6 @@ Rename the result to `cbill-test.exe` and it runs a self-test first, touching on
 
 ## Not there yet
 
-- About 110 MB of memory while the window is open, which should come down
 - Drive C only, NTFS only
 - Most known locations are apps popular in China; it recognizes fewer others
 - No code signing

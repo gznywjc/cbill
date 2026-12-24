@@ -6,9 +6,11 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -75,8 +77,12 @@ type State struct {
 	Places []Place     `json:"places"`
 	Job    Job         `json:"job"`
 	Auto   bool        `json:"auto"`
-	Look   string      `json:"look"` // 外观：auto light dark
-	Lang   string      `json:"lang"` // 语言：auto zh en
+	Look   string      `json:"look"`         // 外观：auto light dark
+	Lang   string      `json:"lang"`         // 语言：auto zh en
+	Notify bool        `json:"notify"`       // 有大变化时提醒
+	Week   Week        `json:"week"`         // 最近七天的小结
+	New    bool        `json:"new"`          // 还没看过第一次的体检结果
+	Go     string      `json:"go,omitempty"` // 点了提醒进来的，直接去那一页
 	Home   string      `json:"home"`
 	Ver    string      `json:"ver"`
 	Error  string      `json:"error,omitempty"`
@@ -94,6 +100,8 @@ type Host interface {
 	SetAuto(on bool) error
 	SetLook(look string)
 	SetLang(lang string)
+	SetNotify(on bool)
+	Met() // 看过体检结果了
 	Quit()
 	Who(path string) []string // 最近是哪些程序在往这里写
 }
@@ -102,6 +110,8 @@ type Web struct {
 	host    Host
 	cleaner Cleaner
 	desk    *Desk
+	mover   *Mover // 搬到别的盘；没有就不提供
+	setup   Setup  // 安装和卸载；没有就不提供
 	key     string // 窗口的钥匙
 	once    string // 打开窗口时用的一次性钥匙，用过就作废
 	mu      sync.Mutex
@@ -201,7 +211,15 @@ func (w *Web) guard(host string) http.Handler {
 	})
 	m.HandleFunc("GET /api/apps", func(rw http.ResponseWriter, r *http.Request) {
 		l, busy := d.Softs()
-		reply(rw, map[string]any{"list": l, "busy": busy})
+		var said int64 // Windows 的应用列表里写着的大小，加起来有多少
+		for _, s := range l {
+			if s.Store {
+				said += max(0, s.Size)
+			} else {
+				said += s.guess
+			}
+		}
+		reply(rw, map[string]any{"list": l, "busy": busy, "said": said})
 	})
 	m.HandleFunc("GET /api/finds", func(rw http.ResponseWriter, r *http.Request) {
 		l, busy := d.Finds(r.URL.Query().Has("fresh"))
@@ -221,7 +239,7 @@ func (w *Web) guard(host string) http.Handler {
 	type ask struct {
 		Path, ID, Look, Lang string
 		Paths                []string
-		Forever              bool
+		Forever, On          bool
 	}
 	act := func(path string, f func(ask) error) {
 		m.HandleFunc("POST "+path, func(rw http.ResponseWriter, r *http.Request) {
@@ -248,6 +266,8 @@ func (w *Web) guard(host string) http.Handler {
 		w.host.SetLook(a.Look)
 		return nil
 	})
+	act("/api/met", func(ask) error { w.host.Met(); return nil })
+	act("/api/notify", func(a ask) error { w.host.SetNotify(a.On); return nil })
 	act("/api/lang", func(a ask) error {
 		if a.Lang != "zh" && a.Lang != "en" {
 			a.Lang = "auto"
@@ -290,6 +310,13 @@ func (w *Web) guard(host string) http.Handler {
 		}
 		return d.ai.View(), nil
 	})
+	say("easy", func(t talk) (any, error) { err := d.ai.Easy(t.URL, t.Key); return d.ai.View(), err })
+	say("page", func(t talk) (any, error) { // 打开申请密钥的网页，只认自己备好的那几个地址
+		if s := siteOf(t.URL); s.Page != "" {
+			return true, d.sh.Browse(s.Page)
+		}
+		return nil, errors.New(tr("请求不对"))
+	})
 	say("clear", func(talk) (any, error) { return d.ai.View(), d.ai.Clear() })
 	say("preview", func(t talk) (any, error) {
 		keys, texts, err := d.material(t.Paths, t.ID)
@@ -313,6 +340,9 @@ func (w *Web) guard(host string) http.Handler {
 		s, err := d.ai.More(strings.Join(texts, "\n"), t.Q)
 		return map[string]string{"text": s}, err
 	})
+	w.moveRoutes(m)
+	w.ideaRoutes(m)
+	w.setupRoutes(m)
 	act("/api/quit", func(ask) error { go func() { time.Sleep(200 * time.Millisecond); w.host.Quit() }(); return nil })
 	m.HandleFunc("GET /api/clean", func(rw http.ResponseWriter, r *http.Request) { reply(rw, w.list(r.URL.Query().Has("fresh"))) })
 	m.HandleFunc("POST /api/clean", func(rw http.ResponseWriter, r *http.Request) {
@@ -329,7 +359,10 @@ func (w *Web) guard(host string) http.Handler {
 			http.Error(rw, tr("请求不对"), 400)
 			return
 		}
-		if err := w.host.SetAuto(in.On); err != nil {
+		if err := w.host.SetAuto(in.On); errors.Is(err, errInstallFirst) {
+			http.Error(rw, tr("开机自动开始记，要先装到电脑上"), 428)
+			return
+		} else if err != nil {
 			http.Error(rw, err.Error(), 500)
 			return
 		}
@@ -377,22 +410,65 @@ func reply(rw http.ResponseWriter, v any) {
 func (w *Web) list(fresh bool) []CleanItem {
 	w.measure.Lock()
 	defer w.measure.Unlock()
-	if !fresh && time.Since(w.itemsAt) < time.Minute {
-		return w.items
+	if fresh || time.Since(w.itemsAt) >= time.Minute {
+		w.items, w.itemsAt = w.weigh(), time.Now()
 	}
+	out := append([]CleanItem{}, w.items...)
+	for i := range out { // 大小可以记一分钟，软件开没开要当场看
+		out[i].Busy = w.cleaner.Busy(*ruleByID(out[i].ID))
+	}
+	return out
+}
+
+const (
+	weighEach = 2500 * time.Millisecond // 一条规则最多量这么久
+	weighAll  = 6 * time.Second         // 全部加起来最多这么久；到点还没量完的，按已经量到的算
+)
+
+func (w *Web) weigh() []CleanItem {
+	stop := time.Now().Add(weighAll)
+	todo := make(chan int)
+	size, fuzzy := make([]int64, len(cleanRules)), make([]string, len(cleanRules))
+	var wg sync.WaitGroup
+	for i := 0; i < min(3, max(1, runtime.NumCPU()/2)); i++ { // 留一半处理器给别的程序
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range todo {
+				until := time.Now().Add(weighEach)
+				if until.After(stop) {
+					until = stop
+				}
+				size[i], fuzzy[i] = w.cleaner.Measure(cleanRules[i], until)
+			}
+		}()
+	}
+	slow := func(r CleanRule) bool { return r.ID == "temp" || r.ID == "oldwin" } // 文件特别多的放最后，不耽误别的
+	for _, last := range []bool{false, true} {
+		for i, r := range cleanRules {
+			if slow(r) == last {
+				todo <- i
+			}
+		}
+	}
+	close(todo)
+	wg.Wait()
 	items := []CleanItem{}
-	for _, r := range cleanRules {
-		if n := w.cleaner.Measure(r); n >= 1<<20 {
-			items = append(items, CleanItem{r.ID, tr(r.Name), tr(r.Note), n, r.On})
+	for i, r := range cleanRules {
+		if size[i] >= 1<<20 || fuzzy[i] == "none" {
+			items = append(items, CleanItem{ID: r.ID, Name: tr(r.Name), Note: tr(r.Note), Size: size[i], On: r.On, Dev: r.Dev, Fuzzy: fuzzy[i]})
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
-		if items[i].On != items[j].On {
-			return items[i].On
+		a, b := items[i], items[j]
+		switch {
+		case a.Dev != b.Dev:
+			return b.Dev
+		case a.On != b.On:
+			return a.On
 		}
-		return items[i].Size > items[j].Size
+		return a.Size > b.Size
 	})
-	w.items, w.itemsAt = items, time.Now()
 	return items
 }
 
@@ -416,6 +492,10 @@ func (w *Web) start(ids []string) bool {
 		var notes []string
 		for _, r := range todo {
 			w.set(func(j *Job) { j.Now = tr(r.Name) })
+			if b := w.cleaner.Busy(r); b != "" { // 页面上看着没开，点的时候可能又开了
+				notes = append(notes, tr(r.Name)+tr("：")+trf("先关掉 %s 再清", b))
+				continue
+			}
 			x := w.cleaner.Clean(r)
 			if x.Note != "" {
 				notes = append(notes, tr(r.Name)+tr("：")+x.Note)

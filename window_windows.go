@@ -72,9 +72,14 @@ type mainWin struct {
 
 // 后台进程这边：打开窗口，已经开着就提到前面来
 func (a *App) window() error {
+	a.openMu.Lock()
+	defer a.openMu.Unlock()
 	if h, _, _ := pFindWin.Call(uintptr(unsafe.Pointer(u16(winClass))), 0); h != 0 {
 		pPostMsg.Call(h, msgOpen, 0, 0)
 		pSetFront.Call(h)
+		return nil
+	}
+	if time.Since(a.opened) < 10*time.Second { // 刚启动，窗口还没画出来：连着点两下也只开一个
 		return nil
 	}
 	url, err := a.web.Open("127.0.0.1:0")
@@ -95,12 +100,16 @@ func (a *App) window() error {
 	if err != nil {
 		return err
 	}
+	a.opened = time.Now()
 	pAllowFront.Call(uintptr(c.Process.Pid))
 	fmt.Fprintf(in, "%s\n%s\n", url, a.look()) // 管道一直开着；后台退出时管道断开，窗口跟着关
 	t0 := time.Now()
 	go func() {
 		c.Wait()
 		in.Close()
+		a.openMu.Lock()
+		a.opened = time.Time{}
+		a.openMu.Unlock()
 		a.web.Closed()
 		if code := c.ProcessState.ExitCode(); code != 0 {
 			if a.test != "" {
