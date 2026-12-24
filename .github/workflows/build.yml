@@ -37,7 +37,7 @@ jobs:
           cache: false
       - name: 编译
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq binutils-mingw-w64-x86-64
+          sudo apt-get update -qq && sudo apt-get install -y -qq binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
           x86_64-w64-mingw32-windres app.rc -O coff -o rsrc_windows_amd64.syso
           mkdir dist
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/cbill.exe .
