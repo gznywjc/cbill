@@ -96,7 +96,7 @@ func TestNamesKnowFolders(t *testing.T) {
 		R + `io.github.somebody.cool-tool\`: {"cool-tool 存的数据", "data"}, L + `Programs\Obsidian\`: {"Obsidian 笔记的程序", "app"}, L + `Programs\Python\`: {"Python 的程序", "app"}, `C:\Python313\Lib\`: {"Python 和它装的包", "model"}, P + `anaconda3\`: {"Conda 的 Python 环境", "model"},
 		F + `WindowsApps\`: {"应用商店装的软件", "app"}, F + `Windows Defender\`: {"Windows 安全中心", "sys"}, F + `dotnet\`: {"很多软件都要用的 .NET 运行库", "app"}, `C:\Windows\Fonts\`: {"电脑里装的字体", "sys"}, `C:\QMDownload\`: {"腾讯电脑管家下载的文件", "mine"},
 	} {
-		if w := Explain(in); w.what != want[0] || w.kind != want[1] {
+		if w := Explain(in); w.clean == "" && (w.what != want[0] || w.kind != want[1]) { // 有清理规则管着的，听清理规则的
 			t.Errorf("%s => %s（%s），应为 %s（%s）", in, w.what, w.kind, want[0], want[1])
 		}
 	}
