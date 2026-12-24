@@ -238,14 +238,14 @@ func (c winCleaner) useTool(r CleanRule, res *CleanResult) {
 		sxsAt.Store(time.Now().Unix())
 		res.Freed = gained()
 	case "oldwin":
-		err := diskCleanup("Previous Installations")
+		err := diskCleanup("Previous Installations", time.Hour)
 		res.Freed = gained()
 		if _, e := os.Lstat(expand(r.Dirs[0])); e == nil && (err != nil || size() > 100<<20) {
 			res.Note = tr("没有清掉，可以到 Windows 设置里的“存储”，点“临时文件”去删")
 		}
 	case "thumb":
 		n := size()
-		if err := diskCleanup("Thumbnail Cache"); err != nil {
+		if err := diskCleanup("Thumbnail Cache", 4*time.Minute); err != nil {
 			res.Note = tr("系统的工具没有清成")
 		}
 		res.Freed = max(0, n-size())
@@ -261,7 +261,7 @@ var (
 
 // 系统自带的“磁盘清理”，只勾一项让它去做。勾选的办法是微软写明的：
 // 在那一项下面记一个 StateFlags 加编号，再用 /sagerun:编号 运行。跑完就把记号去掉
-func diskCleanup(item string) error {
+func diskCleanup(item string, most time.Duration) error {
 	top := regOpen(syscall.HKEY_LOCAL_MACHINE, volumeCaches, 0x100)
 	items := top.keys()
 	top.close()
@@ -300,7 +300,7 @@ func diskCleanup(item string) error {
 	select {
 	case err := <-done:
 		return err
-	case <-time.After(2 * time.Hour): // 不再等它，也不去动它
+	case <-time.After(most): // 不再等它，也不去动它
 		return errors.New("timed out")
 	}
 }

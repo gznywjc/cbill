@@ -96,6 +96,7 @@ jobs:
           C:\cbill-try\cli.exe -compare C:
       - name: 每条清理规则真跑一遍
         if: always()
+        timeout-minutes: 25
         shell: pwsh
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
