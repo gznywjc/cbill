@@ -156,6 +156,7 @@ func (b *Bill) Sum(n int, now time.Time) Sheet {
 	}
 	by := map[string]*acc{}
 	place := map[string]int64{}
+	seen := map[string]Word{} // 同一个位置天天都有，说明只查一次
 	for k, d := range b.Days {
 		if k < limit {
 			continue
@@ -163,7 +164,11 @@ func (b *Bill) Sum(n int, now time.Time) Sheet {
 		s.Used += d.Free0 - d.Free1
 		for g, v := range d.G {
 			s.Net += v
-			w := Explain(g.bucket)
+			w, ok := seen[g.bucket]
+			if !ok {
+				w = Explain(g.bucket)
+				seen[g.bucket] = w
+			}
 			a := by[w.what]
 			if a == nil {
 				a = &acc{row: Row{What: w.what, Advice: w.advice, Verdict: w.verdict, Kind: w.kind, Clean: w.clean}, who: map[string]int64{}}
@@ -203,6 +208,17 @@ func (b *Bill) Sum(n int, now time.Time) Sheet {
 	}
 	sort.Slice(s.Rows, func(i, j int) bool { return abs(s.Rows[i].Delta) > abs(s.Rows[j].Delta) })
 	return s
+}
+
+// 最近 n 天 C 盘实际少了多少，不看是谁写的
+func (b *Bill) Used(n int, now time.Time) (sum int64) {
+	limit := dayOf(now.AddDate(0, 0, 1-n))
+	for k, d := range b.Days {
+		if k >= limit {
+			sum += d.Free0 - d.Free1
+		}
+	}
+	return
 }
 
 func (s Sheet) Text() string {

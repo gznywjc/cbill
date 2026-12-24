@@ -74,10 +74,10 @@ func (m *Memo) Next(b *Bill, free, total int64, now time.Time, here bool) *Notic
 	if t-max(m.Week, b.Since) < 7*86400 {
 		return nil
 	}
-	w := b.Week(free, now)
-	if w.Used < 3*gb {
+	if b.Used(7, now) < 3*gb { // 每分钟都会问到这里，先看总数，免得白算
 		return nil
 	}
+	w := b.Week(free, now)
 	m.Week = t
 	text := ""
 	if len(w.Rows) > 0 {

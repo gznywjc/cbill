@@ -39,6 +39,7 @@ type App struct {
 	cpuT   [2]time.Time // 最近一两分钟的处理器占用，从这里算起
 	cpuV   [2]time.Duration
 	places []Place
+	week   Week
 	placeT time.Time
 	memo   Memo   // 提醒说到哪了；只在账本那个循环里动
 	how    string // 第一次是怎么清点的
@@ -176,7 +177,7 @@ func (a *App) SetLang(s string) {
 	os.WriteFile(filepath.Join(dataDir(), "lang.txt"), []byte(s), 0o600)
 	setLang(s)
 	if a.ready.Load() {
-		go a.do(a.tip)
+		a.do(func() { a.placeT = time.Time{}; a.tip() })
 	}
 }
 
@@ -430,13 +431,13 @@ func (a *App) State(days int) State {
 	}
 	a.do(func() {
 		if now.Sub(a.placeT) > 15*time.Second {
-			a.places, a.placeT = Places(a.eng.L.totals), now
+			a.places, a.placeT, a.week = Places(a.eng.L.totals), now, a.eng.B.Week(s.Free, now)
 		}
 		b := a.eng.B
 		b.Free(s.Free, now)
 		s.Phase, s.Files, s.Since = "run", a.eng.L.files, b.Since
 		s.Sheet, s.Events, s.Places, s.Self = b.Sum(days, now), LiveEvents(b.Events), a.places, a.self()
-		s.Week, s.Notify, s.New = b.Week(s.Free, now), !a.memo.Off, a.memo.Met == 0
+		s.Week, s.Notify, s.New = a.week, !a.memo.Off, a.memo.Met == 0
 		s.Go, a.next = a.next, ""
 		if n := len(b.Series); n > 300 && days > 1 { // 画图用不着那么密
 			step := n/300 + 1
