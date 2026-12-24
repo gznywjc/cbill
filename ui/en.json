@@ -8,7 +8,6 @@
 "找软件": "Find an app",
 "清理": "Clean up",
 "可以放心清": "Safe to clean",
-"都是软件留下的，清掉以后软件会自己重新生成。": "All left behind by apps, which will recreate what they need.",
 "你的文件里，这些可以看看": "Worth a look among your files",
 "来自下载、桌面、文档、视频这几个文件夹。删不删由你定，删了先进回收站。": "From Downloads, Desktop, Documents and Videos. You decide; anything deleted goes to the Recycle Bin first.",
 "设置": "Settings",
@@ -273,7 +272,6 @@
 "卸载 C 盘账本？": "Uninstall C Drive Ledger?",
 "正在复制": "copying",
 "装好，开机自动记": "Install and start with Windows",
-"没写过代码的电脑上一般没有": "Most PCs that never see code have none",
 "搬走以后 C 盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电也不会丢。": "This frees {0} on drive C. Files are copied, checked one by one, and the originals are deleted only when all match. Even a power cut loses nothing.",
 "不能删，但不用非得放在 C 盘": "Keep them, just not on drive C",
 "正在收尾": "finishing up",
@@ -322,5 +320,7 @@
 "不再显示": "Hide this",
 "清完才知道": "Known after cleaning",
 "至少 {0}": "At least {0}",
-"“{0}”已经搬走": "“{0}” has moved"
+"“{0}”已经搬走": "“{0}” has moved",
+"勾了 {0} 样，点开能改": "{0} selected. Open to change",
+"都是软件和系统留下的，每一样下面写着清掉会怎样。": "Left behind by apps and Windows. Each line says what happens when it goes."
 }

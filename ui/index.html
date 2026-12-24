@@ -223,7 +223,7 @@ main.docked .page{bottom:58px}
 #clean h2{font-size:15px;font-weight:600}
 #clean .sub{color:var(--ink2);margin:2px 0 11px}
 .block .row{grid-template-columns:16px minmax(0,1fr) auto}
-.block .row+.row,.block .grp+.grp{border-top:1px solid var(--hair)}
+.block .row+.row,.block .row+.grp,.block .grp+.grp{border-top:1px solid var(--hair)}
 .block .grp>.row{grid-template-columns:14px minmax(0,1fr) auto}
 .block .grp .inner{border-top:1px solid var(--hair);background:var(--bg)}
 .block .grp .inner .row{grid-template-columns:16px 32px minmax(0,1fr) auto 30px}
@@ -320,7 +320,7 @@ select.txt{cursor:default;padding:0 6px}
     </section>
     <section class="page" id="clean" hidden>
       <div class="bar"><h1>清理</h1></div>
-      <div class="body"><h2>可以放心清</h2><p class="sub">都是软件留下的，清掉以后软件会自己重新生成。</p><div class="block" id="rules"></div>
+      <div class="body"><h2>可以放心清</h2><p class="sub">都是软件和系统留下的，每一样下面写着清掉会怎样。</p><div class="block" id="rules"></div>
         <h2>你的文件里，这些可以看看</h2><p class="sub">来自下载、桌面、文档、视频这几个文件夹。删不删由你定，删了先进回收站。</p><div class="block" id="finds"></div>
         <div id="moveBox" hidden><h2>不能删的，可以搬到别的盘</h2><p class="sub">搬走以后照样能用。搬的时候会逐个核对，全部对上了才动原来的那份。</p><div class="block" id="moves"></div></div></div>
     </section>
@@ -815,7 +815,7 @@ const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),t
       const much=r=>r.fuzzy==='none'?el('span','dim',T('清完才知道')):r.fuzzy==='more'?T('至少 {0}',size(r.size)):size(r.size);
       const row=r=>{const x=on(el('button','row'+(this.on.has(r.id)&&!r.busy?' on':r.busy?' off':''),el('span','tick'),el('span','grow',el('div','t cut',r.name),el('div','s cut',r.busy?el('em','',T('{0}正开着，关掉它再清',r.busy)):'',r.busy?'':r.note)),el('span','num',much(r))),()=>{if(j.running)return;if(r.busy){this.load(true);return}this.on.has(r.id)?this.on.delete(r.id):this.on.add(r.id);this.draw()});x.title=r.note;return x};
       const dev=this.rules.filter(r=>r.dev);for(const r of this.rules)if(!r.dev)out.push(row(r));
-      if(dev.length){const g=el('div','grp'+(this.dev?' open':''),on(el('button','row',el('span','chev'),el('span','grow',el('div','t cut',T('写代码留下的（{0} 样）',dev.length)),el('div','s cut',T('没写过代码的电脑上一般没有'))),el('span','num',size(K.sum(dev)))),()=>{this.dev=!this.dev;this.draw()}));
+      if(dev.length){const g=el('div','grp'+(this.dev?' open':''),on(el('button','row',el('span','chev'),el('span','grow',el('div','t cut',T('写代码留下的（{0} 样）',dev.length)),el('div','s cut',T('勾了 {0} 样，点开能改',dev.filter(r=>this.on.has(r.id)).length))),el('span','num',size(K.sum(dev)))),()=>{this.dev=!this.dev;this.draw()}));
         if(this.dev){const inn=el('div','inner');dev.forEach(r=>inn.append(row(r)));g.append(inn)}out.push(g)}
       const l=this.rules.filter(r=>this.on.has(r.id)&&!r.busy),n=K.sum(l);
       const b=btn(j.running?T('正在清理'):n?T('清掉 {0}',size(n)):T('清掉'),()=>this.run(l,n),'main');b.disabled=!!j.running||!l.length;

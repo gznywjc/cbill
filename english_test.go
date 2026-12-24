@@ -99,6 +99,14 @@ func TestEverythingHasEnglish(t *testing.T) {
 
 // 不显示给人看的：软件名的对照表、计划任务名
 func known(s string) bool {
+	if strings.HasPrefix(s, `~\`) { // 路径
+		return true
+	}
+	for _, n := range names { // 软件名在表里自带英文，appnames_test.go 会查
+		if n.zh == s || n.dir == strings.ToLower(s) {
+			return true
+		}
+	}
 	_, soft := dataOf[s]
 	_, prog := programs[s]
 	_, class := manyEnglish[s]
@@ -114,7 +122,7 @@ func known(s string) bool {
 func TestEnglishOutput(t *testing.T) {
 	english.Store(true)
 	defer english.Store(false)
-	for in, want := range map[string]string{`~\AppData\Local\pip\cache\`: "Python packages (pip)", `C:\Program Files\Steam\`: "Steam app files", `~\AppData\Local\b1\x\`: "b1 data", `C:\什么\`: "Unidentified locations"} {
+	for in, want := range map[string]string{`~\AppData\Local\pip\cache\`: "Python packages (pip)", `C:\Program Files\Steam\`: "Steam app files", `~\AppData\Local\b1\x\`: "Black Myth: Wukong saves and settings", `~\AppData\Local\nosuch\x\`: "nosuch data", `C:\什么\`: "Unidentified locations"} {
 		if g := Explain(in).what; g != want {
 			t.Errorf("%s => %s", in, g)
 		}
