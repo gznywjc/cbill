@@ -38,7 +38,9 @@ type App struct {
 	cpuV   [2]time.Duration
 	places []Place
 	placeT time.Time
-	warnT  time.Time
+	memo   Memo   // 提醒说到哪了；只在账本那个循环里动
+	hint   string // 最近一次提醒说的是哪一页
+	next   string // 点了提醒，窗口打开后要去的那一页
 	test   string // 自动测试时，结果写到哪个文件夹
 }
 
@@ -74,7 +76,7 @@ func main() {
 	}
 	a.style.Store(a.look())
 	a.web = NewWeb(a, winCleaner{}, newWinShell(), NewAI(dataDir(), seal, unseal, systemProxy))
-	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onEnd: a.save, isAuto: a.auto.Load,
+	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onNote: a.follow, onEnd: a.save, isAuto: a.auto.Load,
 		onAuto: func() bool { a.SetAuto(!a.auto.Load()); return a.auto.Load() }}
 	err := a.tray.Run(func() {
 		go a.run()
@@ -204,6 +206,7 @@ func (a *App) run() {
 	dir := dataDir()
 	os.MkdirAll(dir, 0o700)
 	a.file = filepath.Join(dir, "ledger.bin")
+	a.memo = loadMemo(a.memoFile())
 	enablePrivileges("SeBackupPrivilege", "SeSystemProfilePrivilege", "SeDebugPrivilege")
 	var err error
 	if a.j, err = openJournal(drive); err != nil {
@@ -277,7 +280,7 @@ func (a *App) loop() {
 		if n%30 == 0 {
 			a.eng.A.Prune(now)
 			a.eng.bury(now)
-			a.warn(now)
+			a.remind(now)
 			a.dump()
 		}
 		if n%5400 == 0 { // 每 3 小时存一次；正常退出和关机时也会存
@@ -319,37 +322,44 @@ func (a *App) tip() {
 	a.tray.Tip(t)
 }
 
-// 平时不打扰。一小时内少了 5 GB 以上才提醒，而且六小时内最多一次。
-func (a *App) warn(now time.Time) {
-	b := a.eng.B
-	if now.Sub(a.warnT) < 6*time.Hour || a.test != "" {
+func (a *App) remind(now time.Time) {
+	if a.test != "" {
 		return
 	}
-	var before int64
-	for i := len(b.Series) - 1; i >= 0; i-- {
-		if p := b.Series[i]; now.Unix()-p.T <= 3900 {
-			before = max(before, p.Free)
-		}
+	free, _ := freeBytes(drive + `\`)
+	was := a.memo
+	n := a.memo.Next(a.eng.B, free, totalBytes(drive+`\`), now, present())
+	if a.memo != was {
+		a.memo.save(a.memoFile())
 	}
-	d := b.Days[dayOf(now)]
-	if d == nil || before-d.Free1 < 5<<30 {
-		return
+	if n != nil {
+		a.hint = n.Go
+		a.tray.Balloon(n.Title, n.Text)
 	}
-	by, top := map[string]int64{}, ""
-	for _, e := range b.Events {
-		if now.Unix()-e.T <= 3900 {
-			w := Explain(e.Bucket).what
-			if by[w] += e.Delta; by[w] > by[top] {
-				top = w
-			}
-		}
+}
+
+// 点了提醒进来的
+func (a *App) follow() {
+	a.do(func() { a.next = a.hint })
+	a.open()
+}
+
+var (
+	pLastInput = user32.NewProc("GetLastInputInfo")
+	pTicks     = k32.NewProc("GetTickCount")
+	pQuiet     = shell32.NewProc("SHQueryUserNotificationState")
+)
+
+// 人在电脑前，而且没有全屏玩游戏、放映、锁屏
+func present() bool {
+	in := struct{ size, at uint32 }{size: 8}
+	if r, _, _ := pLastInput.Call(uintptr(unsafe.Pointer(&in))); r == 0 {
+		return true
 	}
-	text := tr("点开看看是怎么回事")
-	if top != "" {
-		text = trf("主要是%s，%s", top, Size(by[top]))
-	}
-	a.warnT = now
-	a.tray.Balloon(trf("C 盘一小时内少了 %s", Plain(before-d.Free1)), text)
+	t, _, _ := pTicks.Call()
+	var q uint32
+	r, _, _ := pQuiet.Call(uintptr(unsafe.Pointer(&q)))
+	return uint32(t)-in.at < 120e3 && (r != 0 || q == 5 || q == 7)
 }
 
 func (a *App) self() Self {
@@ -380,6 +390,8 @@ func (a *App) State(days int) State {
 		b.Free(s.Free, now)
 		s.Phase, s.Files, s.Since = "run", a.eng.L.files, b.Since
 		s.Sheet, s.Events, s.Places, s.Self = b.Sum(days, now), LiveEvents(b.Events), a.places, a.self()
+		s.Week, s.Notify, s.New = b.Week(s.Free, now), !a.memo.Off, a.memo.Met == 0
+		s.Go, a.next = a.next, ""
 		if n := len(b.Series); n > 300 && days > 1 { // 画图用不着那么密
 			step := n/300 + 1
 			for i := (n - 1) % step; i < n; i += step {
@@ -391,6 +403,12 @@ func (a *App) State(days int) State {
 	})
 	return s
 }
+
+func (a *App) memoFile() string { return filepath.Join(dataDir(), "notice.json") }
+
+func (a *App) SetNotify(on bool) { a.do(func() { a.memo.Off = !on; a.memo.save(a.memoFile()) }) }
+
+func (a *App) Met() { a.do(func() { a.memo.Met = time.Now().Unix(); a.memo.save(a.memoFile()) }) }
 
 func (a *App) SetAuto(on bool) error {
 	err := setAuto(on)

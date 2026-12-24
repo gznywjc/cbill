@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -75,8 +76,12 @@ type State struct {
 	Places []Place     `json:"places"`
 	Job    Job         `json:"job"`
 	Auto   bool        `json:"auto"`
-	Look   string      `json:"look"` // 外观：auto light dark
-	Lang   string      `json:"lang"` // 语言：auto zh en
+	Look   string      `json:"look"`         // 外观：auto light dark
+	Lang   string      `json:"lang"`         // 语言：auto zh en
+	Notify bool        `json:"notify"`       // 有大变化时提醒
+	Week   Week        `json:"week"`         // 最近七天的小结
+	New    bool        `json:"new"`          // 还没看过第一次的体检结果
+	Go     string      `json:"go,omitempty"` // 点了提醒进来的，直接去那一页
 	Home   string      `json:"home"`
 	Ver    string      `json:"ver"`
 	Error  string      `json:"error,omitempty"`
@@ -94,6 +99,8 @@ type Host interface {
 	SetAuto(on bool) error
 	SetLook(look string)
 	SetLang(lang string)
+	SetNotify(on bool)
+	Met() // 看过体检结果了
 	Quit()
 	Who(path string) []string // 最近是哪些程序在往这里写
 }
@@ -203,7 +210,15 @@ func (w *Web) guard(host string) http.Handler {
 	})
 	m.HandleFunc("GET /api/apps", func(rw http.ResponseWriter, r *http.Request) {
 		l, busy := d.Softs()
-		reply(rw, map[string]any{"list": l, "busy": busy})
+		var said int64 // Windows 的应用列表里写着的大小，加起来有多少
+		for _, s := range l {
+			if s.Store {
+				said += max(0, s.Size)
+			} else {
+				said += s.guess
+			}
+		}
+		reply(rw, map[string]any{"list": l, "busy": busy, "said": said})
 	})
 	m.HandleFunc("GET /api/finds", func(rw http.ResponseWriter, r *http.Request) {
 		l, busy := d.Finds(r.URL.Query().Has("fresh"))
@@ -223,7 +238,7 @@ func (w *Web) guard(host string) http.Handler {
 	type ask struct {
 		Path, ID, Look, Lang string
 		Paths                []string
-		Forever              bool
+		Forever, On          bool
 	}
 	act := func(path string, f func(ask) error) {
 		m.HandleFunc("POST "+path, func(rw http.ResponseWriter, r *http.Request) {
@@ -250,6 +265,8 @@ func (w *Web) guard(host string) http.Handler {
 		w.host.SetLook(a.Look)
 		return nil
 	})
+	act("/api/met", func(ask) error { w.host.Met(); return nil })
+	act("/api/notify", func(a ask) error { w.host.SetNotify(a.On); return nil })
 	act("/api/lang", func(a ask) error {
 		if a.Lang != "zh" && a.Lang != "en" {
 			a.Lang = "auto"
@@ -291,6 +308,13 @@ func (w *Web) guard(host string) http.Handler {
 			return nil, err
 		}
 		return d.ai.View(), nil
+	})
+	say("easy", func(t talk) (any, error) { err := d.ai.Easy(t.URL, t.Key); return d.ai.View(), err })
+	say("page", func(t talk) (any, error) { // 打开申请密钥的网页，只认自己备好的那几个地址
+		if s := siteOf(t.URL); s.Page != "" {
+			return true, d.sh.Browse(s.Page)
+		}
+		return nil, errors.New(tr("请求不对"))
 	})
 	say("clear", func(talk) (any, error) { return d.ai.View(), d.ai.Clear() })
 	say("preview", func(t talk) (any, error) {

@@ -314,6 +314,8 @@ func (h *fakeHost) SetAuto(on bool) error { h.auto = on; return nil }
 func (h *fakeHost) SetLook(string)        {}
 func (h *fakeHost) SetLang(s string)      { setLang(s) }
 func (h *fakeHost) Quit()                 {}
+func (h *fakeHost) SetNotify(bool)        {}
+func (h *fakeHost) Met()                  {}
 func (h *fakeHost) Who(string) []string   { return nil }
 
 type homeOnly struct{ Shell }

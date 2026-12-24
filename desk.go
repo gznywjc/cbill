@@ -32,6 +32,7 @@ type Shell interface {
 	Origin(path string) string          // 从哪个网站下载的
 	Product(path string) (string, bool) // 程序自带的产品名，以及它是不是安装程序
 	Reveal(path string) error           // 在文件资源管理器里打开并选中
+	Browse(url string) error            // 用平时的浏览器打开网页
 	Recycle(path string) (Moved, error)
 	Restore(m Moved) error
 	Erase(path string) CleanResult

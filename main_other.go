@@ -23,6 +23,8 @@ type demo struct {
 	look string
 	lang string
 	gone map[string]bool
+	mute bool
+	met  bool
 }
 
 func (d *demo) State(days int) State {
@@ -30,12 +32,14 @@ func (d *demo) State(days int) State {
 	if d.scan && now.Sub(d.t0) < 6*time.Second {
 		return State{Phase: "scan", Files: int(now.Sub(d.t0).Seconds() * 220000), Free: 154 << 30, Total: 476 << 30, Now: now.Unix(), Look: d.look}
 	}
-	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5",
+	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5", Notify: !d.mute, Week: d.b.Week(d.b.Days[dayOf(now)].Free1, now), New: !d.met,
 		Self: Self{CPU: 0.03, Mem: 34 << 20}, Sheet: d.b.Sum(days, now), Events: LiveEvents(d.b.Events), Series: d.b.Series, Places: Places(d.l.totals), Auto: d.auto}
 }
 func (d *demo) SetAuto(on bool) error { d.auto = on; return nil }
 func (d *demo) SetLook(s string)      { d.look = s }
 func (d *demo) SetLang(s string)      { d.lang = s; setLang(s) }
+func (d *demo) SetNotify(on bool)     { d.mute = !on }
+func (d *demo) Met()                  { d.met = true }
 func systemChinese() bool             { return true }
 func (d *demo) Quit()                 {}
 func (d *demo) Who(p string) []string {
@@ -163,6 +167,7 @@ func (f *fake) Real(p string) (Node, error) {
 func (f *fake) Origin(p string) string          { return f.from[low(p)] }
 func (f *fake) Product(p string) (string, bool) { n := f.prod[low(p)]; return n, n != "" }
 func (f *fake) Reveal(string) error             { return nil }
+func (f *fake) Browse(string) error             { return nil }
 func (f *fake) drop(p string) Node {
 	n, _ := f.Real(p)
 	k := low(parent(p))
