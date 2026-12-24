@@ -37,7 +37,7 @@ func steps(dir, tmp string) []step {
 		{"模拟下载：分 20 秒写 300 MB，写完改名", ps, home, 300 << 20, ps, psCmd(f(dir, `$p=Join-Path $D 'x.crdownload'; $b=New-Object byte[] 15728640; $s=[IO.File]::Create($p); 1..20|%{$s.Write($b,0,$b.Length);$s.Flush();Start-Sleep 1}; $s.Close(); Rename-Item -LiteralPath $p 'x.zip'`))},
 		{"同一个 20 MB 文件反复覆盖 50 次", ps, home, 20 << 20, ps, psCmd(f(dir, `$p=Join-Path $D 'o.bin'; $b=New-Object byte[] 20971520; 1..50|%{$s=[IO.File]::Open($p,'OpenOrCreate');$s.Write($b,0,$b.Length);$s.Close()}`))},
 		{"建一个 64 MB 的文件，一半是空的", ps, home, 64 << 20, ps, psCmd(f(dir, `$b=New-Object byte[] 67108864; $r=New-Object byte[] 33554432; (New-Object Random).NextBytes($r); [Array]::Copy($r,$b,33554432); [IO.File]::WriteAllBytes((Join-Path $D 'w.bin'),$b)`))},
-		{"用系统自带的办法压缩它，要按真正占的算", "compact.exe", home, -(32 << 20), "compact.exe", []string{"/c", "/exe:xpress4k", "/q", filepath.Join(dir, "w.bin")}},
+		{"用系统自带的办法压缩它，要按真正占的算", "*", home, -(32 << 20), "compact.exe", []string{"/c", "/exe:xpress4k", "/q", filepath.Join(dir, "w.bin")}},
 		{"往临时文件夹写 3000 个小文件", ps, temp, 3000 * 20480, ps, psCmd(f(tmp, `$b=New-Object byte[] 20000; [void](New-Item -ItemType Directory -Force $D); 1..3000|%{[IO.File]::WriteAllBytes((Join-Path $D "f$_.dat"),$b)}`))},
 		{"整个文件夹搬走，要从临时文件夹里转出去", ps, temp, -3000 * 20480, ps, psCmd(f(tmp, `Move-Item -LiteralPath $D '`+strings.ReplaceAll(dir, "'", "''")+`\moved'`))},
 		{"一次删掉全部测试文件", "cmd.exe", home, -(300<<20 + 20<<20 + 32<<20 + 3000*20480), "cmd.exe", []string{"/c", "rd", "/s", "/q", dir}},
@@ -205,7 +205,7 @@ func runTests(a *App) {
 		var seen []string
 		for k, v := range after {
 			d := v - before[k]
-			if strings.HasPrefix(k.bucket, s.bucket) && strings.EqualFold(hostOf(k.who), s.who) {
+			if strings.HasPrefix(k.bucket, s.bucket) && (s.who == "*" || strings.EqualFold(hostOf(k.who), s.who)) {
 				got += d
 			}
 			if abs(d) >= 1<<20 {

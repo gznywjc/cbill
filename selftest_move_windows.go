@@ -57,14 +57,14 @@ func inWine() bool { return ntdll.NewProc("wine_get_version").Find() == nil }
 func moveTests(dir string, tell func(bool, string)) {
 	os.MkdirAll(dir, 0o755)
 	dir = longName(dir)
-	t := &moveTest{dir: dir, home: dir + `\home`, into: dir + `\另一个 盘`, wine: inWine(), seed: rand.New(rand.NewSource(1)), tell: tell, at: time.Now()}
+	t := &moveTest{dir: dir, home: dir + `\假装这里是用户的 主文件夹`, into: dir + `\另 盘`, wine: inWine(), seed: rand.New(rand.NewSource(1)), tell: tell, at: time.Now()}
 	t.all("同一块盘")
 	for _, d := range newWinDisk(dir).Drives() {
 		far := d.Name + `:\cbill_test`
 		if _, err := os.Lstat(far); !os.IsNotExist(err) || os.Mkdir(far, 0o755) != nil {
 			continue
 		}
-		t.home, t.into = dir+`\home2`, far+`\那边`
+		t.home, t.into = dir+`\假装这里是用户的 主文件夹2`, far+`\那边`
 		t.all("跨盘")
 		os.RemoveAll(far)
 		break
@@ -179,6 +179,9 @@ func (t *moveTest) back(m *Mover) (state MoveState, dead bool) {
 			dead = true
 		}
 	}()
+	if len(m.log.Done) == 0 {
+		return MoveState{Err: "没有搬走的东西"}, false
+	}
 	m.begin("", true)
 	m.in(m.log.Done[len(m.log.Done)-1])
 	return m.State(), false
