@@ -104,7 +104,16 @@ func TestPickProxy(t *testing.T) {
 }
 
 func TestSoftDir(t *testing.T) {
-	d := longName(t.TempDir())
+	here, _ := os.Getwd() // 系统的临时文件夹按规则本来就不算，所以在别处建
+	d, err := os.MkdirTemp(here, "softdir")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(d)
+	d = longName(d)
+	if p := softDir(longName(t.TempDir()), "", ""); strings.Contains(strings.ToLower(p), `\appdata\local\temp`) {
+		t.Error(p)
+	}
 	g := filepath.Join(d, "Games", "Hearthstone", "bin")
 	os.MkdirAll(g, 0o755)
 	os.MkdirAll(filepath.Join(d, "Package Cache", "{1}"), 0o755)
