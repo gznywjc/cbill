@@ -39,7 +39,11 @@ jobs:
             $r = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
             $b = New-Object System.Drawing.Bitmap $r.Width, $r.Height
             $g = [System.Drawing.Graphics]::FromImage($b)
-            try { $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $b.Save("C:\cbill-try\$name.png") } catch { "截图没成：$_" }
+            try { $g.CopyFromScreen($r.Location, [System.Drawing.Point]::Empty, $r.Size); $b.Save("C:\cbill-try\$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg) } catch { "截图没成：$_" }
+          }
+          function Send($name) { # 截图也写进日志，方便远程看
+            $p = "C:\cbill-try\$name.jpg"
+            if (Test-Path $p) { "<<<$name"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) -split '(.{4000})' | Where-Object { $_ }; '>>>' }
           }
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
           Set-Content -NoNewline "$env:LOCALAPPDATA\CBill\lang.txt" 'zh'
@@ -52,11 +56,18 @@ jobs:
             if ((Test-Path $f) -and ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { break }
           }
           if (-not ((Get-Content -Raw -Encoding UTF8 $f) -match '测试结束')) { "自测没跑完"; Get-Process cbill* | Format-Table Id, CPU, StartTime, WorkingSet64; $stuck = $true }
-          Start-Sleep 150
-          Shot '跑完以后'
+          Get-Process cbill-test | Where-Object MainWindowHandle -ne 0 | ForEach-Object { "关掉窗口：$($_.CloseMainWindow())" }
+          Start-Sleep 200
           foreach ($n in '测试结果.txt', '账单-最新.txt', '应用和文件.txt', '窗口出错.txt', '出错.txt') {
             if (Test-Path "C:\cbill-try\$n") { "===== $n"; Get-Content -Encoding UTF8 "C:\cbill-try\$n" | Select-Object -First 160 }
           }
+          "语言设置：$(Get-Content -Raw "$env:LOCALAPPDATA\CBill\lang.txt")"
+          Get-Process cbill-test -ErrorAction Ignore | Stop-Process -Force
+          Remove-Item "$env:LOCALAPPDATA\CBill\notice.json" -ErrorAction Ignore
+          Start-Process C:\cbill-try\cbill.exe
+          Start-Sleep 60
+          Shot '第一次打开'
+          Send '窗口'; Send '第一次打开'
           if ($stuck -or (Get-Content -Raw -Encoding UTF8 $f) -match '没通过') { exit 1 }
       - name: 两种清点办法对一对
         if: contains(github.event.head_commit.message, '对一对')
