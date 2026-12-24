@@ -14,7 +14,6 @@ import (
 // 每个程序只在启动时、或第一次见到时问一次，之后都用记住的；写入事件再多也不增加开销。
 
 var (
-	ntdll        = syscall.NewLazyDLL("ntdll.dll")
 	pNtProc      = ntdll.NewProc("NtQueryInformationProcess")
 	pProcImage   = k32.NewProc("QueryFullProcessImageNameW")
 	pOpenSCM     = adv.NewProc("OpenSCManagerW")

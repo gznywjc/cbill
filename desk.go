@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -32,6 +33,7 @@ type Shell interface {
 	Origin(path string) string          // 从哪个网站下载的
 	Product(path string) (string, bool) // 程序自带的产品名，以及它是不是安装程序
 	Reveal(path string) error           // 在文件资源管理器里打开并选中
+	Browse(url string) error            // 用平时的浏览器打开网页
 	Recycle(path string) (Moved, error)
 	Restore(m Moved) error
 	Erase(path string) CleanResult
@@ -491,6 +493,9 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		it.Note = DescribeFile(n, a)
 		if low(bk) == low(p) && w.what != "" && w.kind != "unk" { // C 盘最外层的系统文件
 			it.Note = Note{Desc: w.what, Hint: ""}
+		}
+		if r := cleanFile(s); r != nil { // 有清理规则专门管着的文件，比如蓝屏记录
+			it.Note, it.Clean = Note{Desc: tr(r.Name)}, r.ID
 		}
 		if it.Guard.Level != canDelete {
 			it.Hint, it.Tag = "", ""
@@ -1044,7 +1049,111 @@ var findKinds = []Find{
 	{ID: "extracted", Name: "已经解压过的压缩包", Why: "旁边就有解压出来的同名文件夹"},
 	{ID: "dup", Name: "重复的文件", Why: "同一个文件夹里有大小一模一样的另一份"},
 	{ID: "partial", Name: "没下载完的文件", Why: "下载中断留下的，打不开"},
+	{ID: "chat", Name: "聊天软件里一年以前的视频和文件", Why: "删了以后，聊天里会打不开这些视频和文件，文字还在"},
+	{ID: "video", Name: "很大的视频和录屏", Why: "看过、传完了的可以删，想留的建议搬到别的盘"},
 	{ID: "old", Name: "一年多没动过的大文件", Why: "不一定没用，先看看再决定"},
+}
+
+const bigVideo = 500 << 20
+
+// 聊天软件把收到的视频和文件按月放，一个月一个文件夹，名字是 2024-05 这样。
+// 只认下面这几个位置里的月份文件夹；聊天记录本身（数据库）不在这些位置里
+var chatSpots = []struct {
+	root, app string
+	subs      []chatSub
+}{
+	{"wechat files", "微信", []chatSub{{`*\FileStorage\Video`, "%s收到的视频"}, {`*\FileStorage\File`, "%s收到的文件"}}}, // 3.x
+	{"xwechat_files", "微信", []chatSub{{`*\msg\video`, "%s收到的视频"}, {`*\msg\file`, "%s收到的文件"}}},                // 4.x
+	{"wxwork", "企业微信", []chatSub{{`*\Cache\Video`, "%s收到的视频"}, {`*\Cache\File`, "%s收到的文件"}}},
+	{"tencent files", "QQ", []chatSub{{`*\nt_qq\nt_data\Video`, "%s收到的视频"}, {`nt_qq\*\nt_data\Video`, "%s收到的视频"}}},
+}
+
+type chatSub struct{ path, name string }
+
+var monthDir = regexp.MustCompile(`^(20\d\d)-(0[1-9]|1[0-2])$`)
+
+func (d *Desk) oldChats(now time.Time) (out []Item) {
+	limit := now.AddDate(-1, 0, 0)
+	roots := append(d.sh.ChatDirs(), join(d.sh.Home(), "xwechat_files"))
+	seen := map[string]bool{}
+	for _, root := range roots {
+		if !validPath(root) || seen[low(root)] { // 搬到别的盘的不占 C 盘，不管
+			continue
+		}
+		seen[low(root)] = true
+		if n, err := d.sh.Real(root); err != nil || !n.Dir || n.Link {
+			continue
+		}
+		for _, spot := range chatSpots {
+			if spot.root != strings.ToLower(base(root)) {
+				continue
+			}
+			var got []Item
+			who := map[string]string{} // 哪个文件夹是哪个账号的
+			for _, sub := range spot.subs {
+				d.descend(root, strings.Split(sub.path, `\`), "", func(dir, account string) {
+					l, _ := d.sh.Read(dir)
+					for _, n := range l {
+						if !n.Dir || n.Link || !monthDir.MatchString(n.Name) {
+							continue
+						}
+						at, _ := time.ParseInLocation("2006-01", n.Name, now.Location())
+						if at.AddDate(0, 1, 0).After(limit) {
+							continue
+						}
+						p := join(dir, n.Name)
+						c, ok := d.sizeOf(p, func() bool { return true })
+						// 有人会直接打开收到的文档接着改，一年内动过的整个月都不列
+						if !ok || c.size < 5<<20 || c.mix.Last.After(limit) {
+							continue
+						}
+						if d.guard(p).Level != mindful { // 应该属于“只能进回收站”的那一类；不是的话，说明位置不对
+							continue
+						}
+						g := Guard{mindful, tr("删了以后，聊天里会打不开这些视频和文件，文字还在。")}
+						who[p] = account
+						got = append(got, Item{Name: trf(sub.name, at.Format(tr("2006 年 1 月"))), Path: p, Dir: true, Size: c.size, Mod: c.mix.Last.Unix(), Icon: "dir", Kind: "data", Guard: g,
+							Note: Note{Desc: tr(spot.app) + tr("：") + Inside(c.mix), Tag: "chat"}})
+					}
+				})
+			}
+			many := map[string]bool{}
+			for _, a := range who {
+				many[a] = true
+			}
+			if len(many) > 1 { // 登过几个账号时要分得清是哪个，但只露最后几位
+				for i := range got {
+					got[i].Name += trf("（账号 …%s）", tail(who[got[i].Path], 4))
+				}
+			}
+			out = append(out, got...)
+		}
+	}
+	return out
+}
+
+// 沿着写好的几层往下找；* 那一层是账号，每个都进去看。遇到链接就不走了
+func (d *Desk) descend(dir string, path []string, account string, f func(dir, account string)) {
+	if len(path) == 0 {
+		f(dir, account)
+		return
+	}
+	l, _ := d.sh.Read(dir)
+	for _, n := range l {
+		if !n.Dir || n.Link || !wild(path[0], n.Name) {
+			continue
+		}
+		a := account
+		if path[0] == "*" {
+			a = n.Name
+		}
+		d.descend(join(dir, n.Name), path[1:], a, f)
+	}
+}
+
+func tail(s string, n int) string {
+	r := []rune(s)
+	return string(r[max(0, len(r)-n):])
 }
 
 // 里面是一整套互相配合的文件，单独挑出来删会坏
@@ -1088,10 +1197,15 @@ func (d *Desk) search() {
 			if c == "exe" && depth > 1 { // 藏在深处的 setup.exe 多半是某个软件的一部分
 				continue
 			}
-			if c != "exe" && DescribeFile(n, Around{Beside: beside, Now: now}).Tag == "" {
+			big := c == "video" && n.Size >= bigVideo
+			if c != "exe" && !big && DescribeFile(n, Around{Beside: beside, Now: now}).Tag == "" {
 				continue
 			}
-			if it := d.item(p, n, beside, now, true); it.Tag != "" && it.Guard.Level == canDelete {
+			it := d.item(p, n, beside, now, true)
+			if it.Tag == "" && big {
+				it.Tag = "video"
+			}
+			if it.Tag != "" && it.Guard.Level == canDelete {
 				by[it.Tag] = append(by[it.Tag], it)
 			}
 		}
@@ -1099,6 +1213,7 @@ func (d *Desk) search() {
 	for _, f := range d.places() {
 		walk(f.Path, 0)
 	}
+	by["chat"] = d.oldChats(now)
 	out := []Find{}
 	for _, k := range findKinds {
 		k.Items, k.Name, k.Why = by[k.ID], trMany(k.Name), tr(k.Why)

@@ -11,11 +11,11 @@ import (
 // 文件夹自己不占空间，它的那一格只做个记号；叫什么、在谁里面，按编号顺序另外排成一列，数一数前面有几个就知道它排第几。
 
 const (
-	unit    = 4096
-	recMask = 1<<48 - 1 // 高 16 位是复用次数，不参与下标
-	bigRec  = 1 << 27   // 编号特别大时改用备用表，正常用不到
-	dirSlot = 0xffff    // 这一格是文件夹
-	wide    = 0xfffe    // 太大，一格写不下，去 huge 里查（256 MB 以上的文件，没多少个）
+	unit     = 4096
+	recMask  = 1<<48 - 1 // 高 16 位是复用次数，不参与下标
+	bigRec   = 1 << 27   // 编号特别大时改用备用表，正常用不到
+	dirSlot  = 0xffff    // 这一格是文件夹
+	hugeSlot = 0xfffe    // 太大，一格写不下，去 huge 里查（256 MB 以上的文件，没多少个）
 )
 
 type dirEnt struct{ parent, name uint32 }
@@ -59,7 +59,7 @@ func (l *Ledger) Get(frn uint64) int64 {
 		switch v := l.slot[r]; v {
 		case dirSlot:
 			return 0
-		case wide:
+		case hugeSlot:
 			return l.huge[uint32(r)] * unit
 		default:
 			return int64(v) * unit
@@ -94,12 +94,12 @@ func (l *Ledger) Set(frn uint64, bytes int64) {
 	switch l.slot[r] {
 	case dirSlot: // 编号原来是个文件夹
 		l.DelDir(frn)
-	case wide:
+	case hugeSlot:
 		delete(l.huge, uint32(r))
 	}
-	if v >= wide {
+	if v >= hugeSlot {
 		l.huge[uint32(r)] = v
-		v = wide
+		v = hugeSlot
 	}
 	l.slot[r] = uint16(v)
 }
@@ -109,6 +109,7 @@ func (l *Ledger) addName(name string) uint32 {
 		return off
 	}
 	off := uint32(l.names.Len())
+	l.names.raw = l.intern != nil // 正在清点，名字马上还要用，等清点完再压缩
 	l.names.Add(append([]byte{byte(len(name)), byte(len(name) >> 8)}, name...))
 	if l.intern != nil {
 		l.intern[name] = off
@@ -137,6 +138,10 @@ func (l *Ledger) Dir(frn uint64) (dirEnt, bool) {
 	if i, ok := l.index(r); ok {
 		return l.dirs[i], true
 	}
+	if len(l.fresh) > 0 { // 清点到一半就来问位置：先把攒着的排好
+		l.line()
+		return l.Dir(frn)
+	}
 	d, ok := l.late[uint32(r)]
 	return d, ok
 }
@@ -155,7 +160,7 @@ func (l *Ledger) SetDir(frn, parent uint64, name string) {
 	if l.slot[r] == dirSlot {
 		clear(l.paths) // 改名或搬家，里面的位置全变了
 	} else {
-		if l.slot[r] == wide {
+		if l.slot[r] == hugeSlot {
 			delete(l.huge, uint32(r))
 		}
 		l.slot[r] = dirSlot
@@ -181,6 +186,8 @@ func (l *Ledger) DelDir(frn uint64) {
 	}
 	clear(l.paths)
 }
+
+func (l *Ledger) dirName(d dirEnt) string { return string(l.names.Name(d.name)) }
 
 func (l *Ledger) DirCount() int { return l.count + len(l.bigDirs) }
 
@@ -221,15 +228,21 @@ func (l *Ledger) Trim() {
 		n--
 	}
 	l.slot = append(make([]uint16, 0, n+n/64), l.slot[:n]...)
-	dirs, has := make([]dirEnt, 0, l.count), make([]uint64, (n+63)/64)
+	l.line()
+	l.intern, l.paths, l.names.raw = nil, map[uint32]string{}, false
+	l.squeeze()
+	l.names.Trim()
+	l.keep = l.names.Len()
+}
+
+// 把后来的、清点时攒着的文件夹，和原来的排成一列
+func (l *Ledger) line() {
+	dirs, has := make([]dirEnt, 0, l.count), make([]uint64, (len(l.slot)+63)/64)
 	l.eachDir(func(r uint32, d *dirEnt) {
 		has[r/64] |= 1 << (r % 64)
 		dirs = append(dirs, *d)
 	})
 	l.adopt(dirs, has)
-	l.squeeze()
-	l.names.Trim()
-	l.keep = l.names.Len()
 }
 
 func (l *Ledger) adopt(dirs []dirEnt, has []uint64) {
@@ -239,7 +252,7 @@ func (l *Ledger) adopt(dirs []dirEnt, has []uint64) {
 		sum += bits.OnesCount64(w)
 	}
 	l.dirs, l.has, l.rank, l.count = dirs, has, rank, len(dirs)
-	l.fresh, l.intern, l.late, l.paths = nil, nil, map[uint32]dirEnt{}, map[uint32]string{}
+	l.fresh, l.late = nil, map[uint32]dirEnt{}
 }
 
 // 改名、删除以后，旧名字还占着地方。空洞超过一成就重新排一遍
@@ -305,7 +318,7 @@ func (l *Ledger) dirPath(p uint64, deep int) (s string, whole bool) {
 		return l.drive + `\?`, false
 	}
 	s, whole = l.dirPath(uint64(d.parent), deep+1)
-	s += `\` + string(l.names.Name(d.name))
+	s += `\` + l.dirName(d)
 	if whole && p < bigRec { // 有一层不认识的不记，它的名字可能马上就到
 		if len(l.paths) >= 512 {
 			clear(l.paths)

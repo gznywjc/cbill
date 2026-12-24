@@ -159,6 +159,63 @@ dd{overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .wait::before{content:"";position:absolute;width:30%;height:100%;background:var(--pine);animation:run 1.2s infinite linear}
 @keyframes run{from{left:-30%}to{left:100%}}
 
+/* 软件占了哪些地方 */
+#tally{flex:1;overflow:auto;border-top:1px solid var(--line);padding:18px 20px 28px}
+#tally>*{max-width:860px}
+#tally .big{font-size:17px;line-height:1.55;font-weight:600}
+#tally .sub{color:var(--ink2);margin:4px 0 16px}
+.strip{display:flex;gap:2px;height:44px;border-radius:4px;overflow:hidden;margin-bottom:16px}
+.strip i{display:flex;align-items:center;padding:0 10px;min-width:3px;color:#fff;font-style:normal;font-size:12.5px;white-space:nowrap;overflow:hidden}
+#tally .row{grid-template-columns:14px 10px minmax(0,1fr) auto}
+#tally .row>i{width:10px;height:10px;border-radius:2px}
+#tally .inner .row{grid-template-columns:minmax(0,1fr) auto;padding-left:62px;min-height:44px}
+#tally .inner .foot{padding-left:62px}
+
+/* 左上角的三样：能清、能看、能搬 */
+.sum{display:grid;gap:1px;margin:10px -8px 0}
+.sum button{display:grid;grid-template-columns:minmax(0,1fr) auto 8px;gap:0 10px;align-items:center;padding:7px 8px;border-radius:4px;width:100%}
+.sum button:hover{background:var(--hover)}
+.sum b{font-weight:600}
+.sum .chev{width:6px;height:6px}
+.side h3{font-size:13.5px;font-weight:600;margin-top:20px}
+.side h2+.sum{margin-top:8px}
+
+/* 第一次打开 */
+#hello{position:fixed;inset:0;background:var(--bg);z-index:18;overflow:auto;display:grid;place-items:center;padding:24px}
+#hello>div{width:min(620px,100%)}
+#hello h1{font-size:25px;line-height:1.4}
+#hello p{color:var(--ink2);margin-top:6px}
+#hello .block{margin-top:20px}
+#hello .row{grid-template-columns:minmax(0,1fr) auto;min-height:60px}
+#hello .row:hover{background:none}
+#hello .num{font-size:19px;font-weight:600}
+#hello .end{display:flex;gap:10px;margin-top:22px;align-items:center}
+#hello .btn{height:34px;padding:0 18px}
+#hello small{display:block;margin-top:12px;color:var(--ink3);font-size:12px}
+
+/* 搬家的进度 */
+#dock{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:14px;padding:10px 16px;background:var(--pane);border-top:1px solid var(--line);z-index:6}
+#dock i{display:block;height:4px;border-radius:2px;background:color-mix(in srgb,var(--ink) 14%,transparent);margin-top:6px;overflow:hidden}
+#dock i::before{content:"";display:block;height:100%;width:var(--p,0);background:var(--pine);transition:width .4s}
+main.docked .page{bottom:58px}
+.disk{display:grid;gap:6px;margin-top:12px}
+.disk button{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 11px;border:1px solid var(--line);border-radius:4px;background:var(--pane)}
+.disk button.on{border-color:var(--pine)}
+.dot{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink3)}
+.on>.dot{border:4.5px solid var(--pine)}
+
+/* 一步一步接 AI */
+.steps{list-style:none;padding:4px 0;counter-reset:n}
+.steps li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 12px;padding:12px 16px;counter-increment:n}
+.steps li::before{content:counter(n);width:22px;height:22px;border-radius:50%;background:var(--sel);color:var(--pine);font-weight:600;font-size:12px;display:grid;place-items:center}
+.steps small{display:block;color:var(--ink2);font-size:12px;margin-top:5px}
+.pickone{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pickone button{height:28px;padding:0 11px;border:1px solid var(--line);border-radius:4px;background:var(--pane)}
+.pickone button:hover{background:var(--hover)}
+.pickone button.on{border-color:var(--pine);background:var(--sel);font-weight:600}
+.line{display:flex;gap:8px;margin-top:8px;align-items:center}
+.line .txt{flex:1}
+
 /* 清理 */
 #clean .body{flex:1;overflow:auto;border-top:1px solid var(--line);padding:18px 20px 28px}
 .block{background:var(--pane);border:1px solid var(--line);border-radius:6px;overflow:hidden;max-width:860px}
@@ -170,6 +227,9 @@ dd{overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
 .block .grp>.row{grid-template-columns:14px minmax(0,1fr) auto}
 .block .grp .inner{border-top:1px solid var(--hair);background:var(--bg)}
 .block .grp .inner .row{grid-template-columns:16px 32px minmax(0,1fr) auto 30px}
+#rules .grp .inner .row{grid-template-columns:16px minmax(0,1fr) auto}
+#moves .row{grid-template-columns:minmax(0,1fr) auto auto;min-height:54px}
+.row.off{color:var(--ink3)}.row.off .tick{opacity:.4}
 .chev{width:7px;height:7px;border:solid var(--ink3);border-width:1.6px 1.6px 0 0;transform:rotate(45deg);justify-self:center;transition:transform .12s}
 .open>.row .chev{transform:rotate(135deg)}
 .foot{display:flex;align-items:center;gap:12px;padding:11px 16px;border-top:1px solid var(--line)}
@@ -235,7 +295,7 @@ select.txt{cursor:default;padding:0 6px}
   <nav id="rail"></nav>
   <main>
     <section class="page" id="home">
-      <div class="head"><div class="grow"><h1 id="say"></h1><p id="why"></p></div><button class="btn" id="toClean" hidden></button></div>
+      <div class="head"><div class="grow"><h1 id="say"></h1><p id="why"></p></div></div>
       <div id="mapbox"><div id="mapcol"><div id="map"></div><div id="keys"></div></div><aside class="side" id="homeSide"></aside></div>
     </section>
     <section class="page" id="bill" hidden>
@@ -250,20 +310,24 @@ select.txt{cursor:default;padding:0 6px}
       <div id="picked" hidden></div>
     </section>
     <section class="page" id="apps" hidden>
-      <div class="bar"><h1 class="grow" id="appSay">应用</h1><input id="find" class="txt" placeholder="找软件" spellcheck="false"></div>
+      <div class="bar"><h1 class="grow" id="appSay">应用</h1><input id="find" class="txt" placeholder="找软件" spellcheck="false"><div class="seg" id="appView"></div></div>
+      <div id="tally" hidden></div>
       <div class="split"><div class="list" id="appList" tabindex="0"></div><aside class="side" id="appSide"></aside></div>
     </section>
     <section class="page" id="clean" hidden>
       <div class="bar"><h1>清理</h1></div>
       <div class="body"><h2>可以放心清</h2><p class="sub">都是软件留下的，清掉以后软件会自己重新生成。</p><div class="block" id="rules"></div>
-        <h2>你的文件里，这些可以看看</h2><p class="sub">来自下载、桌面、文档、视频这几个文件夹。删不删由你定，删了先进回收站。</p><div class="block" id="finds"></div></div>
+        <h2>你的文件里，这些可以看看</h2><p class="sub">来自下载、桌面、文档、视频这几个文件夹。删不删由你定，删了先进回收站。</p><div class="block" id="finds"></div>
+        <div id="moveBox" hidden><h2>不能删的，可以搬到别的盘</h2><p class="sub">搬走以后照样能用。搬的时候会逐个核对，全部对上了才动原来的那份。</p><div class="block" id="moves"></div></div></div>
     </section>
     <section class="page" id="set" hidden>
       <div class="bar"><h1>设置</h1></div><div class="body"><div class="block" id="opts"></div>
-        <h2>AI 帮手</h2><p class="sub">说不清来历的文件、文件夹和软件，可以请你自己的 AI 看看。不填这里就完全不联网；填了，也只在你点“问 AI”的时候才发，发的是名字、位置和大小，不发文件内容。</p><div class="block" id="aiSet"></div></div>
+        <h2 id="aiHead">AI 帮手</h2><p class="sub">说不清来历的文件、文件夹和软件，可以请你自己的 AI 看看。不接就完全不联网；接了，也只在你点“问 AI”的时候才发，发的是名字、位置和大小，不发文件内容。</p><div class="block" id="aiSet"></div></div>
     </section>
+    <div id="dock" hidden></div>
   </main>
 </div>
+<div id="hello" hidden></div>
 <div id="veil" hidden></div><div id="menu" hidden></div><div id="toast" hidden></div>
 <div id="cover" hidden></div>
 <script>
@@ -333,6 +397,7 @@ function go(id,arg){
   if(id==='clean')C.load();
   if(id==='set')AI.drawSet();
   if(id==='home'||id==='bill')paint();
+  if(id==='home')K.load();
 }
 
 /* ---- 总览：把 C 盘画成一张地图 ---- */
@@ -478,14 +543,67 @@ function homeSide(){
     return;
   }
   const feed=el('div','feed');
-  for(const e of (S&&S.events||[]).slice(0,14))feed.append(el('div','',el('span','cut',e.what),el('span',e.d>0?'up':'down',delta(e.d)),el('small','cut',ago(e.t)+T('，')+(e.d>0?T('{0}写的',e.who):T('{0}删的',e.who)))));
-  side.replaceChildren(el('h2','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
+  for(const e of (S&&S.events||[]).slice(0,10))feed.append(el('div','',el('span','cut',e.what),el('span',e.d>0?'up':'down',delta(e.d)),el('small','cut',ago(e.t)+T('，')+(e.d>0?T('{0}写的',e.who):T('{0}删的',e.who)))));
+  const w=S&&S.week||{},wk=[];
+  if(w.days>1||Math.abs(w.used||0)>=G){ // 刚装上的头一天还没有“这一周”
+    const l=el('div','feed');for(const r of w.rows||[])l.append(on(el('button','',el('span','cut',r.what),el('span','up',delta(r.d))),()=>{billPick=r.what;setDays(7);go('bill')}));
+    wk.push(el('h3','',w.used>=50*M?T('这一周少了 {0}',size(w.used)):w.used<=-50*M?T('这一周多出 {0}',size(-w.used)):T('这一周没什么变化')),w.full?el('div','tip',T('照这样下去，大约 {0} 天后会满。',w.full)):'',w.used>0&&l.children.length?l:'');
+  }
+  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
 }
+
+/* ---- 体检：能清的、能看的、能搬的 ---- */
+const K={rules:null,finds:null,moves:null,at:0,busy:false,
+  async load(){
+    if(this.busy||!S||S.phase!=='run'||Date.now()-this.at<6e5)return;this.busy=true;
+    const tell=()=>{if(page==='home')homeSide();if(!$('#hello').hidden)hello()};
+    call('/api/move/ideas').then(l=>{this.moves=l;tell()}).catch(()=>{this.moves=[]});
+    try{this.rules=await call('/api/clean');tell();
+      for(;;){const r=await call('/api/finds');this.finds=r.list||[];tell();if(!r.busy)break;await new Promise(r=>setTimeout(r,900))}
+      this.at=Date.now();}catch(e){}
+    this.busy=false;tell();
+  },
+  sum(l){return (l||[]).reduce((s,x)=>s+Math.max(0,x.size),0)},
+  rows(){ // [说法, 大小, 还在算, 去哪]
+    const c=this.sum((this.rules||[]).filter(r=>r.on)),v=this.sum(this.finds),m=this.sum(this.moves);
+    return [[T('可以放心清'),T('软件留下的缓存和旧文件，清掉不影响使用'),c,!this.rules,'rules'],[T('值得看看'),T('安装包、很久没动的大文件，删不删由你定'),v,!this.finds||this.busy&&!v,'finds'],[T('可以搬到别的盘'),T('不能删，但不用非得放在 C 盘'),m,!this.moves,'moveBox']].filter(r=>r[2]||r[3]);
+  },
+  box(){
+    const b=el('div','sum');for(const [t,note,n,wait,at] of this.rows()){const x=on(el('button','',el('span','',t),wait?el('span','dim',T('正在算')):el('b','',size(n)),el('span','chev')),()=>this.to(at));x.title=note;b.append(x)}
+    return b.children.length?b:el('p','',T('C 盘挺干净，暂时没有需要动的。'));
+  },
+  to(at){go('clean');setTimeout(()=>$('#'+at)?.scrollIntoView({block:at==='rules'?'end':'start',behavior:'smooth'}),60)}
+};
+let greeted=false;
+function hello(){ // 第一次打开：先告诉他能腾出多少，再问要不要装好
+  const box=$('#hello');if(!S||S.phase!=='run'||!S.new||greeted){box.hidden=true;return}
+  const first=box.hidden;box.hidden=false;if(first){K.load();Setup.load().then(hello)}
+  const rows=el('div','block');for(const [t,note,n,wait] of K.rows())rows.append(el('div','row',el('span','grow',el('div','t',t),el('div','s',note)),el('span','num',wait?el('span','dim',T('正在算')):size(n))));
+  const end=async()=>{greeted=true;box.hidden=true;try{await call('/api/met',{})}catch(e){}};
+  const can=Setup.v.can&&!Setup.v.installed,use=btn(can?T('先不装，直接用'):T('开始用'),end,can?'':'main');
+  const put=btn(T('装好，开机自动记'),async()=>{put.disabled=use.disabled=true;put.textContent=T('正在装');try{await call('/api/met',{});await call('/api/setup/install',{Desktop:true,Auto:true})}catch(e){toast(e.message,null,9000);put.disabled=use.disabled=false;put.textContent=T('装好，开机自动记')}},'main');
+  box.replaceChildren(el('div','',el('h1','',T('清点完了：C 盘共 {0}，还剩 {1}',size(S.total),size(S.free))),el('p','',T('从现在起，谁往 C 盘写了什么都会记下来。先看看现在能腾出多少：')),K.rows().length?rows:el('p','',T('C 盘挺干净，暂时没有需要动的。')),
+    el('div','end',can&&put,use),can&&el('small','',T('装好以后从开始菜单就能打开，把下载的这个文件删了也不影响。不想要了，在设置里就能卸载。'))));
+}
+
+/* ---- 安装 ---- */
+const Setup={v:{},
+  async load(){try{this.v=await call('/api/setup')}catch(e){}},
+  opt(opt){ // 设置里的那一行
+    const v=this.v;if(!v.can)return null;
+    if(!v.installed)return opt(T('装到电脑上'),T('放到固定的位置，开始菜单和桌面都能打开，把下载的那个文件删了也不影响'),btn(T('安装'),()=>this.ask(),'main'));
+    return opt(T('已经装好'),v.path||'',btn(T('卸载'),()=>{let keep=true;const t=el('span','tick on'),c=on(el('button','check',t,el('span','',T('留着以前的记录，以后再装还能接着看'))),()=>{keep=!keep;t.classList.toggle('on',keep)});
+      ask(T('卸载 C 盘账本？'),[el('p','',T('会停止记账，删掉程序、开始菜单和桌面上的图标。你的文件一个都不动。')),c],T('卸载'),'kill',()=>call('/api/setup/remove',{Keep:keep}))}));
+  },
+  ask(auto){
+    ask(T('装到电脑上？'),[el('p','',T('会放到 C 盘的 Program Files 里，开始菜单和桌面上各放一个图标。装好以后窗口会重新打开一次。'))],T('安装'),'main',()=>call('/api/setup/install',{Desktop:true,Auto:!!auto||S.auto}));
+  }};
 
 /* ---- 账单 ---- */
 let days=1,billPick=null;
 const span={1:T('今天'),7:T('最近 7 天'),30:T('最近 30 天')};
-for(const n of [1,7,30]){const b=on(el('button',n===days?'on':'',span[n]),()=>{days=n;for(const x of $('#range').children)x.classList.toggle('on',x===b);poll()});$('#range').append(b)}
+const setDays=n=>{days=n;for(const x of $('#range').children)x.classList.toggle('on',x.dataset.n==n);poll()};
+for(const n of [1,7,30]){const b=on(el('button',n===days?'on':'',span[n]),()=>setDays(n));b.dataset.n=n;$('#range').append(b)}
 const lead=(s,n)=>s.used>=50*M?T('{0}少了 {1}',span[n],size(s.used)):s.used<=-50*M?T('{0}多出 {1}',span[n],size(-s.used)):T('{0}没什么变化',span[n]);
 function drawBill(){
   const s=S.sheet,rows=s.rows||[],list=$('#billList');
@@ -564,6 +682,7 @@ const F={path:'',hist:[],data:null,sel:new Set(),last:null,timer:0,sort:'size',s
     if(l.length===1){if(x.dir&&!x.link)a.push([T('进去看看'),()=>this.open(x.path),'main']);a.push([T('打开所在位置'),()=>reveal(x.path)])}
     if(l.length===1&&x.guard.level==='app')a.push([T('去卸载'),()=>go('apps',x.path),'cutoff']);
     if(l.length===1&&x.clean)a.push([T('去清理'),()=>go('clean')]);
+    if(l.length===1&&x.move)a.push([T('搬到别的盘'),()=>Mv.ask(x)]);
     if(l.length===1&&!x.link)a.push(AI.act(AI.key(x.path),{paths:[x.path]}));else if(l.length>1)a.push([T('问 AI 这几样'),()=>{const y=l.slice(0,25);AI.ask({paths:y.map(z=>z.path)},y.map(z=>AI.key(z.path)))}]);
     const can=l.filter(y=>y.guard.level==='ok'||y.guard.level==='careful');
     if(can.length)a.push([l.length>1?T('删除能删的 {0} 项',can.length):T('删除'),()=>erase(can),'cutoff']);
@@ -601,10 +720,10 @@ $('#fileList').onkeydown=e=>{
 };
 
 /* ---- 应用 ---- */
-const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,
+const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,said:0,view:'list',open:null,
   async load(want){
-    clearTimeout(this.timer);if(want)this.want=want.toLowerCase();
-    try{const r=await call('/api/apps');this.list=r.list||[];this.busy=r.busy}catch(e){return}
+    clearTimeout(this.timer);if(want){this.want=want.toLowerCase();this.view='list'}
+    try{const r=await call('/api/apps');this.list=r.list||[];this.busy=r.busy;this.said=r.said||0}catch(e){return}
     if(this.want){const w=this.want,hit=this.list.filter(s=>s.dir&&(s.dir.toLowerCase()===w||s.dir.toLowerCase().startsWith(w+'\\')||w.startsWith(s.dir.toLowerCase()+'\\')));
       if(hit.length){this.pick=hit[0].id;$('#find').value=hit.length>1?'':''}
       if(!this.busy||hit.length)this.want=null}
@@ -612,6 +731,9 @@ const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,
     if(this.busy&&page==='apps')this.timer=setTimeout(()=>this.load(),900);
   },
   draw(){
+    const wide=this.view==='tally';$('#tally').hidden=!wide;$('#apps .split').hidden=wide;$('#find').hidden=wide;
+    for(const b of $('#appView').children)b.classList.toggle('on',b.dataset.v===this.view);
+    if(wide)return this.tally();
     const q=$('#find').value.trim().toLowerCase(),tot=s=>Math.max(0,s.size)+(s.data||0),far=s=>s.away||0,k=this.sort;
     const l=this.list.filter(s=>!q||(s.name+' '+(s.maker||'')).toLowerCase().includes(q)).sort((a,b)=>k==='name'?a.name.localeCompare(b.name,en?'en':'zh'):k==='used'?(a.used||0)-(b.used||0):k==='away'?far(b)-far(a):tot(b)-tot(a)||far(b)-far(a));
     const S1=this.list.reduce((s,x)=>s+tot(x),0),S2=this.list.reduce((s,x)=>s+far(x),0);$('#appSay').textContent=T('装了 {0} 个应用，占 C 盘 {1}',this.list.length,size(S1))+(S2?T('，别的盘 {0}',size(S2)):'');
@@ -636,8 +758,35 @@ const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,
     side.replaceChildren(...[icon(s.icon,'big'),el('h2','',s.name),s.maker&&el('p','',s.maker),old&&el('div','tip',T('{0}打开过，之后没再用。',ago(s.used))),s.fixed&&el('div','lock',s.fixed+T('。')),AI.block('app:'+s.name,{id:s.id}),d,el('div','acts',...this.acts(s).map(a=>btn(...a)))].filter(Boolean));
     side.querySelector('h2').style.marginTop='12px';
   },
+  // 回答“软件占了 200 多 GB，可列表里加起来只有十几 GB，剩下的在哪”
+  tally(){
+    if(!S)return;
+    const box=$('#tally'),of=k=>S.places.filter(p=>p.kind===k).sort((a,b)=>b.size-a.size),sum=l=>l.reduce((n,p)=>n+p.size,0);
+    const on_c=this.list.reduce((n,s)=>n+Math.max(0,s.size),0);
+    const parts=[['app',T('软件和游戏本身'),T('装的时候就有的那部分'),T('去软件列表里卸载'),()=>{this.view='list';this.draw()}],
+      ['data',T('软件存的数据'),T('聊天记录、草稿、存档、设置，用得越久越大'),'',null],
+      ['cache',T('能清的缓存'),T('软件为了快一点存的，清掉会自己重新生成'),T('去清理'),()=>go('clean')],
+      ['model',T('模型和开发环境'),T('AI 模型、写代码用的工具包、虚拟机'),'',null],
+      ['unk',T('还没认出来'),T('说不准是哪个软件的，可以点进去问 AI'),'',null]].map(([k,...x])=>{const l=of(k);return {k,l,n:sum(l),x}}).filter(p=>p.n>0);
+    const all=parts.reduce((n,p)=>n+p.n,0);$('#appSay').textContent=T('软件一共占了 C 盘 {0}',size(all));
+    const say=this.busy?T('正在加 Windows 应用列表里写着的大小。'):T('Windows 的应用列表里，写着的大小加起来只有 {0}。',size(this.said));
+    const strip=el('div','strip');for(const p of parts){const i=el('i','',p.n/all>.13?el('span','cut',p.x[0]):'');i.style.cssText=`flex:${p.n};background:var(--${p.k})`;i.title=p.x[0]+' '+size(p.n);strip.append(i)}
+    const block=el('div','block');
+    for(const p of parts){
+      const dot=el('i'),op=this.open===p.k;dot.style.background=`var(--${p.k})`;
+      const note=p.k==='app'&&!this.busy&&on_c&&on_c<=p.n?T('装的时候就有的那部分，其中 {0} 能在软件列表里卸载',size(on_c)):p.x[1];
+      const g=el('div','grp'+(op?' open':''),on(el('button','row',el('span','chev'),dot,el('span','grow',el('div','t cut',p.x[0]),el('div','s cut',note)),el('span','num',size(p.n))),()=>{this.open=op?null:p.k;this.draw()}));
+      if(op){const inn=el('div','inner');for(const q of p.l.slice(0,12))inn.append(q.b?on(el('button','row',el('span','grow',el('div','t cut',q.what),el('div','s cut',q.advice)),el('span','num',size(q.size))),()=>{pick=id(q);go('home')}):el('div','row',el('span','grow dim',q.what),el('span','num dim',size(q.size))));
+        if(p.x[2])inn.append(el('div','foot',el('span','grow'),btn(p.x[2],p.x[3])));g.append(inn)}
+      block.append(g);
+    }
+    const top=box.scrollTop;
+    box.replaceChildren(el('div','big',say),el('p','sub',T('列表里写的是刚装上时的大小，很多软件干脆没写。真正占地方的，是用着用着多出来的下面这些。')),strip,block,el('p','sub',T('Windows 自己的 {0} 和你自己的文件 {1} 不算在里面。这里按文件的位置归类，和 Windows 设置里的数字不会完全一样。',size(sum(of('sys'))),size(sum(of('mine'))))));
+    box.lastChild.style.marginTop='14px';box.scrollTop=top;
+  },
   acts(s){const a=[];if(s.broken&&s.dir)a.push([T('删除它的文件夹'),()=>erase([{name:s.dir.split('\\').pop(),path:s.dir,size:s.size,guard:{level:'careful',why:T('它的卸载程序已经不见了，这样删会在系统里留下一条登记，不影响使用。')}}]),'cutoff']);if(!s.fixed)a.push([T('卸载'),()=>uninstall(s),'cutoff']);a.push(AI.act('app:'+s.name,{id:s.id}));if(s.dir){if(/^c:/i.test(s.dir))a.push([T('看看里面有什么'),()=>go('files',s.dir)]);a.push([T('打开所在位置'),()=>reveal(s.dir)])}return a}};
 $('#find').oninput=()=>A.draw();
+for(const [v,n] of [['list',T('软件列表')],['tally',T('占了哪些地方')]]){const b=on(el('button','',n),()=>{A.view=v;A.draw()});b.dataset.v=v;$('#appView').append(b)}
 function uninstall(s){
   const p=[el('p','',s.quiet?T('确认后直接卸载，不用再点别的。'):T('确认后会弹出它自带的卸载窗口，按提示点完就行。'))];
   if(s.data)p.push(el('p','',T('它还存了 {0} 数据。卸载完会问你要不要一起清掉。',size(s.data))));
@@ -647,7 +796,8 @@ function uninstall(s){
 /* ---- 清理 ---- */
 const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),timer:0,
   async load(fresh){
-    clearTimeout(this.timer);if(!this.rules)this.draw();
+    clearTimeout(this.timer);if(!this.rules)this.draw();if(fresh)K.at=0;
+    if(!K.moves)call('/api/move/ideas').then(l=>{K.moves=l;this.moving()}).catch(()=>{K.moves=[]});if(!this.timer||fresh)Mv.load();
     if(!this.rules||fresh)call('/api/clean'+(fresh?'?fresh':'')).then(l=>{const first=!this.rules;this.rules=l;if(first||fresh)this.on=new Set(l.filter(x=>x.on).map(x=>x.id));this.draw()}).catch(()=>{});
     const r=await call('/api/finds'+(fresh?'?fresh':'')).catch(()=>null);if(!r)return;
     this.busy=r.busy;if(!r.busy||r.list)this.finds=r.list||[];this.draw();
@@ -658,12 +808,16 @@ const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),t
     if(!this.rules)out.push(el('div','empty',T('正在量大小。')));
     else if(!this.rules.length)out.push(el('div','empty',T('现在没有需要清的。')));
     else{
-      for(const r of this.rules)out.push(on(el('button','row'+(this.on.has(r.id)?' on':''),el('span','tick'),el('span','grow',el('div','t cut',r.name),el('div','s cut',r.note)),el('span','num',size(r.size))),()=>{if(j.running)return;this.on.has(r.id)?this.on.delete(r.id):this.on.add(r.id);this.draw()}));
-      const l=this.rules.filter(r=>this.on.has(r.id)),n=l.reduce((s,r)=>s+r.size,0);
+      const row=r=>{const x=on(el('button','row'+(this.on.has(r.id)&&!r.busy?' on':r.busy?' off':''),el('span','tick'),el('span','grow',el('div','t cut',r.name),el('div','s cut',r.busy?el('em','',T('{0}正开着，关掉它再清',r.busy)):'',r.busy?'':r.note)),el('span','num',r.size<0?'':size(r.size))),()=>{if(j.running)return;if(r.busy){this.load(true);return}this.on.has(r.id)?this.on.delete(r.id):this.on.add(r.id);this.draw()});x.title=r.note;return x};
+      const dev=this.rules.filter(r=>r.dev);for(const r of this.rules)if(!r.dev)out.push(row(r));
+      if(dev.length){const g=el('div','grp'+(this.dev?' open':''),on(el('button','row',el('span','chev'),el('span','grow',el('div','t cut',T('写代码留下的（{0} 样）',dev.length)),el('div','s cut',T('没写过代码的电脑上一般没有'))),el('span','num',size(K.sum(dev)))),()=>{this.dev=!this.dev;this.draw()}));
+        if(this.dev){const inn=el('div','inner');dev.forEach(r=>inn.append(row(r)));g.append(inn)}out.push(g)}
+      const l=this.rules.filter(r=>this.on.has(r.id)&&!r.busy),n=K.sum(l);
       const b=btn(j.running?T('正在清理'):n?T('清掉 {0}',size(n)):T('清掉'),()=>this.run(l,n),'main');b.disabled=!!j.running||!l.length;
       out.push(el('div','foot',el('span','grow s',j.running?T('正在清{0}，已经腾出 {1}',j.now,size(j.freed)):''),b));
     }
     box.replaceChildren(...out);for(const r of box.querySelectorAll('.row.on'))r.style.background='none';
+    this.moving();
     const fb=$('#finds'),fo=[];
     if(!this.finds||this.busy&&!this.finds.length)fo.push(el('div','empty',T('正在翻看你的文件夹，只看名字和大小。')));
     else if(!this.finds.length)fo.push(el('div','empty',T('没有找到明显可以删的。')));
@@ -682,9 +836,15 @@ const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),t
     }
     fb.replaceChildren(...fo);
   },
+  moving(){ // 能搬走的，和已经搬走的
+    const l=K.moves||[],m=Mv.list,box=$('#moves'),out=[];$('#moveBox').hidden=!l.length&&!m.length;
+    for(const x of l)out.push(el('div','row',el('span','grow',el('div','t cut',x.name),el('div','s cut',x.desc)),el('span','num',size(x.size)),btn(T('搬走'),()=>Mv.ask(x))));
+    for(const x of m)out.push(el('div','row',el('span','grow',el('div','t cut',x.name),el('div','s cut',x.ok?T('已经搬到 {0}',x.to):el('em','',x.why))),el('span','num dim',size(x.size)),x.ok?btn(T('搬回来'),()=>ask(T('把“{0}”搬回 C 盘？',x.name),[el('p','',T('会占回 {0}。搬的时候别打开用到它的软件。',size(x.size)))],T('搬回来'),'main',()=>Mv.back(x))):el('span')));
+    box.replaceChildren(...out);
+  },
   run(l,n){
-    const p=l.map(r=>r.id==='recycle'?T('回收站清空后，里面的文件就找不回来了。'):r.id==='shader'?T('画面加速文件清掉后，下次进游戏会慢一会儿。'):'').filter(Boolean).map(t=>el('p','',t));
-    const ul=el('ul');for(const r of l)ul.append(el('li','',el('span','grow cut',r.name),size(r.size)));
+    const p=l.map(r=>r.id==='recycle'?T('回收站清空后，里面的文件就找不回来了。'):'').filter(Boolean).map(t=>el('p','',t));
+    const ul=el('ul');for(const r of l){const li=el('li','',el('span','grow cut',r.name),r.size<0?'':size(r.size));li.title=r.note;ul.append(li)}
     ask(T('清掉这 {0}？',size(n)),[el('p','',T('这些会直接删除，不进回收站，空间马上回来。')),...p,ul],T('清掉'),'main',async()=>{S.job=await call('/api/clean',{IDs:l.map(r=>r.id)});this.was=true;this.draw();poll()});
   }};
 
@@ -731,6 +891,41 @@ function leftover(t){
 }
 async function reveal(p){try{await call('/api/open',{path:p})}catch(e){toast(e.message)}}
 
+/* ---- 搬到别的盘 ---- */
+const Mv={list:[],on:false,
+  async load(){try{this.list=await call('/api/move/list')}catch(e){}if(page==='clean')C.moving()},
+  async ask(x){
+    let disks;try{disks=await call('/api/move/drives')}catch(e){toast(e.message);return}
+    if(!disks.length)return ask(T('没有别的盘可以搬'),[el('p','',T('这台电脑上没有找到能放得下的其他硬盘。U 盘和网络盘不算，拔掉以后软件会找不到文件。'))],T('知道了'),'main',null,true);
+    let to=disks.sort((a,b)=>b.free-a.free)[0].name,seq=0,ok;
+    const pick=el('div','disk'),info=el('div');
+    const look=async()=>{
+      const n=++seq;ok.disabled=true;for(const b of pick.children)b.classList.toggle('on',b.dataset.d===to);
+      info.replaceChildren(el('p','dim',T('正在检查能不能搬')));
+      let r;try{r=await call('/api/move/check',{Path:x.path,Drive:to})}catch(e){r={why:e.message}}if(n!==seq)return;
+      if(!r.ok){info.replaceChildren(el('div','tip',r.why+(r.busy?.length?T('：')+r.busy.join(T('、')):'')),...(r.busy?.length?[btn(T('关好了，再看一下'),look)]:[]));return}
+      info.replaceChildren(el('p','',T('会搬到 {0}',r.to)),r.how==='link'?el('p','',T('原来的位置会留一个入口，软件照常用，感觉不到变化。')):'',...(r.tips||[]).map(t=>el('p','',t)));ok.disabled=false;
+    };
+    for(const d of disks){const b=on(el('button','',el('span','dot'),el('span','cut',T('{0} 盘',d.name)+(d.label?' '+d.label:'')),el('span','dim',T('还剩 {0}',size(d.free)))),()=>{to=d.name;look()});b.dataset.d=d.name;pick.append(b)}
+    ok=ask(T('把“{0}”搬到别的盘？',x.name),[el('p','',T('搬走以后 C 盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电也不会丢。',size(x.size))),pick,info],T('开始搬'),'main',async()=>{await call('/api/move/start',{Path:x.path,Drive:to});this.watch()});look();
+  },
+  async back(x){await call('/api/move/back',{ID:x.id});this.watch()},
+  async watch(){
+    if(this.on)return;this.on=true;const d=$('#dock'),word={look:T('正在检查'),copy:T('正在复制'),check:T('正在核对'),switch:T('正在收尾'),done:''};let t;
+    for(;;){
+      try{t=await call('/api/move/state')}catch(e){break}
+      if(!t.busy)break;
+      const bar=el('i');bar.style.setProperty('--p',(t.total?100*t.done/t.total:0).toFixed(1)+'%');
+      const no=btn(T('停下'),async()=>{no.disabled=true;await call('/api/move/cancel',{}).catch(()=>{})});no.disabled=t.step==='switch';
+      d.replaceChildren(el('div','grow',el('div','cut',(t.back?T('把“{0}”搬回来：',t.name):T('搬“{0}”：',t.name))+(word[t.step]||'')+(t.total&&(t.step==='copy'||t.step==='check')?T('，{0} / {1}',size(t.done),size(t.total)):'')),bar),no);d.hidden=false;$('main').classList.add('docked');
+      await new Promise(r=>setTimeout(r,600));
+    }
+    this.on=false;d.hidden=true;$('main').classList.remove('docked');if(!t||!t.name)return;
+    if(t.ok)toast(t.back?T('“{0}”已经搬回来了',t.name):T('“{0}”已经搬走，C 盘多出 {1}',t.name,size(t.total)),null,9000);
+    else ask(t.back?T('没有搬回来'):T('没有搬走'),[el('p','',t.err||''),el('p','',T('你的文件还在原来的地方，一个都没少。'))],T('知道了'),'main',null,true);
+    K.at=0;K.moves=null;call('/api/move/ideas').then(l=>{K.moves=l;if(page==='clean')C.moving()}).catch(()=>{K.moves=[]});this.load();if(F.path)F.load(F.path);poll();
+  }};
+
 /* ---- 弹窗、菜单、提示 ---- */
 function ask(title,body,yes,cls,f,only,no=T('取消')){
   const veil=$('#veil'),shut=()=>{veil.hidden=true;veil.replaceChildren();document.removeEventListener('keydown',key)};
@@ -750,7 +945,6 @@ let tt=0;
 function toast(text,act,ms=5000){const t=$('#toast');clearTimeout(tt);t.replaceChildren(el('span','',text),...(act?[on(el('button','',act[0]),()=>{t.hidden=true;act[1]()})]:[]));t.hidden=false;if(ms)tt=setTimeout(()=>t.hidden=true,ms)}
 
 /* ---- 问 AI ---- */
-const PRESET=[['DeepSeek','https://api.deepseek.com'],[T('通义千问'),'https://dashscope.aliyuncs.com/compatible-mode/v1'],['Kimi','https://api.moonshot.cn/v1'],[T('智谱'),'https://open.bigmodel.cn/api/paas/v4'],[T('硅基流动'),'https://api.siliconflow.cn/v1'],['OpenAI','https://api.openai.com/v1'],[T('本机的 Ollama'),'http://127.0.0.1:11434/v1']];
 const typing=box=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&box.contains(a)}; // 正在打字时不重画那一块
 const AI={v:{notes:{}},busy:new Set(),talks:{},
   key:p=>trim(p).toLowerCase(),
@@ -758,7 +952,7 @@ const AI={v:{notes:{}},busy:new Set(),talks:{},
   async load(){try{this.v=await call('/api/ai')}catch(e){}},
   redraw(){document.activeElement?.blur?.();if(page==='files'&&F.data)F.draw();else if(page==='apps')A.draw();else paint()},
   async ask(q,keys){
-    if(!this.v.ready){go('set');$('#aiSet select')?.focus();toast(T('先填好 AI 的接口，再回来问'));return}
+    if(!this.v.ready){go('set');$('#aiHead').scrollIntoView({behavior:'smooth'});toast(T('先接上 AI，三步就好，再回来问'));return}
     if(this.v.quiet)return this.send(q,keys,false);
     let d;try{d=await call('/api/ai/preview',q)}catch(e){toast(e.message,null,8000);return}
     let quiet=false;const t=el('span','tick'),c=on(el('button','check',t,el('span','',T('以后直接发，不用再给我看'))),()=>{quiet=!quiet;t.classList.toggle('on',quiet)});
@@ -785,21 +979,35 @@ const AI={v:{notes:{}},busy:new Set(),talks:{},
     b.append(i);return b;
   },
   act(k,q,main){return [this.note(k)?T('重新问 AI'):T('问 AI'),()=>this.ask(q,[k]),main?'main':'']},
+  site:null,own:false,
   drawSet(){
-    const v=this.v,box=$('#aiSet'),list=el('datalist');list.id='aiModels';
+    const v=this.v,box=$('#aiSet'),sites=v.sites||[];
     const inp=(ph,val,type='text')=>{const i=el('input','txt');i.type=type;i.placeholder=ph;i.value=val||'';i.spellcheck=false;i.autocomplete='off';return i};
-    const url=inp('https://…/v1',v.url),key=inp(v.hasKey?T('已经存好，要换再填'):T('sk-…（本机的 Ollama 不用填）'),'','password'),model=inp(T('点右边读取，或者自己填'),v.model);model.setAttribute('list','aiModels');
-    const sel=el('select','txt');for(const [n,u] of [...PRESET,[T('其他（自己填地址）'),'']]){const o=el('option','',n);o.value=u;sel.append(o)}
-    sel.value=PRESET.some(p=>p[1]===v.url)?v.url:v.url?'':PRESET[0][1];if(!v.url)url.value=PRESET[0][1];
-    sel.onchange=()=>{url.value=sel.value;model.value='';list.replaceChildren();if(!sel.value)url.focus()};
     const say=el('span','grow s'),tell=(t,c='')=>{say.textContent=t;say.className='grow s '+c};
     const run=async(b,doing,f)=>{b.disabled=true;tell(doing);try{tell(await f(),'down')}catch(e){tell(e.message,'up')}b.disabled=false};
-    const read=btn(T('读取模型'),()=>run(read,T('正在读取'),async()=>{const l=await call('/api/ai/models',{URL:url.value,Key:key.value});list.replaceChildren(...l.map(m=>{const o=el('option');o.value=m;return o}));if(l.length===1)model.value=l[0];model.focus();return T('有 {0} 个模型，在模型那一栏里选',l.length)}));
-    const save=btn(T('保存并试一下'),()=>run(save,T('正在试'),async()=>{this.v=await call('/api/ai/save',{URL:url.value,Key:key.value,Model:model.value});key.value='';key.placeholder=T('已经存好，要换再填');return T('通了，可以用了')}),'main');
-    const clear=btn(T('清掉设置'),()=>ask(T('清掉 AI 设置？'),[el('p','',T('密钥会从这台电脑上删掉。AI 以前的回答还留着。'))],T('清掉'),'kill',async()=>{await call('/api/ai/clear',{});await this.load();this.drawSet()}));clear.hidden=!v.url;
-    const fld=(n,i,x)=>el('div','fld',el('label','',n),i,x||el('span'));
-    box.replaceChildren(fld(T('服务'),sel),fld(T('接口地址'),url),fld(T('密钥'),key),fld(T('模型'),model,read),list,el('div','foot',say,clear,save));
-    tell(v.ready?T('现在用的是 {0}',v.model):T('支持所有 OpenAI 格式的接口'));
+    const clear=btn(T('断开'),()=>ask(T('断开 AI？'),[el('p','',T('密钥会从这台电脑上删掉。AI 以前的回答还留着。'))],T('断开'),'kill',async()=>{await call('/api/ai/clear',{});this.site=null;await this.load();this.drawSet()}));
+    if(v.ready&&!this.site&&!this.own){ // 已经接好
+      const at=sites.find(x=>x.url.split('/')[2]===v.url.split('/')[2]);
+      box.replaceChildren(el('div','opt',el('div','grow',T('已经接好：{0}',at?at.name:v.url.split('/')[2]),el('small','',T('用的是 {0}。在文件、应用和总览里点“问 AI”就行',v.model))),btn(T('换一家'),()=>{this.site=at||sites[0];this.drawSet()}),clear));return;
+    }
+    const back=v.ready&&btn(T('不换了'),()=>{this.site=null;this.own=false;this.drawSet()});
+    if(this.own){ // 自己填
+      const list=el('datalist');list.id='aiModels';
+      const url=inp('https://…/v1',v.url),key=inp(v.hasKey?T('已经存好，要换再填'):'sk-…','','password'),model=inp(T('点右边读取，或者自己填'),v.model);model.setAttribute('list','aiModels');
+      const read=btn(T('读取模型'),()=>run(read,T('正在读取'),async()=>{const l=await call('/api/ai/models',{URL:url.value,Key:key.value});list.replaceChildren(...l.map(m=>{const o=el('option');o.value=m;return o}));if(l.length===1)model.value=l[0];model.focus();return T('有 {0} 个模型，在模型那一栏里选',l.length)}));
+      const save=btn(T('保存并试一下'),()=>run(save,T('正在试'),async()=>{this.v=await call('/api/ai/save',{URL:url.value,Key:key.value,Model:model.value});this.own=false;this.site=null;setTimeout(()=>this.drawSet(),900);return T('通了，可以用了')}),'main');
+      const fld=(n,i,x)=>el('div','fld',el('label','',n),i,x||el('span'));
+      box.replaceChildren(fld(T('接口地址'),url),fld(T('密钥'),key),fld(T('模型'),model,read),list,el('div','foot',say,btn(T('回到简单的填法'),()=>{this.own=false;this.drawSet()}),save));tell(T('支持所有 OpenAI 格式的接口'));return;
+    }
+    const at=this.site||sites[0];if(!at)return;
+    const names=el('div','pickone');for(const x of sites)names.append(on(el('button',x.url===at.url?'on':'',x.name),()=>{this.site=x;this.drawSet()}));
+    const key=inp(T('粘贴到这里'),'','password'),go=btn(T('连上'),()=>run(go,T('正在连，可能要半分钟'),async()=>{this.v=await call('/api/ai/easy',{URL:at.url,Key:key.value});this.site=null;setTimeout(()=>this.drawSet(),900);return T('通了，可以用了')}),'main');
+    key.onkeydown=e=>{if(e.key==='Enter')go.click()};key.onpaste=()=>setTimeout(()=>key.value.trim().length>15&&go.click(),50);
+    const steps=el('ol','steps',el('li','',el('div','',T('选一家 AI'),names,el('small','',at.note))));
+    if(at.page)steps.append(el('li','',el('div','',T('去它的网页，登录，新建一个密钥，复制下来'),el('div','line',btn(T('打开{0}的密钥网页',at.name),()=>call('/api/ai/page',{URL:at.url}).catch(e=>toast(e.message,null,12000)))),el('small','',T('密钥是一长串字母和数字，相当于密码，不要发给别人。它会加密存在你的电脑上。')))),
+      el('li','',el('div','',T('把密钥粘贴回来'),el('div','line',key,go))));
+    else steps.append(el('li','',el('div','',T('先把 Ollama 打开，下载好至少一个模型'))),el('li','',el('div','',T('然后连上'),el('div','line',go))));
+    box.replaceChildren(...[steps,el('div','foot',say,back,btn(T('自己填地址和模型'),()=>{this.own=true;this.drawSet()}))].filter(Boolean));
   }};
 $('#aiAll').onclick=()=>{const l=F.unknown().slice(0,25);AI.ask({paths:l.map(x=>x.path)},l.map(x=>AI.key(x.path)))};
 
@@ -807,13 +1015,15 @@ $('#aiAll').onclick=()=>{const l=F.unknown().slice(0,25);AI.ask({paths:l.map(x=>
 const ZH='\u4e2d\u6587'; // 语言的名字用它自己的文字写，不翻译
 function drawSet(){
   const sw=el('button','sw'+(S.auto?' on':''));sw.setAttribute('role','switch');sw.setAttribute('aria-checked',S.auto);
-  sw.onclick=async()=>{try{await call('/api/auto',{On:!S.auto})}catch(e){toast(e.message)}poll()};
+  sw.onclick=async()=>{if(!S.auto&&Setup.v.can&&!Setup.v.installed)return Setup.ask(true);try{await call('/api/auto',{On:!S.auto})}catch(e){toast(e.message)}poll()};
+  const bell=el('button','sw'+(S.notify?' on':''));bell.setAttribute('role','switch');bell.setAttribute('aria-checked',S.notify);bell.onclick=async()=>{await call('/api/notify',{On:!S.notify}).catch(()=>{});poll()};
   const seg=el('div','seg');for(const [k,n] of [['auto',T('跟随系统')],['light',T('浅色')],['dark',T('深色')]])seg.append(on(el('button',S.look===k?'on':'',n),async()=>{await call('/api/look',{Look:k});S.look=k;look();drawSet()}));
   const tongue=el('div','seg');for(const [k,n] of [['auto',T('跟随系统')],['zh',ZH],['en','English']])tongue.append(on(el('button',(S.lang||'auto')===k?'on':'',n),async()=>{await call('/api/lang',{Lang:k});location.reload()}));
   const opt=(t,s,c)=>el('div','opt',el('div','grow',t,el('small','',s)),c);
   const me=S.self||{};
   $('#opts').replaceChildren(
-    opt(T('开机自动开始记'),T('不打开窗口，只在右下角放一个小图标'),sw),opt(T('外观'),'',seg),opt(T('语言'),en?'':'Language',tongue),
+    Setup.opt(opt)||'',opt(T('开机自动开始记'),T('不打开窗口，只在右下角放一个小图标'),sw),
+    opt(T('有大变化时提醒我'),T('突然少了很多、快满了、一周下来少了不少，才会在右下角说一声'),bell),opt(T('外观'),'',seg),opt(T('语言'),en?'':'Language',tongue),
     opt(T('后台占用'),T('处理器 {0}%，内存 {1}',me.cpu<.01?T('不到 0.01'):me.cpu.toFixed(2),size(me.mem||0))+(me.lost?T('，漏记 {0} 条',me.lost):''),null),
     opt(T('停止记账'),T('退出以后不再记录；下次打开会把这段时间的变化补上，但说不出是谁写的'),btn(T('退出'),()=>ask(T('停止记账并退出？'),[el('p','',T('窗口关掉也会继续在后台记，不用退出。'))],T('退出'),'kill',()=>call('/api/quit',{})))),
     opt(T('C 盘账本 ')+(S.ver||''),T('只看文件的名字、大小、时间、下载来源和安装包自带的产品名。除了你自己接的 AI，不联网'),null));
@@ -829,19 +1039,18 @@ function paint(){
   gauge.replaceChildren(el('span','',T('C 盘还剩')),el('b','',size(S.free)),el('i'),T('共 {0}',size(S.total)));gauge.style.setProperty('--p',(100*(1-S.free/S.total)).toFixed(1)+'%');
   const cv=$('#cover');
   if(S.error||!run){cv.replaceChildren(S.error?el('div','',el('h1','',T('没能开始记账')),el('p','',S.error)):el('div','',el('h1','',T('正在把 C 盘清点一遍')),el('p','',T('已经数了 {0} 个文件。只有第一次需要，大约十秒。',S.files.toLocaleString()))));cv.hidden=false;return}
-  cv.hidden=true;
-  if(page==='home'){
+  cv.hidden=true;hello();
+  if(S.go){const [p,a]=S.go.split(':');S.go='';if(p==='bill')setDays(+a||1);return go(p)}
+  if(page==='home'){K.load();
     const s=S.sheet,r=(s.rows||[]).find(x=>x.d>0===s.used>0);
     $('#say').textContent=T('C 盘还剩 {0}，{1}',size(S.free),lead(s,days));
     $('#why').textContent=r&&Math.abs(s.used)>=50*M?T('主要是{0}，{1}',r.what,delta(r.d))+(r.who&&r.who[0]?T('，')+(r.d>0?T('{0}写的',r.who[0].name):T('{0}删的',r.who[0].name)):'')+T('。'):T('一直在后台记着，有大的变化会在这里告诉你。');
-    const c=S.places.filter(p=>p.v==='clean').reduce((n,p)=>n+p.size,0),b=$('#toClean');b.hidden=c<G;b.textContent=T('去清理，约 {0}',size(c));
     drawMap();homeSide();
   }
   if(page==='bill'){drawBill();drawTrend()}
   if(page==='set')drawSet();
   if(page==='clean'){if(C.was&&!S.job.running){C.was=false;toast(T('清理完了，腾出 {0}',size(S.job.freed))+(S.job.skipped?T('，{0} 个正在用的没动',S.job.skipped):''),null,9000);C.load(true)}else if(S.job.running)C.draw()}
 }
-$('#toClean').onclick=()=>go('clean');
 let pt=0,miss=0;
 async function poll(){
   clearTimeout(pt);
@@ -850,7 +1059,7 @@ async function poll(){
   pt=setTimeout(poll,S&&S.phase!=='run'?500:S&&S.job.running?700:document.hidden?8000:2500);
 }
 new ResizeObserver(()=>{if(page==='home')drawMap();if(page==='bill'&&S)drawTrend()}).observe($('main'));
-(async()=>{look();await poll();await AI.load();const l=await call('/api/shortcuts').catch(()=>[]);l.push({name:T('整个 C 盘'),path:'C:\\'});$('#jump').replaceChildren(...l.map(f=>{const b=on(el('button','',f.name),()=>F.open(f.path));b.dataset.p=f.path;return b}));go('home')})();
+(async()=>{look();await poll();await AI.load();Setup.load();Mv.load();Mv.watch();const l=await call('/api/shortcuts').catch(()=>[]);l.push({name:T('整个 C 盘'),path:'C:\\'});$('#jump').replaceChildren(...l.map(f=>{const b=on(el('button','',f.name),()=>F.open(f.path));b.dataset.p=f.path;return b}));if(page==='home')go('home')})();
 </script>
 </body>
 </html>

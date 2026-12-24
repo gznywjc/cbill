@@ -23,6 +23,8 @@ type demo struct {
 	look string
 	lang string
 	gone map[string]bool
+	mute bool
+	met  bool
 }
 
 func (d *demo) State(days int) State {
@@ -30,27 +32,30 @@ func (d *demo) State(days int) State {
 	if d.scan && now.Sub(d.t0) < 6*time.Second {
 		return State{Phase: "scan", Files: int(now.Sub(d.t0).Seconds() * 220000), Free: 154 << 30, Total: 476 << 30, Now: now.Unix(), Look: d.look}
 	}
-	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5",
+	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5", Notify: !d.mute, Week: d.b.Week(d.b.Days[dayOf(now)].Free1, now), New: !d.met,
 		Self: Self{CPU: 0.03, Mem: 34 << 20}, Sheet: d.b.Sum(days, now), Events: LiveEvents(d.b.Events), Series: d.b.Series, Places: Places(d.l.totals), Auto: d.auto}
 }
 func (d *demo) SetAuto(on bool) error { d.auto = on; return nil }
 func (d *demo) SetLook(s string)      { d.look = s }
 func (d *demo) SetLang(s string)      { d.lang = s; setLang(s) }
+func (d *demo) SetNotify(on bool)     { d.mute = !on }
+func (d *demo) Met()                  { d.met = true }
 func systemChinese() bool             { return true }
 func (d *demo) Quit()                 {}
 func (d *demo) Who(p string) []string {
 	return topNames(d.b.Writers(strings.ToLower(Bucket(p+`\x`))), 3)
 }
 
-func (d *demo) Measure(r CleanRule) int64 {
+func (d *demo) Busy(r CleanRule) string { return "" }
+func (d *demo) Measure(r CleanRule, _ time.Time) (int64, string) {
 	if d.gone[r.ID] {
-		return 0
+		return 0, ""
 	}
-	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "recycle": 3 << 30}[r.ID]
+	return map[string]int64{"temp": 19 << 30, "pip": 18<<30 + 400<<20, "uv": 15<<30 + 800<<20, "npm": 2 << 30, "shader": 31 << 30, "recycle": 3 << 30}[r.ID], ""
 }
 func (d *demo) Clean(r CleanRule) CleanResult {
 	time.Sleep(1500 * time.Millisecond)
-	n := d.Measure(r)
+	n, _ := d.Measure(r, time.Time{})
 	d.gone[r.ID] = true
 	return CleanResult{Freed: n, Files: 1200, Skipped: 37}
 }
@@ -127,7 +132,9 @@ func newFake() *fake {
 	f.apps = append(f.apps, Soft{ID: "hs", Name: "炉石传说", Maker: "Blizzard Entertainment", Version: "31.4", Dir: `D:\Hearthstone`, Installed: ago(200), Used: ago(30)},
 		Soft{ID: "cm", Name: "网易云音乐", Maker: "网易公司", Version: "3.1.9", Dir: `D:\CloudMusic`, Installed: ago(210), Used: ago(0), Quiet: true},
 		Soft{ID: "wx", Name: "微信", Maker: "腾讯科技(深圳)有限公司", Version: "4.1.2", Dir: `D:\WeChat`, Installed: ago(260), Used: ago(0)})
+	said := map[string]int64{"ps": 4100, "jy": 2300, "of": 3200, "st": 0, "qq": 990, "bl": 1240, "obs": 610, "7z": 5, "hs": 0, "cm": 520, "wx": 780}
 	for i := range f.apps {
+		f.apps[i].guess = max(f.apps[i].guess, said[f.apps[i].ID]<<20)
 		f.apps[i].Icon = "a:" + f.apps[i].ID
 	}
 	return f
@@ -163,6 +170,7 @@ func (f *fake) Real(p string) (Node, error) {
 func (f *fake) Origin(p string) string          { return f.from[low(p)] }
 func (f *fake) Product(p string) (string, bool) { n := f.prod[low(p)]; return n, n != "" }
 func (f *fake) Reveal(string) error             { return nil }
+func (f *fake) Browse(string) error             { return nil }
 func (f *fake) drop(p string) Node {
 	n, _ := f.Real(p)
 	k := low(parent(p))

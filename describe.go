@@ -138,7 +138,7 @@ type Around struct {
 type Note struct {
 	Desc string `json:"desc"`           // 这是什么
 	Hint string `json:"hint,omitempty"` // 为什么可以考虑删
-	Tag  string `json:"tag,omitempty"`  // 清理页归类：installer extracted dup partial old
+	Tag  string `json:"tag,omitempty"`  // 清理页归类：installer extracted dup partial chat video old
 
 	Unsure bool `json:"unsure,omitempty"` // 说不出是哪个软件的、做什么用的，可以问 AI
 }
@@ -355,15 +355,21 @@ var delicate = map[string]string{
 
 // path 必须是真实的完整路径；home 是用户文件夹；installed 判断是不是装好的软件
 func GuardOf(p, home string, installed func(string) bool) Guard {
+	g := guardPlace(p, home)
+	// 有的软件把 C:\Program Files 整个登记成自己的位置，所以要先看这个地方本身能不能动
+	if g.Level != noDelete && installed != nil && installed(p) {
+		return Guard{isAppDir, tr("这是装好的软件，直接删文件夹会留下残余，请用卸载。")}
+	}
+	return g
+}
+
+func guardPlace(p, home string) Guard {
 	low := strings.ToLower(strings.TrimRight(p, `\`))
 	h := strings.ToLower(strings.TrimRight(home, `\`))
 	parts := strings.Split(low, `\`)
 	never := func(s string) Guard { return Guard{noDelete, tr(s)} }
 	if len(parts) < 2 || parts[0] != "c:" || strings.Contains(low, `\..`) || strings.ContainsAny(low[2:], ":*?\"<>|") {
 		return never("只管理 C 盘里的东西。")
-	}
-	if installed != nil && installed(p) {
-		return Guard{isAppDir, tr("这是装好的软件，直接删文件夹会留下残余，请用卸载。")}
 	}
 	top := parts[1]
 	switch top {

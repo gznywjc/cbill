@@ -31,6 +31,7 @@ type saved struct {
 	Events []Event
 	Since  int64
 	Days   []savedDay
+	Cut    int
 }
 
 type savedDay struct {
@@ -50,8 +51,11 @@ const (
 	isDir = 1 << 31 // 存档里的一格：文件夹
 )
 
+// 位置的归类方法（Bucket）改了就加一：旧总账的分类对不上新的，要重新扫一遍，流水照样留着
+var cut = 1
+
 func Save(path string, l *Ledger, b *Bill, m Mark) error {
-	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since}
+	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since, Cut: cut}
 	for k, d := range b.Days {
 		x := savedDay{Day: k, Free0: d.Free0, Free1: d.Free1, From: d.from, Last: d.last}
 		for g, v := range d.G {
@@ -103,7 +107,7 @@ func Save(path string, l *Ledger, b *Bill, m Mark) error {
 		switch v {
 		case dirSlot:
 			x = isDir
-		case wide:
+		case hugeSlot:
 			x = uint32(min(l.huge[uint32(r)], isDir-1))
 		}
 		page = append(page, x)
@@ -171,8 +175,8 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 				slot[k] = dirSlot
 				has[k/64] |= 1 << (k % 64)
 				found++
-			case v >= wide:
-				slot[k], huge[uint32(k)] = wide, int64(v)
+			case v >= hugeSlot:
+				slot[k], huge[uint32(k)] = hugeSlot, int64(v)
 			default:
 				slot[k] = uint16(v)
 			}
@@ -218,6 +222,9 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 			x.G[gkey{g.W, g.B}] = g.V
 		}
 		b.Days[d.Day] = x
+	}
+	if s.Cut != cut {
+		return nil, b, Mark{}, errors.New("归类方法变了，要重新扫描")
 	}
 	return l, b, s.Mark, nil
 }

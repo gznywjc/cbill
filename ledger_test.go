@@ -61,6 +61,26 @@ func TestPool(t *testing.T) {
 	p.Read(p.Len()+99, make([]byte, 9))
 }
 
+// 清点到一半就要问位置，问完接着清点
+func TestPathWhileScanning(t *testing.T) {
+	l := NewLedger("C:", 5)
+	l.intern = map[string]uint32{}
+	for i := uint64(100); i < 30000; i++ {
+		l.SetDir(i, map[bool]uint64{true: 5, false: i / 2}[i < 200], fmt.Sprint("夹", i%50))
+		if i%7000 == 0 {
+			if g := l.Path(i, "x"); !strings.HasPrefix(g, `C:\夹`) || !strings.HasSuffix(g, fmt.Sprintf(`\夹%d\x`, i%50)) || strings.Contains(g, "?") {
+				t.Fatal(g)
+			}
+			l.DelDir(i - 1)
+		}
+	}
+	a, b := l.Path(29000, "x"), l.DirCount()
+	l.Trim()
+	if g := l.Path(29000, "x"); g != a || l.DirCount() != b || b != 29900-4 || l.names.Len() > 1000 {
+		t.Fatal(a, g, b, l.DirCount(), l.names.Len())
+	}
+}
+
 // 随便折腾一阵，和一本最笨的账对照，每一步都要一样
 func TestLedgerAgainstPlain(t *testing.T) {
 	type ent struct {
@@ -169,7 +189,7 @@ func TestOldArchive(t *testing.T) {
 		}
 	}
 	write := func(slot, recs []uint32, names []byte) string {
-		meta, _ := json.Marshal(map[string]any{"Drive": "C:", "Root": 5, "Files": 77, "Mark": Mark{3, 4}, "Totals": map[string]int64{`~\Downloads\`: 9}, "Big": map[uint64]int64{1 << 40: 8 * mb}, "Days": []savedDay{{Day: 20261224, G: []savedG{{"msedgewebview2.exe", `~\Downloads\`, 5}}}}})
+		meta, _ := json.Marshal(map[string]any{"Drive": "C:", "Root": 5, "Cut": cut, "Files": 77, "Mark": Mark{3, 4}, "Totals": map[string]int64{`~\Downloads\`: 9}, "Big": map[uint64]int64{1 << 40: 8 * mb}, "Days": []savedDay{{Day: 20261224, G: []savedG{{"msedgewebview2.exe", `~\Downloads\`, 5}}}}})
 		var out bytes.Buffer
 		h := crc32.NewIEEE()
 		z, _ := flate.NewWriter(&out, flate.BestSpeed)

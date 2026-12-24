@@ -19,6 +19,7 @@ type pool struct {
 	data []byte   // 压缩后的各块，首尾相接
 	ends []uint32 // 每一块到哪里结束
 	tail []byte   // 还没压缩的
+	raw  bool     // 先都不压缩
 
 	hot  [16]hotBlock // 最近解开的几块
 	tick uint32
@@ -40,7 +41,7 @@ func (p *pool) Len() int { return p.packed() + len(p.tail) }
 
 func (p *pool) Add(s []byte) {
 	p.tail = append(p.tail, s...)
-	if len(p.tail) >= nameTail+nameBlock {
+	if !p.raw && len(p.tail) >= nameTail+nameBlock {
 		p.pack(nameTail / 2)
 	}
 }

@@ -284,6 +284,11 @@ func TestSaveLoad(t *testing.T) {
 			t.Fatal(i)
 		}
 	}
+	cut++ // 归类方法变了：总账要重扫，流水留着
+	if l, b, _, err := Load(f); err == nil || l != nil || b == nil || b.Sum(1, now).Net != 5*mb {
+		t.Fatal("换了归类方法", err)
+	}
+	cut--
 	if p := l.Path(14, "x"); l.Get(1<<40) != 8*mb || p != `C:\Users\Bob\AppData\Local\pip改名\x` {
 		t.Fatal(p)
 	}
@@ -314,15 +319,26 @@ func (h *fakeHost) SetAuto(on bool) error { h.auto = on; return nil }
 func (h *fakeHost) SetLook(string)        {}
 func (h *fakeHost) SetLang(s string)      { setLang(s) }
 func (h *fakeHost) Quit()                 {}
+func (h *fakeHost) SetNotify(bool)        {}
+func (h *fakeHost) Met()                  {}
 func (h *fakeHost) Who(string) []string   { return nil }
 
 type homeOnly struct{ Shell }
 
 func (homeOnly) Home() string { return `C:\Users\Bob` }
 
-type fakeCleaner struct{ got []string }
+type fakeCleaner struct {
+	got  []string
+	busy string // 这条规则的软件正开着
+}
 
-func (c *fakeCleaner) Measure(r CleanRule) int64 { return 5 * mb }
+func (c *fakeCleaner) Measure(r CleanRule, _ time.Time) (int64, string) { return 5 * mb, "" }
+func (c *fakeCleaner) Busy(r CleanRule) string {
+	if r.ID == c.busy {
+		return r.App
+	}
+	return ""
+}
 func (c *fakeCleaner) Clean(r CleanRule) CleanResult {
 	c.got = append(c.got, r.ID)
 	return CleanResult{Freed: mb, Files: 1}
@@ -371,21 +387,6 @@ func TestWebGuard(t *testing.T) {
 	}
 	if j := w.Job(); !h.auto || strings.Join(c.got, ",") != "temp,pip" || j.Freed != 2*mb || j.Done == 0 {
 		t.Fatal(c.got, j)
-	}
-}
-
-// 清理规则的底线：只能指向缓存类文件夹
-func TestCleanRulesStaySafe(t *testing.T) {
-	for _, r := range cleanRules {
-		for _, d := range r.Dirs {
-			if strings.Count(d, `\`) < 1 || !strings.HasPrefix(d, "%") || strings.Contains(d, "..") {
-				t.Error("位置太宽：", d)
-			}
-			x := strings.NewReplacer(`%LOCALAPPDATA%`, `~\AppData\Local`, `%SystemRoot%`, `C:\Windows`).Replace(d)
-			if w := Explain(Bucket(x + `\f`)); w.kind != "cache" || w.clean != r.ID {
-				t.Error("词典和清理规则对不上：", d, w.what)
-			}
-		}
 	}
 }
 

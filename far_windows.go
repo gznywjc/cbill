@@ -59,7 +59,7 @@ func (r farReply) err() error {
 	return errors.New(r.Err)
 }
 
-type far struct {
+type farShell struct {
 	mu   sync.Mutex
 	now  *farProc      // 正在跑的那个；空着表示没在跑
 	hold time.Duration // 闲多久就让它退出
@@ -72,10 +72,10 @@ type farProc struct {
 	last time.Time
 }
 
-func newFar() *far { return &far{hold: time.Minute} }
+func newFar() *farShell { return &farShell{hold: time.Minute} }
 
 // 返回 false 表示帮手没起来，由自己来做；起来以后又断了的，算没做成，不能再做一遍
-func (f *far) call(a farAsk) (farReply, bool) {
+func (f *farShell) call(a farAsk) (farReply, bool) {
 	if f == nil {
 		return farReply{}, false
 	}
@@ -95,7 +95,7 @@ func (f *far) call(a farAsk) (farReply, bool) {
 	return <-ch, true
 }
 
-func (f *far) start() error {
+func (f *farShell) start() error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -152,14 +152,14 @@ func (f *far) start() error {
 	return nil
 }
 
-func (f *far) alive(p *farProc) bool {
+func (f *farShell) alive(p *farProc) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.now == p
 }
 
 // 闲够了就让它走：它读到结尾会自己退出。之后再要用，另起一个
-func (f *far) rest(p *farProc, hold time.Duration) {
+func (f *farShell) rest(p *farProc, hold time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if p != nil && f.now == p && len(p.wait) == 0 && time.Since(p.last) >= hold {
@@ -169,7 +169,7 @@ func (f *far) rest(p *farProc, hold time.Duration) {
 }
 
 // 窗口关了，马上让它走，不等到时间
-func (f *far) quit() {
+func (f *farShell) quit() {
 	if f != nil {
 		f.mu.Lock()
 		p := f.now

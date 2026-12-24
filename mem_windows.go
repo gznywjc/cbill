@@ -23,7 +23,6 @@ var (
 	pHeaps     = k32.NewProc("GetProcessHeaps")
 	pModList   = k32.NewProc("K32EnumProcessModules")
 	pModName   = k32.NewProc("GetModuleFileNameW")
-	pSetPrio   = k32.NewProc("SetThreadPriority")
 	pThisTh    = k32.NewProc("GetCurrentThread")
 )
 

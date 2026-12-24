@@ -68,6 +68,7 @@ type Tray struct {
 	onOpen  func()
 	onAuto  func() bool // 切换开机启动，返回切换后的状态
 	isAuto  func() bool
+	onNote  func() // 点了通知
 	onEnd   func() // 关机或退出前存盘
 }
 
@@ -180,8 +181,10 @@ func (t *Tray) proc(hwnd uintptr, msg uint32, w, l uintptr) uintptr {
 		go t.onOpen()
 	case msg == msgTray && (l&0xffff == 0x205 || l&0xffff == 0x7b): // 右键
 		t.menu()
-	case msg == msgOpen || msg == msgTray && l&0xffff == 0x405: // 第二次双击程序，或点了通知
+	case msg == msgOpen: // 第二次双击程序
 		go t.onOpen()
+	case msg == msgTray && l&0xffff == 0x405:
+		go t.onNote()
 	case msg == msgQuit:
 		pPostQuit.Call(0)
 	case msg == 0x11: // 系统要关机了

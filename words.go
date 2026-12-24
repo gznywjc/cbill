@@ -25,10 +25,9 @@ var words = []Word{
 	{`\$windows.~bt`, "Windows 大版本更新的安装文件", "更新完会自己消失", "sys", "ok", ""},
 	{`\$windows.~ws`, "Windows 大版本更新的安装文件", "更新完会自己消失", "sys", "ok", ""},
 	{`c:\esd`, "Windows 大版本更新的安装文件", "更新完会自己消失", "sys", "ok", ""},
-	{`c:\windows.old`, "升级前的旧 Windows", "留着用来退回旧版，升级十天后系统会自己删掉", "sys", "ask", ""},
+	{`c:\windows.old`, "升级前的旧 Windows", "留着用来退回旧版，升级十天后系统会自己删掉", "sys", "ask", "oldwin"},
 	{`c:\windows\softwaredistribution`, "Windows 更新下载的文件", "系统会自己清理", "sys", "ok", ""},
-	{`c:\windows\temp`, "软件用过的临时文件", "三天前的可以清", "cache", "clean", "temp"},
-	{`c:\windows\winsxs`, "Windows 系统本体", "别动", "sys", "ok", ""},
+	{`c:\windows\winsxs`, "Windows 的系统部件", "千万别手动删；更新换下来的旧部件，可以在清理里清", "sys", "ok", "winsxs"},
 	{`c:\windows\logs`, "Windows 日志", "正常，不用管", "sys", "ok", ""},
 	{`c:\windows\installer`, "软件的卸载和修复信息", "别删，删了以后软件会卸不掉", "sys", "ok", ""},
 	{`c:\windows`, "Windows 系统本体", "别动", "sys", "ok", ""},
@@ -39,15 +38,11 @@ var words = []Word{
 	{`c:\programdata\usoshared`, "Windows 更新的记录", "正常，不用管", "sys", "ok", ""},
 	{`c:\programdata\package cache`, "软件的卸载和修复信息", "别删，删了以后软件会卸不掉", "sys", "ok", ""},
 
-	// 能清的缓存
-	{`\appdata\local\temp`, "软件用过的临时文件", "三天前的可以清", "cache", "clean", "temp"},
+	// 能清的缓存。大部分不写在这里：clean.go 的规则管着哪个文件夹，这个文件夹的说明就直接取自规则。
+	// 这里只放“整个文件夹里有一部分能清”的
 	{`\appdata\local\pip`, "装 Python 包时留下的安装包", "可以清，下次安装会重新下载", "cache", "clean", "pip"},
 	{`\appdata\local\uv`, "uv 留下的 Python 安装包", "可以清，下次安装会重新下载", "cache", "clean", "uv"},
 	{`\appdata\local\npm-cache`, "npm 留下的安装包", "可以清，下次安装会重新下载", "cache", "clean", "npm"},
-	{`\appdata\local\nvidia\dxcache`, "显卡的画面加速文件", "平时不用管；空间紧张时可以清，下次进游戏会慢一会儿", "cache", "ok", "shader"},
-	{`\appdata\local\nvidia\glcache`, "显卡的画面加速文件", "平时不用管；空间紧张时可以清，下次进游戏会慢一会儿", "cache", "ok", "shader"},
-	{`\appdata\local\d3dscache`, "显卡的画面加速文件", "平时不用管；空间紧张时可以清，下次进游戏会慢一会儿", "cache", "ok", "shader"},
-	{`\appdata\local\crashdumps`, "软件崩溃时留下的记录", "可以清", "cache", "clean", "dump"},
 
 	// 模型和开发环境
 	{`\.cache\huggingface`, "Hugging Face 的模型和数据集", "不用的可以删，常用的建议搬到别的盘", "model", "ask", ""},
@@ -131,6 +126,9 @@ func spaced(name, tail string) string {
 }
 
 func Explain(bucket string) Word {
+	if w, ok := cleanWord(bucket); ok {
+		return w
+	}
 	b := strings.TrimSuffix(strings.ToLower(bucket), `\`) + `\`
 	for _, w := range words {
 		if m := w.match + `\`; strings.HasPrefix(b, m) || m[0] == '\\' && strings.Contains(b, m) {
@@ -176,6 +174,15 @@ func Bucket(path string) string {
 	if len(rest) >= 2 && strings.EqualFold(rest[0], "Users") {
 		pre, rest = "~", rest[2:]
 	}
+	n := bucketDepth(rest)
+	if n = deeper(pre, rest, n); len(rest) > n {
+		rest = rest[:n]
+	}
+	return pre + `\` + strings.Join(append(rest[:len(rest):len(rest)], ""), `\`)
+}
+
+// 归到第几层：AppData 里要细到某个软件的某个文件夹，下载、桌面这些整个算一处
+func bucketDepth(rest []string) int {
 	n := 2
 	if len(rest) > 0 {
 		switch strings.ToLower(rest[0]) {
@@ -192,8 +199,5 @@ func Bucket(path string) string {
 			n = 1
 		}
 	}
-	if len(rest) > n {
-		rest = rest[:n]
-	}
-	return pre + `\` + strings.Join(append(rest[:len(rest):len(rest)], ""), `\`)
+	return n
 }
