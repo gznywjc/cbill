@@ -74,6 +74,10 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) == 2 && os.Args[1] == "-clean-all" {
+		cleanAll()
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "-window" {
 		runWindow()
 		return

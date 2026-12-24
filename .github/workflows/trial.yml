@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [windows-latest, windows-2022]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -94,6 +94,16 @@ jobs:
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           go build -o C:\cbill-try\cli.exe .
           C:\cbill-try\cli.exe -compare C:
+      - name: 每条清理规则真跑一遍
+        if: always()
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          # 造一点浏览器缓存出来
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          Start-Process $edge 'https://github.com/gznywjc/cbill', '--no-first-run'; Start-Sleep 25; Stop-Process -Name msedge -Force -ErrorAction Ignore; Start-Sleep 5
+          go build -o C:\cbill-try\cli.exe .
+          C:\cbill-try\cli.exe -clean-all
       - uses: actions/upload-artifact@v7
         if: always()
         with:
