@@ -30,6 +30,12 @@ jobs:
           mkdir -p /c/cbill-try
           go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill-test.exe .
           cp /c/cbill-try/cbill-test.exe /c/cbill-try/cbill.exe
+      - name: 两种清点办法对一对
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          go build -o C:\cbill-try\cli.exe .
+          C:\cbill-try\cli.exe -compare C:
       - name: 跑一遍
         shell: pwsh
         run: |
@@ -44,7 +50,7 @@ jobs:
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
           Set-Content -NoNewline "$env:LOCALAPPDATA\CBill\lang.txt" 'zh'
           Start-Process C:\cbill-try\cbill-test.exe
-          Start-Sleep 60
+          Start-Sleep 75
           Shot '窗口'
           $f = 'C:\cbill-try\测试结果.txt'
           for ($i = 0; $i -lt 90; $i++) {

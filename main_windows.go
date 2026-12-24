@@ -39,6 +39,7 @@ type App struct {
 	places []Place
 	placeT time.Time
 	memo   Memo   // 提醒说到哪了；只在账本那个循环里动
+	how    string // 第一次是怎么清点的
 	hint   string // 最近一次提醒说的是哪一页
 	next   string // 点了提醒，窗口打开后要去的那一页
 	test   string // 自动测试时，结果写到哪个文件夹
@@ -55,6 +56,13 @@ func main() {
 			return
 		}
 		fmt.Println("文件", l.files, "文件夹", l.DirCount(), "合计", Plain(st.bytes), "读不到", st.denied)
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == "-compare" {
+		if err := compareScans(os.Args[2][:2]); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-window" {
@@ -226,7 +234,7 @@ func (a *App) run() {
 	}
 	if resume {
 		a.j.next = m.Usn // 接着上次记，关着的时候发生的也补上
-	} else if led, err = scan(drive+`\`, drive, &a.st); err != nil {
+	} else if led, err = a.count(); err != nil {
 		a.die(trf("扫描失败：%v", err))
 		return
 	}

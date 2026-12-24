@@ -160,7 +160,7 @@ func scan(root, drive string, st *scanStat) (*Ledger, error) {
 				mu.Unlock()
 
 				fs, ds, bad := readDir(`\\?\`+j.path, buf, j.depth == 0)
-				if j.depth > 0 && (j.depth <= 7 || hasDeeper(j.bucket)) { // 再深的，归类和上一层一样；除非里面还有要单独记的缓存
+				if j.depth > 0 && follow(j.depth, j.bucket) {
 					j.bucket = Bucket(j.path + "x")
 				}
 				mu.Lock()
