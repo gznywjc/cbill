@@ -5,7 +5,7 @@
 
 ![Overview: all of drive C as a map of colored blocks](docs/en/overview.png)
 
-- **Records as it happens.** Normally it's just a tray icon. No repeated scans, no snapshots, and changes made while the PC was off are picked up too.
+- **Records as it happens.** Normally it's just a tray icon using ten to twenty MB of memory. No repeated scans, no snapshots, and changes made while the PC was off are picked up too.
 - **Plain language.** Instead of a list of paths, it says "Old versions may remain after updates". If it doesn't recognize something, it says so and doesn't guess.
 - **Your own files are described too.** What an installer installs, which site it came from and whether you already installed it; whether an archive was already extracted; what a folder mostly contains.
 - **Shows where apps really put it.** The Windows app list may add up to a dozen gigabytes while apps take hundreds. The rest is broken down into the apps themselves, their data, caches, and models and dev tools.
