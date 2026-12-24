@@ -1196,7 +1196,7 @@ func nameOf(b string) (best *Name, end int, at byte) {
 }
 
 // 放在你自己的文件夹里，但删错了很心疼的：存档、聊天记录、手机备份、和云端同步的文件……返回删之前要说的话
-func precious(b string) string {
+func dearOnes(b string) string {
 	n, _, at := nameOf(b)
 	if n == nil || strings.IndexByte("DSU", at) < 0 {
 		return ""

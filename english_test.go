@@ -102,7 +102,7 @@ func known(s string) bool {
 	if strings.HasPrefix(s, `~\`) { // 路径
 		return true
 	}
-	for _, n := range names { // 软件名在表里自带英文，names_test.go 会查
+	for _, n := range names { // 软件名在表里自带英文，appnames_test.go 会查
 		if n.zh == s || n.dir == strings.ToLower(s) {
 			return true
 		}

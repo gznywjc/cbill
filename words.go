@@ -13,7 +13,7 @@ import "strings"
 //   clean   能一键清理时，对应 clean.go 里的规则名
 // 从上往下匹配，先写具体的，再写笼统的。
 //
-// 只是想说“这个文件夹是某某软件的”，写到 names.go 里更省事；这里放要专门说明的，和能一键清理的。
+// 只是想说“这个文件夹是某某软件的”，写到 appnames.go 里更省事；这里放要专门说明的，和能一键清理的。
 
 type Word struct{ match, what, advice, kind, verdict, clean string }
 
@@ -312,9 +312,6 @@ func isMaker(dir string) bool {
 	}
 	return false
 }
-
-// 归类办法的版本。改了 Bucket 的分法就加一，旧存档会重新扫一遍，已经记下的流水还留着
-const bucketRules = 1
 
 // 归类位置：细到能看出用途，又不至于一堆零碎；同时隐去用户名
 func Bucket(path string) string {

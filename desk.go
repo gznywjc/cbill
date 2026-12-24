@@ -777,7 +777,7 @@ var shared = func() map[string]bool {
 }()
 
 // 名字对不上文件夹名的常见软件。左边是软件名（小写，去掉版本号和空格），右边是它放数据的地方。
-// names.go 里有的会自动对上，这里只写对不上的：软件登记的名字和表里不一样，或者数据放在用户文件夹里
+// appnames.go 里有的会自动对上，这里只写对不上的：软件登记的名字和表里不一样，或者数据放在用户文件夹里
 var dataOf = map[string][]string{
 	// 腾讯
 	"微信": {`Tencent\WeChat`, `Tencent\xwechat`, `xwechat_files`, `WeChat Files`}, "企业微信": {`Tencent\WXWork`, `WXWork`}, "tim": {`Tencent\TIM`},
@@ -884,7 +884,7 @@ func (d *Desk) match(softs []Soft) {
 			give(best, p)
 		}
 	}
-	known := func(p string) { // 文件夹名和软件名不一样的，查一下 names.go：LarkShell 就是飞书
+	known := func(p string) { // 文件夹名和软件名不一样的，查一下 appnames.go：LarkShell 就是飞书
 		b := strings.ToLower(d.short(p)) + `\`
 		if n, e, _ := nameOf(b); n != nil && e == len(b)-1 && !sayOf(n.say).many {
 			try(p, strings.Trim(n.zh, "《》"))

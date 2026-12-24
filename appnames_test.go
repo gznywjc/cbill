@@ -1,12 +1,6 @@
 package main
 
 import (
-	"bytes"
-	"compress/flate"
-	"encoding/binary"
-	"hash/crc32"
-	"io"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -193,17 +187,9 @@ func TestOldRulesRescan(t *testing.T) {
 	if err := Save(f, e.L, e.B, Mark{77, 88}); err != nil {
 		t.Fatal(err)
 	}
-	raw, _ := os.ReadFile(f)
-	all, _ := io.ReadAll(flate.NewReader(bytes.NewReader(raw)))
-	all = bytes.Replace(all[:len(all)-4], []byte(`"Rules":1`), []byte(`"Rules":0`), 1)
-	var out bytes.Buffer
-	w, _ := flate.NewWriter(&out, 1)
-	w.Write(all)
-	binary.Write(w, binary.LittleEndian, crc32.ChecksumIEEE(all))
-	w.Close()
-	os.WriteFile(f, out.Bytes(), 0o600)
-	_, b, m, err := Load(f)
-	if err != nil || m != (Mark{}) || b.Sum(1, now).Net != 5*mb {
+	cut++
+	defer func() { cut-- }()
+	if _, b, m, err := Load(f); err == nil || m != (Mark{}) || b == nil || b.Sum(1, now).Net != 5*mb {
 		t.Fatal(m, err)
 	}
 }

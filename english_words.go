@@ -1,14 +1,14 @@
 package main
 
-// 词典和软件对照表的英文。软件自己的名字写在 names.go 里，这里只有说明和建议。
+// 词典和软件对照表的英文。软件自己的名字写在 appnames.go 里，这里只有说明和建议。
 func init() {
 	addEnglish(map[string]string{
-		// ---- names.go：接在软件名后面的话 ----
+		// ---- appnames.go：接在软件名后面的话 ----
 		"的数据": "data", "的存档和设置": "saves and settings", "的画面加速文件": "shader cache", "留下的安装文件": "leftover setup files", "的缓存": "cache", "的备份": "backups",
 		"下载的文件": "downloads", "同步的文件": "synced files", "里的项目": "projects", "的虚拟机": "virtual machines", "的设置和缓存": "settings and cache", "下载的安装包": "downloaded packages",
 		"的插件": "extensions", "下载的模型": "models", "系统": "system", "共用的程序文件": "shared app files", "更新时下载的安装包": "update downloads", "存的缓存": "cache",
 
-		// ---- names.go：能不能删 ----
+		// ---- appnames.go：能不能删 ----
 		"系统要用，别删":                     "Windows needs it; don't delete it",
 		"你写的笔记可能只存在这里，别手动删":           "Your notes may exist only here; don't delete it by hand",
 		"草稿和没存的文件可能在这里，删之前先进去看清楚":     "Drafts and unsaved files may be here; look inside before deleting",

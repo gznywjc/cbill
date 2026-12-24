@@ -442,7 +442,7 @@ func GuardOf(p, home string, installed func(string) bool) Guard {
 			return Guard{mindful, tr(w)}
 		}
 	}
-	if s := precious(`~\` + strings.Join(r, `\`) + `\`); s != "" {
+	if s := dearOnes(`~\` + strings.Join(r, `\`) + `\`); s != "" {
 		return Guard{mindful, tr(s) + strings.TrimSpace(tr("。"))}
 	}
 	if strings.HasPrefix(r[0], ".") {
