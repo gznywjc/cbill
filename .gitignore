@@ -1,4 +1,7 @@
 *.exe
 *.syso
 *.test
+/cbill
+/cbill-test.exe
+/cbill.exe
 /dist/
