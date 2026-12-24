@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -8,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -40,11 +42,14 @@ type App struct {
 	placeT time.Time
 	warnT  time.Time
 	test   string // 自动测试时，结果写到哪个文件夹
+	own    *winSetup
+	opened time.Time // 窗口进程是什么时候启动的；空着表示没开
+	openMu sync.Mutex
 }
 
 func main() {
 	exe, _ := os.Executable()
-	quiet := len(os.Args) > 1 && os.Args[1] == "-background"
+	quiet := hasArg("-background")
 	if len(os.Args) == 3 && os.Args[1] == "-scan" { // 只测扫描，不需要管理员
 		var st scanStat
 		l, err := scan(os.Args[2], os.Args[2][:2], &st)
@@ -60,7 +65,7 @@ func main() {
 		return
 	}
 	setLang(langNow())
-	if alreadyRunning() {
+	if setupFirst() || alreadyRunning(hasArg(argTaking)) {
 		return
 	}
 	if !isAdmin() {
@@ -75,10 +80,13 @@ func main() {
 	a.style.Store(a.look())
 	a.web = NewWeb(a, winCleaner{}, newWinShell(), NewAI(dataDir(), seal, unseal, systemProxy))
 	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onEnd: a.save, isAuto: a.auto.Load,
-		onAuto: func() bool { a.SetAuto(!a.auto.Load()); return a.auto.Load() }}
+		onAuto: a.flipAuto}
+	a.own = newWinSetup()
+	a.web.setup = a.own
 	err := a.tray.Run(func() {
 		go a.run()
 		go func() { a.auto.Store(autoOn()) }()
+		go a.tidySetup()
 		if !quiet {
 			go a.open()
 		}
@@ -393,9 +401,39 @@ func (a *App) State(days int) State {
 }
 
 func (a *App) SetAuto(on bool) error {
-	err := setAuto(on)
+	st := a.own.State()
+	if on && !st.Can {
+		return errors.New(tr("这里装不了"))
+	}
+	if on && !st.Installed {
+		return errInstallFirst
+	}
+	err := setAuto(on, st.Path)
 	a.auto.Store(autoOn())
 	return err
+}
+
+// 右键菜单里点了“开机自动开始记”
+func (a *App) flipAuto() bool {
+	err := a.SetAuto(!a.auto.Load())
+	if errors.Is(err, errInstallFirst) {
+		if msgAsk(tr("开机自动开始记，要先装到电脑上。\n\n会放到 C 盘的 Program Files 里，开始菜单和桌面上各放一个图标。现在装吗？"), 4) != 6 {
+			return false
+		}
+		err = a.own.InstallAuto(true)
+	}
+	if err != nil {
+		msgBox(err.Error())
+	}
+	return a.auto.Load()
+}
+
+// 刚接手的时候，旧版可能还没退干净，过一会儿再收拾它留下的文件
+func (a *App) tidySetup() {
+	time.Sleep(15 * time.Second)
+	if a.own.State().Here {
+		a.own.sweep()
+	}
 }
 
 // 自动测试时，把状态写到程序旁边，方便远程查看

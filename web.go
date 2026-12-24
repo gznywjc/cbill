@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -333,7 +334,10 @@ func (w *Web) guard(host string) http.Handler {
 			http.Error(rw, tr("请求不对"), 400)
 			return
 		}
-		if err := w.host.SetAuto(in.On); err != nil {
+		if err := w.host.SetAuto(in.On); errors.Is(err, errInstallFirst) {
+			http.Error(rw, tr("开机自动开始记，要先装到电脑上"), 428)
+			return
+		} else if err != nil {
 			http.Error(rw, err.Error(), 500)
 			return
 		}

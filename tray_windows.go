@@ -82,22 +82,29 @@ var (
 
 func trayTitle() string { return "C 盘账本 " + version }
 
+const (
+	seatFree = iota // 没有别的在跑，位子已经占住
+	seatSame        // 同一个版本在跑
+	seatHeld        // 别的一直不肯退
+)
+
 // 同一个版本已经在运行：让它把窗口打开，自己退出。
 // 在运行的是别的版本：请它存好盘退出，由这一个接手。更新时直接双击新版就行，不用先去关旧的。
-func alreadyRunning() bool {
+// take 为真时，同一个版本也要接手：刚装好的那一份，来替换下载文件夹里的那一份。
+func waitSeat(take bool) int {
 	for t0 := time.Now(); ; time.Sleep(200 * time.Millisecond) {
 		m, _, e := pMutex.Call(0, 0, uintptr(unsafe.Pointer(u16("Local\\CBillSingle"))))
 		if e != syscall.Errno(183) {
-			return false
+			return seatFree
 		}
 		pCloseHnd.Call(m) // 不放手的话，旧版退出了这里也看不出来
 		if h, _, _ := pFindWin.Call(uintptr(unsafe.Pointer(u16(className))), 0); h != 0 {
 			var b [64]uint16
 			pWinText.Call(h, uintptr(unsafe.Pointer(&b[0])), 64)
-			if syscall.UTF16ToString(b[:]) == trayTitle() {
+			if !take && syscall.UTF16ToString(b[:]) == trayTitle() {
 				pSetFront.Call(h)
 				pPostMsg.Call(h, msgOpen, 0, 0)
-				return true
+				return seatSame
 			}
 			pPostMsg.Call(h, msgQuit, 0, 0)
 			// 0.7 以前的窗口是借 Edge 开的，不会自己关
@@ -106,11 +113,20 @@ func alreadyRunning() bool {
 			}
 		}
 		if time.Since(t0) > 30*time.Second {
-			msgBox(tr("旧版的 C 盘账本一直没有退出。\n\n请右键点右下角的小图标，选“退出，停止记账”，再打开这个。"))
-			return true
+			return seatHeld
 		}
 	}
 }
+
+func alreadyRunning(take bool) bool {
+	s := waitSeat(take)
+	if s == seatHeld {
+		msgBox(tr("旧版的 C 盘账本一直没有退出。\n\n请右键点右下角的小图标，选“退出，停止记账”，再打开这个。"))
+	}
+	return s != seatFree
+}
+
+func takeSeat() bool { return waitSeat(true) == seatFree }
 
 func (t *Tray) data(flags uint32) *notifyData {
 	d := &notifyData{hwnd: t.hwnd, id: 1, flags: flags, callback: msgTray, icon: t.icon}

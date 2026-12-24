@@ -168,6 +168,7 @@ func runTests(a *App) {
 	}
 	mark(ue[0] == nil && ue[1] == nil && ue[2] != nil, fmt.Sprintf("卸载：等它卸完，也认得出中途取消（%v；%v；%v）", ue[0], ue[1], ue[2]))
 	hidden("reg.exe", "delete", fakeKey, "/f")
+	testSetup(dir, mark)
 	k, e := seal([]byte("钥匙"))
 	k2, e2x := unseal(k)
 	mark(e == nil && e2x == nil && string(k2) == "钥匙" && !bytes.Contains(k, []byte("钥匙")), "AI 密钥：加密保存，读得回来")
