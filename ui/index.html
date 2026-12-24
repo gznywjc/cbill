@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>C 盘账本</title>
+<style>
+:root{
+  --rail:#e2e6e2;--bg:#f4f6f4;--pane:#fff;--line:#d8ddd8;--hair:#e8ebe8;
+  --ink:#1c2421;--ink2:#56625c;--ink3:#7d8982;
+  --pine:#2c5a4b;--pine-in:#fff;--sel:#dce7e1;--hover:#edf1ee;
+  --ochre:#8a5a1c;--ochre-bg:#f7efdf;--brick:#a2433a;--brick-bg:#f8e9e6;
+  --shade:rgba(28,36,33,.32);--lift:0 12px 36px rgba(28,36,33,.24);
+  --sys:#6a7680;--app:#4d7366;--data:#736b87;--model:#8e7444;--cache:#a7675a;--mine:#4a7684;--unk:#7d827d;
+}
+:root[data-look=dark]{
+  --rail:#19201d;--bg:#202724;--pane:#28302d;--line:#3a4440;--hair:#313a36;
+  --ink:#e4eae6;--ink2:#a8b4ad;--ink3:#7f8c85;
+  --pine:#8fc0aa;--pine-in:#10211b;--sel:#34463f;--hover:#2f3935;
+  --ochre:#dcb26c;--ochre-bg:#3a3323;--brick:#e19385;--brick-bg:#432c28;
+  --shade:rgba(0,0,0,.5);--lift:0 12px 36px rgba(0,0,0,.5);
+  --sys:#55616a;--app:#40635a;--data:#625b75;--model:#776238;--cache:#8e584d;--mine:#3f6673;--unk:#636963;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font:13px/1.55 "Segoe UI Variable Text","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;color:var(--ink);background:var(--rail);overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit;cursor:default}
+button{background:none;border:0;text-align:inherit}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--pine);outline-offset:-2px}
+[hidden]{display:none!important}
+.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grow{flex:1;min-width:0}
+::-webkit-scrollbar{width:12px;height:12px}
+::-webkit-scrollbar-thumb{background:var(--line);border:3px solid transparent;border-radius:6px;background-clip:content-box}
+::-webkit-scrollbar-thumb:hover{background-color:var(--ink3)}
+
+#app{display:grid;grid-template-columns:176px minmax(0,1fr);height:100%}
+#rail{display:flex;flex-direction:column;padding:8px 8px 12px}
+.nav{display:flex;align-items:center;gap:11px;width:100%;height:36px;padding:0 10px;border-radius:4px;color:var(--ink2);position:relative;margin-bottom:2px}
+.nav svg{width:18px;height:18px;flex:none}
+.nav:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.nav.on{color:var(--ink);background:color-mix(in srgb,var(--ink) 9%,transparent);font-weight:600}
+.nav.on::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--pine)}
+.nav.on svg{color:var(--pine)}
+#gauge{margin-top:auto;padding:10px 10px 8px;color:var(--ink2);font-size:12px}
+#gauge b{display:block;color:var(--ink);font-size:14px;font-weight:600}
+#gauge i{display:block;height:5px;border-radius:2px;background:color-mix(in srgb,var(--ink) 14%,transparent);margin:7px 0 6px;overflow:hidden}
+#gauge i::before{content:"";display:block;height:100%;width:var(--p,0);background:var(--pine)}
+main{background:var(--bg);border-top-left-radius:8px;min-width:0;min-height:0;position:relative;overflow:hidden}
+.page{position:absolute;inset:0;display:flex;flex-direction:column}
+
+/* 顶栏、按钮 */
+.bar{display:flex;align-items:center;gap:8px;padding:12px 16px 10px}
+h1{font-size:20px;line-height:1.35;font-weight:600;letter-spacing:.01em}
+.btn{height:30px;padding:0 13px;border:1px solid var(--line);border-radius:4px;background:var(--pane);white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+.btn:hover{background:var(--hover)}
+.btn:active{background:var(--sel)}
+.btn.main{background:var(--pine);border-color:var(--pine);color:var(--pine-in)}
+.btn.main:hover{background:color-mix(in srgb,var(--pine) 88%,var(--ink))}
+.btn.cutoff{color:var(--brick)}
+.btn.cutoff:hover{background:var(--brick-bg);border-color:var(--brick)}
+.btn.kill{background:var(--brick);border-color:var(--brick);color:#fff}
+:root[data-look=dark] .btn.kill{color:#2a120e}
+.btn:disabled{opacity:.45;pointer-events:none}
+.sq{width:30px;padding:0}
+.sq svg{width:16px;height:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;background:var(--pane);overflow:hidden}
+.seg button{height:28px;padding:0 13px;color:var(--ink2)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button:hover{background:var(--hover)}
+.seg button.on{background:var(--sel);color:var(--ink);font-weight:600}
+.link{padding:0;color:var(--pine);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--pine) 40%,transparent);text-underline-offset:3px}
+.link:hover{text-decoration-color:currentColor}
+
+/* 列表 + 详情 */
+.split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 292px;border-top:1px solid var(--line)}
+.list{overflow:auto;background:var(--pane);min-height:0;position:relative}
+.side{border-left:1px solid var(--line);overflow:auto;padding:18px 18px 16px;display:flex;flex-direction:column;min-height:0}
+.cols,.row{display:grid;align-items:center;gap:0 12px;padding:0 16px 0 14px}
+.cols{position:sticky;top:0;height:30px;background:var(--pane);border-bottom:1px solid var(--hair);color:var(--ink3);font-size:12px;z-index:2}
+.cols button:hover{color:var(--ink)}
+.row{min-height:50px;width:100%;position:relative}
+.row:hover{background:var(--hover)}
+.row.on{background:var(--sel)}
+.row .t{font-size:13.5px}
+.row .s{font-size:12px;color:var(--ink2)}
+.row .s em{font-style:normal;color:var(--ochre)}
+.num{text-align:right;white-space:nowrap}
+.dim{color:var(--ink3)}
+.up{color:var(--brick)}
+.down{color:var(--pine)}
+.ico{width:32px;height:32px;display:grid;place-items:center;flex:none}
+.ico img{max-width:32px;max-height:32px}
+.ico svg{width:28px;height:28px}
+.ico.big,.ico.big svg,.ico.big img{width:44px;height:44px;max-width:44px;max-height:44px}
+.tick{width:16px;height:16px;border:1.5px solid var(--ink3);border-radius:3px;display:grid;place-items:center;background:var(--pane)}
+.tick::after{content:"";width:9px;height:5px;border:solid var(--pine-in);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg);opacity:0}
+.on>.tick,.tick.on{background:var(--pine);border-color:var(--pine)}
+.on>.tick::after,.tick.on::after{opacity:1}
+.empty{padding:56px 24px;text-align:center;color:var(--ink2)}
+.side h2{font-size:16px;line-height:1.4;font-weight:600;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.side p{margin-top:8px;color:var(--ink2)}
+.tip{margin-top:12px;padding:9px 11px;border-radius:4px;background:var(--ochre-bg);color:var(--ochre)}
+.lock{margin-top:12px;padding:9px 11px;border-radius:4px;background:var(--hover);color:var(--ink2)}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin-top:16px}
+dt{color:var(--ink3)}
+dd{overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.acts{display:grid;gap:8px;margin-top:18px}
+.acts .btn{width:100%}
+
+/* 总览 */
+#home .head{padding:16px 18px 12px;display:flex;gap:16px;align-items:flex-start}
+#home .head p{color:var(--ink2);margin-top:3px}
+#map{position:relative;flex:1;min-height:0}
+.cell{position:absolute;overflow:hidden;color:#fff;border-radius:2px;padding:8px 10px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:1px;line-height:1.35;transition:opacity .15s}
+.cell b{flex:none;max-width:100%;font-weight:600;font-size:12.5px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical}
+.cell span{font-size:12px;opacity:.86}
+.cell:hover{filter:brightness(1.09)}
+.cell.on{box-shadow:inset 0 0 0 2px var(--pane)}
+.cell.on::after{content:"";position:absolute;inset:0;border-radius:2px;box-shadow:inset 0 0 0 2px var(--ink)}
+#map.pick .cell:not(.hit){opacity:.22}
+#mapbox{display:grid;grid-template-columns:minmax(0,1fr) 292px;flex:1;min-height:0;border-top:1px solid var(--line)}
+#mapcol{display:flex;flex-direction:column;padding:14px 4px 10px 16px;min-width:0;min-height:0}
+#mapcol+.side{border-left:0}
+#keys{display:flex;flex-wrap:wrap;gap:4px 4px;padding:10px 0 0;margin-left:-8px}
+#keys button{display:flex;align-items:center;gap:7px;padding:3px 8px;border-radius:4px;color:var(--ink2);font-size:12px}
+#keys button:hover,#keys button.on{background:var(--sel);color:var(--ink)}
+#keys i{width:10px;height:10px;border-radius:2px}
+.feed{margin-top:10px;overflow:hidden}
+.feed div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px 0;border-bottom:1px solid var(--hair)}
+.feed small{grid-column:1/-1;font-size:12px;color:var(--ink3)}
+
+/* 账单 */
+#trend{padding:0 16px 12px;height:118px;position:relative}
+#trend svg{width:100%;height:100%;overflow:visible;display:block}
+#trend text{font-size:11px;fill:var(--ink3)}
+
+/* 文件 */
+#crumbs{display:flex;align-items:center;flex:1;min-width:0;height:30px;padding:0 5px;border:1px solid var(--line);border-radius:4px;background:var(--pane);overflow:hidden}
+#crumbs button{padding:1px 7px;border-radius:3px;white-space:nowrap;max-width:210px;overflow:hidden;text-overflow:ellipsis}
+#crumbs button:hover{background:var(--sel)}
+#crumbs i{width:5px;height:5px;border:solid var(--ink3);border-width:1.2px 1.2px 0 0;transform:rotate(45deg);flex:none;margin:0 3px 0 1px}
+#jump{display:flex;gap:2px;padding:0 16px 9px 11px}
+#jump button{padding:2px 10px;height:26px;border-radius:4px;color:var(--ink2)}
+#jump button:hover{background:var(--hover)}
+#jump button.on{background:var(--sel);color:var(--ink);font-weight:600}
+#files .cols,#files .row{grid-template-columns:16px 32px minmax(0,1fr) 88px 92px}
+#apps .cols,#apps .row{grid-template-columns:32px minmax(0,1fr) 84px 104px 88px}
+#bill .cols,#bill .row{grid-template-columns:4px minmax(0,1fr) 100px}
+#bill .row>i{width:4px;height:26px;border-radius:2px}
+#picked{display:flex;align-items:center;gap:10px;padding:9px 16px;border-top:1px solid var(--line);background:var(--pane)}
+#find{width:200px}
+.wait{position:absolute;left:0;right:0;top:0;height:2px;overflow:hidden;z-index:3}
+.wait::before{content:"";position:absolute;width:30%;height:100%;background:var(--pine);animation:run 1.2s infinite linear}
+@keyframes run{from{left:-30%}to{left:100%}}
+
+/* 清理 */
+#clean .body{flex:1;overflow:auto;border-top:1px solid var(--line);padding:18px 20px 28px}
+.block{background:var(--pane);border:1px solid var(--line);border-radius:6px;overflow:hidden;max-width:860px}
+.block+h2,.sub+h2{margin-top:26px}
+#clean h2{font-size:15px;font-weight:600}
+#clean .sub{color:var(--ink2);margin:2px 0 11px}
+.block .row{grid-template-columns:16px minmax(0,1fr) auto}
+.block .row+.row,.block .grp+.grp{border-top:1px solid var(--hair)}
+.block .grp>.row{grid-template-columns:14px minmax(0,1fr) auto}
+.block .grp .inner{border-top:1px solid var(--hair);background:var(--bg)}
+.block .grp .inner .row{grid-template-columns:16px 32px minmax(0,1fr) auto 30px}
+.chev{width:7px;height:7px;border:solid var(--ink3);border-width:1.6px 1.6px 0 0;transform:rotate(45deg);justify-self:center;transition:transform .12s}
+.open>.row .chev{transform:rotate(135deg)}
+.foot{display:flex;align-items:center;gap:12px;padding:11px 16px;border-top:1px solid var(--line)}
+
+/* AI */
+.ai{margin-top:14px;padding:12px 13px 11px;border:1px solid var(--line);border-radius:4px;background:var(--pane)}
+.ai .top{display:flex;align-items:center;gap:8px;font-weight:600}
+.ai .can{margin-left:auto;font-weight:400;font-size:12px;padding:1px 8px;border-radius:3px}
+.can.yes{background:var(--sel);color:var(--pine)}.can.no{background:var(--brick-bg);color:var(--brick)}.can.ask{background:var(--ochre-bg);color:var(--ochre)}
+.side .ai p{margin-top:5px;color:var(--ink);user-select:text;-webkit-user-select:text}
+.side .ai p.q{color:var(--ink3);margin-top:10px}
+.ai small{display:block;margin-top:9px;color:var(--ink3);font-size:12px}
+.ai input{margin-top:10px;width:100%}
+.txt{height:30px;min-width:0;border:1px solid var(--line);border-radius:4px;background:var(--pane);padding:0 10px;user-select:text;-webkit-user-select:text;cursor:text}
+.txt::placeholder{color:var(--ink3)}
+.txt:focus{border-color:var(--pine)}
+.row .s i{font-style:normal;color:var(--pine)}
+.dlg pre{margin-top:12px;padding:10px 12px;max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--pane);font:12.5px/1.65 inherit;font-family:inherit;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#set h2{font-size:15px;font-weight:600}
+#set .sub{color:var(--ink2);margin:2px 0 11px;max-width:760px}
+#set .block+h2{margin-top:26px}
+.fld{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 16px}
+.fld+.fld{padding-top:0}
+.fld label{color:var(--ink2)}
+select.txt{cursor:default;padding:0 6px}
+
+/* 设置 */
+#set .body{flex:1;overflow:auto;border-top:1px solid var(--line);padding:18px 20px}
+.opt{display:flex;align-items:center;gap:16px;padding:13px 16px;min-height:58px}
+.opt+.opt{border-top:1px solid var(--hair)}
+.opt small{display:block;color:var(--ink2);font-size:12px}
+.sw{width:40px;height:20px;border-radius:10px;border:1.5px solid var(--ink3);position:relative;flex:none}
+.sw::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--ink3);left:2.5px;top:2.5px;transition:left .12s}
+.sw.on{background:var(--pine);border-color:var(--pine)}
+.sw.on::after{left:22.5px;background:var(--pine-in)}
+
+/* 弹窗、菜单、提示 */
+#veil{position:fixed;inset:0;background:var(--shade);display:grid;place-items:center;z-index:20}
+.dlg{width:min(456px,92vw);max-height:84vh;display:flex;flex-direction:column;background:var(--bg);border:1px solid var(--line);border-radius:8px;box-shadow:var(--lift);overflow:hidden}
+.dlg .in{padding:20px 22px 18px;overflow:auto}
+.dlg h2{font-size:17px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.dlg p{color:var(--ink2);margin-top:8px}
+.dlg .check{display:flex;gap:10px;margin-top:14px;align-items:flex-start;width:100%}
+.dlg .check .tick{margin-top:2px;flex:none}
+.dlg .end{display:flex;justify-content:flex-end;gap:8px;padding:14px 22px;border-top:1px solid var(--line);background:var(--rail)}
+.dlg ul{list-style:none;padding:0;margin-top:12px;border:1px solid var(--line);border-radius:4px;background:var(--pane);max-height:220px;overflow:auto}
+.dlg li{display:flex;gap:10px;align-items:center;padding:7px 11px}
+.dlg li+li{border-top:1px solid var(--hair)}
+#menu{position:fixed;min-width:176px;padding:4px;background:var(--pane);border:1px solid var(--line);border-radius:6px;box-shadow:var(--lift);z-index:30}
+#menu button{display:block;width:100%;padding:5px 12px;border-radius:3px}
+#menu button:hover{background:var(--sel)}
+#menu button.cutoff{color:var(--brick)}
+#toast{position:fixed;left:calc(50% + 88px);bottom:22px;transform:translateX(-50%);display:flex;gap:16px;align-items:center;max-width:620px;padding:10px 16px;border-radius:6px;background:var(--ink);color:var(--bg);box-shadow:var(--lift);z-index:40}
+#toast button{color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+#cover{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:50;text-align:center}
+#cover p{color:var(--ink2);margin-top:6px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:3s!important}}
+@media (max-width:900px){.split,#mapbox{grid-template-columns:minmax(0,1fr) 248px}#app{grid-template-columns:150px minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <nav id="rail"></nav>
+  <main>
+    <section class="page" id="home">
+      <div class="head"><div class="grow"><h1 id="say"></h1><p id="why"></p></div><button class="btn" id="toClean" hidden></button></div>
+      <div id="mapbox"><div id="mapcol"><div id="map"></div><div id="keys"></div></div><aside class="side" id="homeSide"></aside></div>
+    </section>
+    <section class="page" id="bill" hidden>
+      <div class="bar"><h1 class="grow" id="billSay"></h1><div class="seg" id="range"></div></div>
+      <div id="trend"></div>
+      <div class="split"><div class="list" id="billList"></div><aside class="side" id="billSide"></aside></div>
+    </section>
+    <section class="page" id="files" hidden>
+      <div class="bar"><button class="btn sq" id="back" title="后退"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 3 2.5 8 7 13M3 8h11"/></svg></button><button class="btn sq" id="upOne" title="上一层"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7 8 2.5 13 7M8 3v11"/></svg></button><div id="crumbs"></div><button class="btn" id="aiAll" hidden></button><button class="btn sq" id="again" title="重新算大小"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2v3h-3"/></svg></button></div>
+      <div id="jump"></div>
+      <div class="split"><div class="list" id="fileList" tabindex="0"></div><aside class="side" id="fileSide"></aside></div>
+      <div id="picked" hidden></div>
+    </section>
+    <section class="page" id="apps" hidden>
+      <div class="bar"><h1 class="grow" id="appSay">应用</h1><input id="find" class="txt" placeholder="找软件" spellcheck="false"></div>
+      <div class="split"><div class="list" id="appList" tabindex="0"></div><aside class="side" id="appSide"></aside></div>
+    </section>
+    <section class="page" id="clean" hidden>
+      <div class="bar"><h1>清理</h1></div>
+      <div class="body"><h2>可以放心清</h2><p class="sub">都是软件留下的，清掉以后软件会自己重新生成。</p><div class="block" id="rules"></div>
+        <h2>你的文件里，这些可以看看</h2><p class="sub">来自下载、桌面、文档、视频这几个文件夹。删不删由你定，删了先进回收站。</p><div class="block" id="finds"></div></div>
+    </section>
+    <section class="page" id="set" hidden>
+      <div class="bar"><h1>设置</h1></div><div class="body"><div class="block" id="opts"></div>
+        <h2>AI 帮手</h2><p class="sub">说不清来历的文件、文件夹和软件，可以请你自己的 AI 看看。不填这里就完全不联网；填了，也只在你点“问 AI”的时候才发，发的是名字、位置和大小，不发文件内容。</p><div class="block" id="aiSet"></div></div>
+    </section>
+  </main>
+</div>
+<div id="veil" hidden></div><div id="menu" hidden></div><div id="toast" hidden></div>
+<div id="cover" hidden></div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null&&k!==false));return e};
+const on=(e,f)=>{e.onclick=f;return e};
+const btn=(text,f,cls='')=>on(el('button','btn '+cls,text),f);
+const svg=s=>{const t=document.createElement('template');t.innerHTML=s;return t.content.firstElementChild};
+const G=2**30,M=2**20;
+const size=n=>{const a=Math.abs(n);return a>=100*G?(n/G).toFixed(0)+' GB':a>=G?(n/G).toFixed(1)+' GB':a>=M?(n/M).toFixed(0)+' MB':a>0?Math.max(1,Math.round(a/1024))+' KB':'0'};
+const delta=n=>(n>0?'+':'−')+size(Math.abs(n));
+const day=t=>{if(!t)return '';const d=new Date(t*1000);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const ago=t=>{if(!t)return '';const s=Date.now()/1000-t;return s<60?'刚刚':s<3600?Math.floor(s/60)+' 分钟前':s<86400?Math.floor(s/3600)+' 小时前':s<2592000?Math.floor(s/86400)+' 天前':s<31536000?Math.floor(s/2592000)+' 个月前':Math.floor(s/31536000)+' 年前'};
+const KIND={sys:'Windows 系统',app:'软件和游戏',data:'软件存的数据',model:'模型和开发环境',cache:'能清的缓存',mine:'你自己的文件',unk:'还没认出来'};
+let S=null,home='',page='home';
+
+async function call(url,body){
+  const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'X-CBill':'1'},body:JSON.stringify(body)});
+  if(!r.ok)throw Object.assign(new Error((await r.text()).trim()||'没有成功'),{code:r.status});
+  return r.json();
+}
+const glue=(...a)=>a.reduce((x,y)=>x&&y&&(/[\w)]$/.test(x)&&/^[\u4e00-\u9fff]/.test(y)||/[\u4e00-\u9fff]$/.test(x)&&/^\w/.test(y))?x+' '+y:x+y,''); // 中英文之间留个空
+const real=b=>b.startsWith('~')?home+b.slice(1):b;
+const trim=p=>p.length>3?p.replace(/\\$/,''):p;
+
+/* ---- 图标 ---- */
+const FOLDER='<svg viewBox="0 0 32 32"><path d="M4 8.5A2.5 2.5 0 0 1 6.500 6h6.300l3 3H25.500A2.500 2.500 0 0 1 28 11.500V24a2.500 2.500 0 0 1-2.500 2.500h-19A2.500 2.500 0 0 1 4 24z" fill="#b8944f"/><path d="M4 13h24v11a2.500 2.500 0 0 1-2.500 2.500h-19A2.500 2.500 0 0 1 4 24z" fill="#d3b06c"/></svg>';
+const FILE='<svg viewBox="0 0 32 32"><path d="M8 3.500h11l6 6V27a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 7 27V5a1.500 1.500 0 0 1 1-1.500z" fill="var(--pane)" stroke="var(--ink3)" stroke-width="1.300"/><path d="M19 3.500v6h6" fill="none" stroke="var(--ink3)" stroke-width="1.300"/></svg>';
+const PROG='<svg viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="2.500" fill="var(--app)"/><path d="M4 11.500h24" stroke="#fff" stroke-opacity=".5"/><path d="M9 17h9M9 21h6" stroke="#fff" stroke-width="1.600" stroke-opacity=".85"/></svg>';
+const bad=new Set();
+function icon(key,cls=''){
+  const box=el('span','ico '+cls),alt=()=>box.replaceChildren(svg(key==='dir'?FOLDER:/^(a:|p:)/.test(key)?PROG:FILE));
+  if(!key||bad.has(key)){alt();return box}
+  const im=new Image();im.draggable=false;im.onerror=()=>{bad.add(key);alt()};im.src='/api/icon?k='+encodeURIComponent(key)+(cls?'&big':'');box.append(im);return box;
+}
+
+/* ---- 左侧 ---- */
+const st=' fill="none" stroke="currentColor" stroke-width="1.500"';
+const NAV=[
+  ['home','总览',`<svg viewBox="0 0 18 18"${st}><path d="M2.500 2.500h13v13h-13zM10 2.500v13M10 8h5.500M2.500 11H10"/></svg>`],
+  ['bill','账单',`<svg viewBox="0 0 18 18"${st}><path d="M4 2.500h10.500v13H4zM7 2.500v13M9.500 6.500h3M9.500 9.500h3"/></svg>`],
+  ['files','文件',`<svg viewBox="0 0 18 18"${st}><path d="M2 4.500h5l1.500 2H16v8.500H2z"/></svg>`],
+  ['apps','应用',`<svg viewBox="0 0 18 18"${st}><path d="M2.500 3h13v12h-13zM2.500 6.500h13M5 9.500h4M5 12h6.500"/></svg>`],
+  ['clean','清理',`<svg viewBox="0 0 18 18"${st}><path d="M14.500 2.500 9.500 8M6.500 7l4.500 4.500-2.500 4H2.500l1-5zM5.500 15.500l1.200-2.500"/></svg>`],
+  ['set','设置',`<svg viewBox="0 0 18 18"${st}><path d="M2 5.500h7M13 5.500h3M2 12.500h3M9 12.500h7"/><circle cx="11" cy="5.500" r="2"/><circle cx="7" cy="12.500" r="2"/></svg>`]];
+const rail=$('#rail');
+for(const [id,name,pic] of NAV){const b=on(el('button','nav',svg(pic),name),()=>go(id));b.dataset.id=id;rail.append(b)}
+const gauge=el('div');gauge.id='gauge';rail.append(gauge);
+function go(id,arg){
+  page=id;closeMenu();
+  for(const p of document.querySelectorAll('.page'))p.hidden=p.id!==id;
+  for(const b of rail.querySelectorAll('.nav'))b.classList.toggle('on',b.dataset.id===id);
+  if(id==='files')F.path&&!arg?F.load(F.path,true):F.open(arg||'');
+  if(id==='apps')A.load(arg);
+  if(id==='clean')C.load();
+  if(id==='set')AI.drawSet();
+  if(id==='home'||id==='bill')paint();
+}
+
+/* ---- 总览：把 C 盘画成一张地图 ---- */
+let pick=null,only=null;
+function squarify(items,x,y,w,h){ // 每块的面积按大小来，尽量接近方形
+  const out=[],sum=items.reduce((a,i)=>a+i.size,0);if(!sum||w<=0||h<=0)return out;
+  const k=w*h/sum;let rest=items.map(i=>({i,a:i.size*k}));
+  while(rest.length){
+    const side=Math.min(w,h);let n=1,best=Infinity,area=0;
+    for(let c=1,a=0;c<=rest.length;c++){
+      a+=rest[c-1].a;const t=a/side,r=Math.max(...[rest[0],rest[c-1]].map(z=>{const l=z.a/t;return Math.max(l/t,t/l)}));
+      if(r>best)break;best=r;n=c;area=a;
+    }
+    const t=area/side;let o=0;
+    for(const z of rest.splice(0,n)){const l=z.a/t;out.push(w>=h?{i:z.i,x,y:y+o,w:t,h:l}:{i:z.i,x:x+o,y,w:l,h:t});o+=l}
+    if(w>=h){x+=t;w-=t}else{y+=t;h-=t}
+  }
+  return out;
+}
+function drawMap(){
+  const box=$('#map'),W=box.clientWidth,H=box.clientHeight;if(!S||!W||S.phase!=='run')return;
+  const by={};for(const p of S.places)if(p.size>0)(by[p.kind]??={size:0,kind:p.kind,list:[]}).list.push(p),by[p.kind].size+=p.size;
+  const kinds=Object.values(by).sort((a,b)=>b.size-a.size);
+  const cells=[];
+  for(const g of squarify(kinds,0,0,W,H)){
+    const l=g.i.list.sort((a,b)=>b.size-a.size);
+    for(const c of squarify(l,g.x,g.y,g.w-3,g.h-3)){
+      const p=c.i,w=c.w-1.5,h=c.h-1.5;if(w<3||h<3)continue;
+      const b=el('button','cell'+(only===p.kind?' hit':'')+(pick&&pick===p.what+p.kind?' on':''));
+      b.style.cssText=`left:${c.x}px;top:${c.y}px;width:${w}px;height:${h}px;background:var(--${p.kind})`;
+      b.title=p.what+'  '+size(p.size);
+      if(w<=58||h<=34)b.style.padding='0';else{const n=el('b','',p.what);n.style.webkitLineClamp=Math.max(1,Math.floor((h-32)/17));b.append(n,el('span','',size(p.size)))}
+      on(b,()=>{pick=pick===p.what+p.kind?null:p.what+p.kind;drawMap();homeSide()});
+      b.ondblclick=()=>p.b&&go('files',folderOf(p.b));
+      b.oncontextmenu=e=>{pick=p.what+p.kind;drawMap();homeSide();if(p.b)menu(e,placeActs(p).map(([t,f,c])=>[t,f,c]))};
+      cells.push(b);
+    }
+  }
+  box.replaceChildren(...cells);box.classList.toggle('pick',!!only);
+  $('#keys').replaceChildren(...kinds.map(k=>{const i=el('i');i.style.background=`var(--${k.kind})`;return on(el('button',only===k.kind?'on':'',i,KIND[k.kind],el('b','',size(k.size))),()=>{only=only===k.kind?null:k.kind;drawMap()})}));
+}
+const folderOf=b=>{const p=real(b);return /\\$/.test(p)?trim(p):p.slice(0,p.lastIndexOf('\\')+1)}; // C 盘最外层的单个文件，打开它所在的地方
+function placeActs(p){
+  const l=[];
+  if(p.clean)l.push(['去清理',()=>go('clean'),'main']);
+  if(p.kind==='app')l.push(['去卸载',()=>go('apps',folderOf(p.b)),p.clean?'':'main']);
+  l.push(['看看里面有什么',()=>go('files',folderOf(p.b)),l.length?'':'main']);
+  l.push(['打开所在位置',()=>reveal(trim(real(p.b)))]);
+  const k=AI.key(real(p.b));if(!(p.parts?.length>1))l.push(AI.act(k,{paths:[trim(real(p.b))]}));
+  return l;
+}
+function homeSide(){
+  if(typing($('#homeSide')))return;
+  const side=$('#homeSide'),p=S&&pick&&S.places.find(x=>x.what+x.kind===pick);
+  if(p&&p.b){
+    const d=el('dl');d.append(el('dt','','大小'),el('dd','',size(p.size)),el('dt','','类别'),el('dd','',KIND[p.kind]));
+    const parts=p.parts||[];
+    const many=parts.length>1,ps=parts.map(x=>trim(real(x.name)));
+    if(many){d.append(el('dt','','分布'));const dd=el('dd');parts.forEach((x,i)=>{const n=AI.note(AI.key(ps[i]));dd.append(on(el('button','link',size(x.d)+'  '+x.name.replace(/^~\\/,'').replace(/\\$/,'')),()=>go('files',folderOf(x.name))),n?el('div','dim','AI 说：'+n.what):el('br'))});d.append(dd)}
+    else d.append(el('dt','','位置'),el('dd','',trim(real(p.b))));
+    const acts=placeActs(p),k=AI.key(real(p.b));if(many)acts.push(['让 AI 认一认这几处',()=>AI.ask({paths:ps},ps.map(AI.key))]);
+    if(p.kind==='unk'){const x=acts.pop();acts.unshift(x);acts.forEach(a=>a[2]='');x[2]='main'}
+    side.replaceChildren(...[el('h2','',p.what),el('p','',p.advice+'。'),many?null:AI.block(k,{paths:[trim(real(p.b))]}),d,el('div','acts',...acts.map(a=>btn(...a)))].filter(Boolean));
+    return;
+  }
+  const feed=el('div','feed');
+  for(const e of (S&&S.events||[]).slice(0,14))feed.append(el('div','',el('span','cut',e.what),el('span',e.d>0?'up':'down',delta(e.d)),el('small','cut',ago(e.t)+'，'+glue(e.who,e.d>0?'写的':'删的'))));
+  side.replaceChildren(el('h2','','刚刚发生'),S&&S.events&&S.events.length?feed:el('p','','有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。'));
+}
+
+/* ---- 账单 ---- */
+let days=1,billPick=null;
+const span={1:'今天',7:'最近 7 天',30:'最近 30 天'};
+for(const n of [1,7,30]){const b=on(el('button',n===days?'on':'',span[n]),()=>{days=n;for(const x of $('#range').children)x.classList.toggle('on',x===b);poll()});$('#range').append(b)}
+const lead=(s,n)=>s.used>=50*M?`${span[n]}少了 ${size(s.used)}`:s.used<=-50*M?`${span[n]}多出 ${size(-s.used)}`:`${span[n]}没什么变化`;
+function drawBill(){
+  const s=S.sheet,rows=s.rows||[],list=$('#billList');
+  $('#billSay').textContent=lead(s,days);
+  const bits=[el('div','cols',el('span'),el('span','','是什么'),el('span','num','变化'))];
+  for(const r of rows){
+    const bar=el('i');bar.style.background=`var(--${r.k||'unk'})`;
+    const w=(r.who||[]).map(x=>x.name).slice(0,3).join('、');
+    const b=on(el('button','row'+(billPick===r.what?' on':''),bar,el('span','grow',el('div','t cut',r.what),el('div','s cut',w)),el('span','num '+(r.d>0?'up':'down'),delta(r.d))),()=>{billPick=r.what;drawBill()});
+    bits.push(b);
+  }
+  if(!rows.length)bits.push(el('div','empty','这段时间没有超过 1 MB 的变化。'));
+  if(s.even||Math.abs(s.small)>=M)bits.push(el('div','empty',[s.even?`另有 ${s.even} 处先增后减，已经抵消`:'',Math.abs(s.small)>=M?`零碎小变化合计 ${delta(s.small)}`:''].filter(Boolean).join('；')+'。'));
+  const top=list.scrollTop;list.replaceChildren(...bits);list.scrollTop=top;
+  const r=rows.find(x=>x.what===billPick)||rows[0],side=$('#billSide');
+  if(!r){side.replaceChildren();return}
+  if(typing(side))return;
+  const d=el('dl');
+  for(const x of r.who||[])d.append(el('dt','',delta(x.d)),el('dd','',x.name));
+  d.append(el('dt','','位置'),el('dd','',trim(real(r.b))));
+  side.replaceChildren(...[el('h2','',r.what),el('p','',r.advice+'。'),AI.block(AI.key(real(r.b)),{paths:[trim(real(r.b))]}),d,el('div','acts',...placeActs({kind:r.k,clean:r.clean,b:r.b}).map(a=>btn(...a)))].filter(Boolean));
+}
+function drawTrend(){
+  const box=$('#trend'),W=box.clientWidth-32,H=box.clientHeight-12,since=Date.now()/1000-(days===1?86400:days*86400);
+  const p=(S.series||[]).filter(x=>x.t>=since);if(p.length<2||W<50){box.replaceChildren();return}
+  let lo=Math.min(...p.map(x=>x.f)),hi=Math.max(...p.map(x=>x.f));const pad=Math.max((hi-lo)*.12,200*M);lo-=pad;hi+=pad;
+  const t0=p[0].t,t1=p[p.length-1].t,R=W-64,X=t=>(t-t0)/Math.max(1,t1-t0)*R,Y=f=>8+(hi-f)/(hi-lo)*(H-30);
+  const line=p.map((q,i)=>(i?'L':'M')+X(q.t).toFixed(1)+' '+Y(q.f).toFixed(1)).join('');
+  const lab=t=>{const d=new Date(t*1000);return days===1?String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'):(d.getMonth()+1)+' 月 '+d.getDate()+' 日'};
+  const end=p[p.length-1];
+  box.replaceChildren(svg(`<svg viewBox="0 0 ${W} ${H}"><path d="${line}L${R} ${H-20}L0 ${H-20}z" fill="var(--pine)" opacity=".1"/><path d="${line}" fill="none" stroke="var(--pine)" stroke-width="1.600" stroke-linejoin="round"/><circle cx="${R}" cy="${Y(end.f)}" r="3" fill="var(--pine)"/><text x="${R+9}" y="${Y(end.f)+4}" style="fill:var(--ink)">${size(end.f)}</text><text x="0" y="${H-4}">${lab(t0)}</text><text x="${R}" y="${H-4}" text-anchor="end">现在</text></svg>`));
+}
+
+/* ---- 文件 ---- */
+const F={path:'',hist:[],data:null,sel:new Set(),last:null,timer:0,sort:'size',seq:0,
+  open(p,back){if(this.path&&!back)this.hist.push(this.path);this.sel.clear();this.last=null;$('#fileList').scrollTop=0;return this.load(p)},
+  async load(p,fresh){
+    clearTimeout(this.timer);const seq=++this.seq;let d;
+    try{d=await call('/api/ls?p='+encodeURIComponent(p||home)+(fresh==='fresh'?'&fresh':''))}catch(e){return}
+    if(seq!==this.seq)return;
+    this.path=d.path||this.path;this.data=d;this.draw();
+    if(d.busy&&page==='files')this.timer=setTimeout(()=>this.load(this.path),900);
+  },
+  rows(){const l=[...this.data.items],s=this.sort;return l.sort((a,b)=>s==='name'?a.name.localeCompare(b.name,'zh'):s==='mod'?(b.mod||0)-(a.mod||0):b.size-a.size||a.name.localeCompare(b.name,'zh'))},
+  unknown(){return (this.data?.items||[]).filter(x=>x.unsure&&!x.link&&x.size>=M&&!AI.note(AI.key(x.path))).sort((a,b)=>b.size-a.size)},
+  draw(){
+    const d=this.data,list=$('#fileList'),un=this.unknown().length,all=$('#aiAll');all.hidden=!un;all.textContent=un>25?'让 AI 认一认前 25 个':`让 AI 认一认（${un}）`;all.disabled=AI.busy.size>0;
+    const cr=[];d.crumbs.forEach((c,i)=>{if(i)cr.push(el('i'));cr.push(on(el('button','',c.name),()=>this.open(c.path)))});
+    $('#crumbs').replaceChildren(...cr);$('#crumbs').scrollLeft=9999;
+    $('#back').disabled=!this.hist.length;$('#upOne').disabled=!d.up;
+    for(const b of $('#jump').children)b.classList.toggle('on',b.dataset.p.toLowerCase()===d.path.toLowerCase());
+    const col=(t,k,c)=>on(el('button',c||'',t+(this.sort===k?' ↓':'')),()=>{this.sort=k;this.draw()});
+    const out=[el('div','cols',el('span'),el('span'),col('名称','name'),col('大小','size','num'),col('改动时间','mod','num'))];
+    if(d.busy)out.unshift(el('div','wait'));
+    const rows=this.view=this.rows();
+    rows.forEach((x,i)=>{
+      const t=el('span','tick'),r=el('button','row'+(this.sel.has(x.path)?' on':''),t,icon(x.icon),
+        el('span','grow',el('div','t cut',x.name),(()=>{const n=x.unsure&&AI.note(AI.key(x.path));return n?el('div','s cut',el('i','','AI 说：'),n.what):el('div','s cut',x.desc||'',x.hint?el('em','',(x.desc?'。':'')+x.hint):'')})()),
+        el('span','num',x.size<0?el('span','dim','正在算'):size(x.size)),el('span','num dim',day(x.mod)));
+      r.dataset.i=i;r.title=x.name;r.tabIndex=-1;
+      t.onclick=e=>{e.stopPropagation();this.toggle(x.path);this.last=i;this.draw()};
+      r.onclick=e=>{if(e.shiftKey&&this.last!=null){this.sel.clear();const [a,b]=[this.last,i].sort((m,n)=>m-n);for(let k=a;k<=b;k++)this.sel.add(rows[k].path)}else if(e.ctrlKey){this.toggle(x.path);this.last=i}else{this.sel.clear();this.sel.add(x.path);this.last=i}this.draw()};
+      r.ondblclick=()=>x.dir&&!x.link?this.open(x.path):reveal(x.path);
+      r.oncontextmenu=e=>{if(!this.sel.has(x.path)){this.sel.clear();this.sel.add(x.path);this.last=i;this.draw()}menu(e,this.acts(this.chosen()))};
+      out.push(r);
+    });
+    if(d.err)out.push(el('div','empty',d.err));else if(!rows.length)out.push(el('div','empty','这个文件夹是空的。'));
+    if(d.more)out.push(el('div','empty',`还有 ${d.more} 个更小的文件没有列出来。`));
+    const top=list.scrollTop;list.replaceChildren(...out);list.scrollTop=top;
+    this.side();
+  },
+  toggle(p){this.sel.has(p)?this.sel.delete(p):this.sel.add(p)},
+  chosen(){return this.data.items.filter(x=>this.sel.has(x.path))},
+  acts(l){
+    const a=[],x=l[0];
+    if(l.length===1){if(x.dir&&!x.link)a.push(['进去看看',()=>this.open(x.path),'main']);a.push(['打开所在位置',()=>reveal(x.path)])}
+    if(l.length===1&&x.guard.level==='app')a.push(['去卸载',()=>go('apps',x.path),'cutoff']);
+    if(l.length===1&&x.clean)a.push(['去清理',()=>go('clean')]);
+    if(l.length===1&&!x.link)a.push(AI.act(AI.key(x.path),{paths:[x.path]}));else if(l.length>1)a.push(['问 AI 这几样',()=>{const y=l.slice(0,25);AI.ask({paths:y.map(z=>z.path)},y.map(z=>AI.key(z.path)))}]);
+    const can=l.filter(y=>y.guard.level==='ok'||y.guard.level==='careful');
+    if(can.length)a.push([l.length>1?`删除能删的 ${can.length} 项`:'删除',()=>erase(can),'cutoff']);
+    return a;
+  },
+  side(){
+    if(typing($('#fileSide')))return;
+    const l=this.chosen(),side=$('#fileSide'),foot=$('#picked');foot.hidden=l.length<2;
+    if(l.length>1){
+      const n=l.reduce((s,x)=>s+Math.max(0,x.size),0),can=l.filter(y=>y.guard.level==='ok'||y.guard.level==='careful');
+      foot.replaceChildren(el('span','grow',`选中 ${l.length} 项，共 ${size(n)}`+(can.length<l.length?`，其中 ${l.length-can.length} 项不能删`:'')),btn('取消选择',()=>{this.sel.clear();this.draw()}),...(can.length?[btn(`删除 ${can.length} 项`,()=>erase(can),'cutoff')]:[]));
+    }
+    const x=l.length===1?l[0]:l.length?null:this.data;
+    if(!x){side.replaceChildren(el('h2','',`选中了 ${l.length} 项`),el('p','',size(l.reduce((s,y)=>s+Math.max(0,y.size),0))));return}
+    const d=el('dl'),self=x===this.data;
+    d.append(el('dt','','大小'),el('dd','',x.size<0||self&&this.data.busy?'正在算':size(x.size)));
+    if(x.mod)d.append(el('dt','','改动'),el('dd','',day(x.mod)+'，'+ago(x.mod)));
+    if(x.from)d.append(el('dt','','来自'),el('dd','',x.from));
+    d.append(el('dt','','位置'),el('dd','',x.path));
+    const free=x.guard.level==='ok'||x.guard.level==='careful',acts=self?[['打开所在位置',()=>reveal(x.path)],AI.act(AI.key(x.path),{paths:[x.path]}),...(free?[['删除整个文件夹',()=>erase([x]),'cutoff']]:[])]:this.acts([x]);
+    side.replaceChildren(...[icon(x.icon,'big'),el('h2','',x.name),x.desc&&el('p','',x.desc+'。'),x.hint&&el('div','tip',x.hint),AI.block(AI.key(x.path),{paths:[x.path]}),!self&&x.guard.why&&el('div','lock',x.guard.why),d,el('div','acts',...acts.map(a=>btn(...a)))].filter(Boolean));
+    side.querySelector('h2').style.marginTop='12px';
+  }};
+$('#back').onclick=()=>{const p=F.hist.pop();p&&F.open(p,true)};
+$('#upOne').onclick=()=>F.data&&F.data.up&&F.open(F.data.up);
+$('#again').onclick=()=>F.load(F.path,'fresh');
+$('#fileList').onkeydown=e=>{
+  const v=F.view||[],i=F.last??-1,one=k=>{k=Math.max(0,Math.min(v.length-1,k));if(!v[k])return;F.sel.clear();F.sel.add(v[k].path);F.last=k;F.draw();$('#fileList').querySelector(`[data-i="${k}"]`)?.scrollIntoView({block:'nearest'})};
+  if(e.key==='ArrowDown')one(i+1);else if(e.key==='ArrowUp')one(i-1);
+  else if(e.key==='Enter'){const x=F.chosen()[0];x&&(x.dir?F.open(x.path):reveal(x.path))}
+  else if(e.key==='Backspace')F.data.up&&F.open(F.data.up);
+  else if(e.key==='Delete'){const l=F.chosen().filter(y=>y.guard.level==='ok'||y.guard.level==='careful');l.length&&erase(l)}
+  else if(e.key==='a'&&e.ctrlKey){v.forEach(x=>F.sel.add(x.path));F.draw()}else return;
+  e.preventDefault();
+};
+
+/* ---- 应用 ---- */
+const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,
+  async load(want){
+    clearTimeout(this.timer);if(want)this.want=want.toLowerCase();
+    try{const r=await call('/api/apps');this.list=r.list||[];this.busy=r.busy}catch(e){return}
+    if(this.want){const w=this.want,hit=this.list.filter(s=>s.dir&&(s.dir.toLowerCase()===w||s.dir.toLowerCase().startsWith(w+'\\')||w.startsWith(s.dir.toLowerCase()+'\\')));
+      if(hit.length){this.pick=hit[0].id;$('#find').value=hit.length>1?'':''}
+      if(!this.busy||hit.length)this.want=null}
+    this.draw();
+    if(this.busy&&page==='apps')this.timer=setTimeout(()=>this.load(),900);
+  },
+  draw(){
+    const q=$('#find').value.trim().toLowerCase(),tot=s=>Math.max(0,s.size)+(s.data||0),far=s=>s.away||0,k=this.sort;
+    const l=this.list.filter(s=>!q||(s.name+' '+(s.maker||'')).toLowerCase().includes(q)).sort((a,b)=>k==='name'?a.name.localeCompare(b.name,'zh'):k==='used'?(a.used||0)-(b.used||0):k==='away'?far(b)-far(a):tot(b)-tot(a)||far(b)-far(a));
+    const S1=this.list.reduce((s,x)=>s+tot(x),0),S2=this.list.reduce((s,x)=>s+far(x),0);$('#appSay').textContent=`装了 ${this.list.length} 个应用，占 C 盘 ${size(S1)}`+(S2?`，别的盘 ${size(S2)}`:'');
+    const col=(t,c,cls)=>on(el('button',cls||'',t+(k===c?' ↓':'')),()=>{this.sort=c;this.draw()});
+    const out=[el('div','cols',el('span'),col('名称','name'),col('占 C 盘','size','num'),col('别的盘','away','num'),col('上次打开','used','num'))];
+    if(this.busy)out.unshift(el('div','wait'));
+    for(const s of l){const r=on(el('button','row'+(this.pick===s.id?' on':''),icon(s.icon),el('span','grow',el('div','t cut',s.name),el('div','s cut',s.maker||(s.store?'应用商店':''))),el('span','num',s.size<0?el('span','dim','正在算'):tot(s)?size(tot(s)):el('span','dim',s.with?'已合并':s.away?'几乎不占':s.dir?'几乎不占':'量不到')),el('span','num',s.size<0?'':far(s)?(s.drive?s.drive+' 盘 ':'')+size(far(s)):''),el('span','num dim',s.used?ago(s.used):'没有记录')),()=>{this.pick=s.id;this.draw()});r.dataset.id=s.id;
+      r.oncontextmenu=e=>{this.pick=s.id;this.draw();menu(e,this.acts(s))};out.push(r)}
+    if(!l.length)out.push(el('div','empty',this.busy?'正在看装了哪些软件。':q?'没有找到叫这个名字的软件。':'没有读到已安装的软件。'));
+    const box=$('#appList'),top=box.scrollTop;box.replaceChildren(...out);box.scrollTop=top;
+    const s=this.list.find(x=>x.id===this.pick)||l[0],side=$('#appSide');if(!s){side.replaceChildren();return}if(typing(side))return;
+    if(this.pick!==this.shown){this.shown=this.pick;box.querySelector('.row.on')?.scrollIntoView({block:'nearest'})}
+    const d=el('dl');
+    d.append(el('dt','','程序'),el('dd','',s.size<0?'正在算':s.with?`和“${s.with}”装在同一个文件夹，大小算在它那里`:s.drive?`装在 ${s.drive} 盘，不占 C 盘`:s.guess?`约 ${size(s.size)}，它自己报的`:s.size?size(s.size):'量不到'));
+    if(s.away)d.append(el('dt','','别的盘'),el('dd','',size(s.away)));
+    if(s.dataDirs?.length&&s.size>=0){const dd=el('dd','',s.data?`占 C 盘 ${size(s.data)}`:'不占 C 盘');for(const p of s.dataDirs)dd.append(el('br'),on(el('button','link',p.replace(home+'\\','')),()=>/^c:/i.test(p)?go('files',p):reveal(p)));d.append(el('dt','','它的数据'),dd)}
+    if(s.version)d.append(el('dt','','版本'),el('dd','',s.version));
+    if(s.installed)d.append(el('dt','','安装于'),el('dd','',day(s.installed)));
+    d.append(el('dt','','上次打开'),el('dd','',s.used?day(s.used)+'，'+ago(s.used):'没有记录'));
+    if(s.dir)d.append(el('dt','','位置'),el('dd','',s.dir));
+    const old=s.used&&Date.now()/1000-s.used>180*86400;
+    side.replaceChildren(...[icon(s.icon,'big'),el('h2','',s.name),s.maker&&el('p','',s.maker),old&&el('div','tip',`${ago(s.used)}打开过，之后没再用。`),s.fixed&&el('div','lock',s.fixed+'。'),AI.block('app:'+s.name,{id:s.id}),d,el('div','acts',...this.acts(s).map(a=>btn(...a)))].filter(Boolean));
+    side.querySelector('h2').style.marginTop='12px';
+  },
+  acts(s){const a=[];if(s.broken&&s.dir)a.push(['删除它的文件夹',()=>erase([{name:s.dir.split('\\').pop(),path:s.dir,size:s.size,guard:{level:'careful',why:'它的卸载程序已经不见了，这样删会在系统里留下一条登记，不影响使用。'}}]),'cutoff']);if(!s.fixed)a.push(['卸载',()=>uninstall(s),'cutoff']);a.push(AI.act('app:'+s.name,{id:s.id}));if(s.dir){if(/^c:/i.test(s.dir))a.push(['看看里面有什么',()=>go('files',s.dir)]);a.push(['打开所在位置',()=>reveal(s.dir)])}return a}};
+$('#find').oninput=()=>A.draw();
+function uninstall(s){
+  const p=[el('p','',s.quiet?'确认后直接卸载，不用再点别的。':'确认后会弹出它自带的卸载窗口，按提示点完就行。')];
+  if(s.data)p.push(el('p','',`它还存了 ${size(s.data)} 数据。卸载完会问你要不要一起清掉。`));
+  ask(`卸载“${s.name}”？`,p,'卸载','kill',async()=>{await call('/api/uninstall',{id:s.id});watch()});
+}
+
+/* ---- 清理 ---- */
+const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),timer:0,
+  async load(fresh){
+    clearTimeout(this.timer);if(!this.rules)this.draw();
+    if(!this.rules||fresh)call('/api/clean'+(fresh?'?fresh':'')).then(l=>{const first=!this.rules;this.rules=l;if(first||fresh)this.on=new Set(l.filter(x=>x.on).map(x=>x.id));this.draw()}).catch(()=>{});
+    const r=await call('/api/finds'+(fresh?'?fresh':'')).catch(()=>null);if(!r)return;
+    this.busy=r.busy;if(!r.busy||r.list)this.finds=r.list||[];this.draw();
+    if(r.busy&&page==='clean')this.timer=setTimeout(()=>this.load(),900);
+  },
+  draw(){
+    const box=$('#rules'),j=S&&S.job||{},out=[];
+    if(!this.rules)out.push(el('div','empty','正在量大小。'));
+    else if(!this.rules.length)out.push(el('div','empty','现在没有需要清的。'));
+    else{
+      for(const r of this.rules)out.push(on(el('button','row'+(this.on.has(r.id)?' on':''),el('span','tick'),el('span','grow',el('div','t cut',r.name),el('div','s cut',r.note)),el('span','num',size(r.size))),()=>{if(j.running)return;this.on.has(r.id)?this.on.delete(r.id):this.on.add(r.id);this.draw()}));
+      const l=this.rules.filter(r=>this.on.has(r.id)),n=l.reduce((s,r)=>s+r.size,0);
+      const b=btn(j.running?'正在清理':n?`清掉 ${size(n)}`:'清掉',()=>this.run(l,n),'main');b.disabled=!!j.running||!l.length;
+      out.push(el('div','foot',el('span','grow s',j.running?glue('正在清',j.now)+`，已经腾出 ${size(j.freed)}`:''),b));
+    }
+    box.replaceChildren(...out);for(const r of box.querySelectorAll('.row.on'))r.style.background='none';
+    const fb=$('#finds'),fo=[];
+    if(!this.finds||this.busy&&!this.finds.length)fo.push(el('div','empty','正在翻看你的文件夹，只看名字和大小。'));
+    else if(!this.finds.length)fo.push(el('div','empty','没有找到明显可以删的。'));
+    else for(const f of this.finds){
+      const op=this.open===f.id,g=el('div','grp'+(op?' open':''),on(el('button','row',el('span','chev'),el('span','grow',el('div','t cut',`${f.name}（${f.count} 个）`),el('div','s cut',f.why)),el('span','num',size(f.size))),()=>{this.open=op?null:f.id;this.sel.clear();this.draw()}));
+      if(op){
+        const inn=el('div','inner'),picked=f.items.filter(x=>this.sel.has(x.path));
+        for(const x of f.items){const go2=btn('',()=>{},'sq');go2.title='打开所在位置';go2.append(svg('<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.400"><path d="M2 4.500h4l1.300 1.700H14V13H2z"/></svg>'));go2.onclick=e=>{e.stopPropagation();reveal(x.path)};
+          const r=el('div','row'+(this.sel.has(x.path)?' on':''),el('span','tick'),icon(x.icon),el('span','grow',el('div','t cut',x.name),el('div','s cut',x.desc+'。'+(x.hint||''))),el('span','num',size(x.size)),go2);
+          r.onclick=()=>{this.sel.has(x.path)?this.sel.delete(x.path):this.sel.add(x.path);this.draw()};inn.append(r)}
+        const all=btn(picked.length===f.items.length?'全不选':'全选',()=>{if(picked.length===f.items.length)this.sel.clear();else f.items.forEach(x=>this.sel.add(x.path));this.draw()});
+        const del=btn(picked.length?`删除 ${picked.length} 个，${size(picked.reduce((s,x)=>s+x.size,0))}`:'删除选中的',()=>erase(picked),'cutoff');del.disabled=!picked.length;
+        inn.append(el('div','foot',all,el('span','grow'),del));g.append(inn);
+      }
+      fo.push(g);
+    }
+    fb.replaceChildren(...fo);
+  },
+  run(l,n){
+    const p=l.map(r=>r.id==='recycle'?'回收站清空后，里面的文件就找不回来了。':r.id==='shader'?'画面加速文件清掉后，下次进游戏会慢一会儿。':'').filter(Boolean).map(t=>el('p','',t));
+    const ul=el('ul');for(const r of l)ul.append(el('li','',el('span','grow cut',r.name),size(r.size)));
+    ask(`清掉这 ${size(n)}？`,[el('p','','这些会直接删除，不进回收站，空间马上回来。'),...p,ul],'清掉','main',async()=>{S.job=await call('/api/clean',{IDs:l.map(r=>r.id)});this.was=true;this.draw();poll()});
+  }};
+
+/* ---- 删除、撤销、卸载的进度 ---- */
+function erase(l){
+  const n=l.reduce((s,x)=>s+Math.max(0,x.size),0),care=l.filter(x=>x.guard.level==='careful'),one=l.length===1;
+  let ever=false;const body=[];
+  if(care.length)for(const w of new Set(care.map(x=>x.guard.why)))body.push(el('div','tip',w));
+  for(const x of l){const n=AI.note(AI.key(x.path));if(n&&n.can==='no')body.push(el('div','tip',`AI 觉得“${x.name}”别删`+(n.then?`：${n.then}`:'')))}
+  const note=el('p','','会移到回收站，后悔了可以放回来。清空回收站以后，空间才会真正回来。');body.push(note);
+  if(!one){const ul=el('ul');for(const x of l.slice(0,60))ul.append(el('li','',el('span','grow cut',x.name),size(Math.max(0,x.size))));if(l.length>60)ul.append(el('li','',`还有 ${l.length-60} 项`));body.push(ul)}
+  let ok;
+  if(!care.length){const t=el('span','tick'),c=on(el('button','check',t,el('span','','不进回收站，直接彻底删除。空间马上回来，但找不回来')),()=>{ever=!ever;t.classList.toggle('on',ever);ok.textContent=ever?'彻底删除':'移到回收站';ok.className='btn '+(ever?'kill':'main');note.hidden=ever});body.push(c)}
+  ok=ask(one?`删除“${l[0].name}”（${size(Math.max(0,l[0].size))}）？`:`删除这 ${l.length} 项，共 ${size(n)}？`,body,'移到回收站','main',async()=>{await call('/api/delete',{paths:l.map(x=>x.path),forever:ever});if(l.some(x=>x===F.data))F.gone=F.data.up;watch()});
+}
+let watching=false;
+async function watch(){
+  if(watching)return;watching=true;
+  let t,slow=0;
+  for(;;){
+    try{t=await call('/api/task')}catch(e){break}
+    if(!t.busy)break;
+    if(slow++>1)toast(t.kind==='uninstall'?`正在卸载 ${t.name}`:t.kind==='undo'?'正在放回原处':`正在删除 ${t.name}`,null,0);
+    await new Promise(r=>setTimeout(r,slow<6?150:700));
+  }
+  watching=false;$('#toast').hidden=true;if(!t)return;
+  const fails=t.fail||[];
+  if(t.kind==='uninstall'){
+    if(!t.gone)toast(fails[0]||'没有卸载成功',null,9000);
+    else if(t.left&&t.left.length)leftover(t);
+    else toast(`${t.name} 已经卸载干净`);
+    A.pick=null;A.load();
+  }else{
+    const what=t.kind==='undo'?`已经放回原处，${t.count} 项`:t.forever?`已经彻底删除 ${t.count} 项，腾出 ${size(t.bytes)}`:`已经移到回收站，${t.count} 项，${size(t.bytes)}`;
+    if(fails.length)ask(t.count?what:'没有删掉',[el('p','',t.count?`还有 ${fails.length} 项没有处理：`:''),(()=>{const u=el('ul');for(const f of fails.slice(0,80))u.append(el('li','',f));return u})()],'知道了','main',null,true);
+    else toast(what,t.undo?['撤销',async()=>{await call('/api/undo',{});watch()}]:null,t.undo?12000:5000);
+  }
+  F.sel.clear();C.sel.clear();if(F.gone&&t.count)F.hist=[],F.path='',F.open(F.gone);else if(F.path)F.load(F.path);F.gone=null;if(page==='clean')C.load(true);else C.rules=C.finds=null;poll();
+}
+function leftover(t){
+  const pick=new Set(t.left.filter(x=>x.tag==='program').map(x=>x.path)),ul=el('ul');
+  for(const x of t.left){const k=el('span','tick'+(pick.has(x.path)?' on':'')),li=el('li','',k,el('span','grow',el('div','cut',x.path),el('small','dim',x.desc||'')),size(Math.max(0,x.size)));li.onclick=()=>{pick.has(x.path)?pick.delete(x.path):pick.add(x.path);k.classList.toggle('on',pick.has(x.path))};ul.append(li)}
+  ask(`${t.name} 已经卸载`,[el('p','','它留下了这些文件夹。里面可能有它的设置、草稿或存档，勾上不需要的，一起移到回收站。'),ul],'移到回收站','main',async()=>{if(pick.size){await call('/api/delete',{paths:[...pick],forever:false});watch()}},false,'先留着');
+}
+async function reveal(p){try{await call('/api/open',{path:p})}catch(e){toast(e.message)}}
+
+/* ---- 弹窗、菜单、提示 ---- */
+function ask(title,body,yes,cls,f,only,no='取消'){
+  const veil=$('#veil'),shut=()=>{veil.hidden=true;veil.replaceChildren();document.removeEventListener('keydown',key)};
+  const ok=btn(yes,async()=>{ok.disabled=true;try{f&&await f();shut()}catch(e){shut();toast(e.message,null,8000)}},cls);
+  const key=e=>{if(e.key==='Escape')shut()};document.addEventListener('keydown',key);
+  veil.replaceChildren(el('div','dlg',el('div','in',el('h2','',title),...body),el('div','end',ok,!only&&btn(no,shut))));veil.hidden=false;ok.focus();return ok;
+}
+function menu(e,items){
+  e.preventDefault();e.stopPropagation();const m=$('#menu');m.replaceChildren(...items.map(([t,f,c])=>on(el('button',c==='cutoff'?c:'',t),()=>{closeMenu();f()})));m.hidden=!items.length;
+  m.style.left=Math.min(e.clientX,innerWidth-m.offsetWidth-8)+'px';m.style.top=Math.min(e.clientY,innerHeight-m.offsetHeight-8)+'px';
+}
+const closeMenu=()=>{$('#menu').hidden=true};
+document.addEventListener('mousedown',e=>{if(!$('#menu').contains(e.target))closeMenu()});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>e.preventDefault());
+let tt=0;
+function toast(text,act,ms=5000){const t=$('#toast');clearTimeout(tt);t.replaceChildren(el('span','',text),...(act?[on(el('button','',act[0]),()=>{t.hidden=true;act[1]()})]:[]));t.hidden=false;if(ms)tt=setTimeout(()=>t.hidden=true,ms)}
+
+/* ---- 问 AI ---- */
+const PRESET=[['DeepSeek','https://api.deepseek.com'],['通义千问','https://dashscope.aliyuncs.com/compatible-mode/v1'],['Kimi','https://api.moonshot.cn/v1'],['智谱','https://open.bigmodel.cn/api/paas/v4'],['硅基流动','https://api.siliconflow.cn/v1'],['OpenAI','https://api.openai.com/v1'],['本机的 Ollama','http://127.0.0.1:11434/v1']];
+const typing=box=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&box.contains(a)}; // 正在打字时不重画那一块
+const AI={v:{notes:{}},busy:new Set(),talks:{},
+  key:p=>trim(p).toLowerCase(),
+  note(k){return this.v.notes[k]},
+  async load(){try{this.v=await call('/api/ai')}catch(e){}},
+  redraw(){document.activeElement?.blur?.();if(page==='files'&&F.data)F.draw();else if(page==='apps')A.draw();else paint()},
+  async ask(q,keys){
+    if(!this.v.ready){go('set');$('#aiSet select')?.focus();toast('先填好 AI 的接口，再回来问');return}
+    if(this.v.quiet)return this.send(q,keys,false);
+    let d;try{d=await call('/api/ai/preview',q)}catch(e){toast(e.message,null,8000);return}
+    let quiet=false;const t=el('span','tick'),c=on(el('button','check',t,el('span','','以后直接发，不用再给我看')),()=>{quiet=!quiet;t.classList.toggle('on',quiet)});
+    const where=this.v.url.replace(/^https?:\/\//,'').split('/')[0];
+    ask(d.count>1?`问 AI 这 ${d.count} 样是什么？`:'问 AI 这是什么？',[el('p','',`会发给 ${where}。发出去的只有下面这些字，没有文件内容，你的用户名已经换成 ~。`),el('pre','',d.text.trim()),c],'发出去','main',async()=>{this.send(q,keys,quiet)});
+  },
+  async send(q,keys,quiet){
+    keys.forEach(k=>this.busy.add(k));this.redraw();if(keys.length>1)toast(`正在问 AI，共 ${keys.length} 样，可能要半分钟`,null,0);
+    try{const got=await call('/api/ai/ask',{...q,quiet});Object.assign(this.v.notes,got);if(quiet)this.v.quiet=true;for(const k in got)delete this.talks[k];
+      const n=Object.keys(got).length;if(keys.length>1)toast(n<keys.length?`AI 认了 ${n} 样，还有 ${keys.length-n} 样没回答`:`AI 看完了这 ${n} 样`);}
+    catch(e){toast(e.message,null,10000)}
+    keys.forEach(k=>this.busy.delete(k));this.redraw();
+  },
+  block(k,q){ // 详情里的那一块；没问过就什么都不显示
+    if(this.busy.has(k))return el('div','ai',el('div','top','正在问 AI'),el('p','','一般十几秒。'));
+    const n=this.note(k);if(!n)return null;
+    const b=el('div','ai',el('div','top','AI 说',el('span','can '+n.can,{yes:'可以删',no:'别删',ask:'看情况'}[n.can])),el('p','',n.what),n.then&&el('p','','删了的话：'+n.then),n.tip&&el('p','','建议：'+n.tip),
+      el('small','',`${{high:'它比较有把握',mid:'它有几分把握',low:'它没什么把握'}[n.sure]}。${n.model} 说的，可能有错。`));
+    for(const t of this.talks[k]||[])b.append(el('p','q',t.q),el('p','',t.a||'正在想'));
+    const i=el('input','txt');i.placeholder='接着问，比如：删了要重新登录吗';i.maxLength=300;i.onkeydown=async e=>{
+      e.stopPropagation();if(e.key!=='Enter'||e.isComposing||!i.value.trim())return;
+      const t={q:i.value.trim()};(this.talks[k]??=[]).push(t);this.redraw();
+      try{t.a=(await call('/api/ai/more',{...q,Q:t.q})).text}catch(x){t.a=x.message}this.redraw()};
+    b.append(i);return b;
+  },
+  act(k,q,main){return [this.note(k)?'重新问 AI':'问 AI',()=>this.ask(q,[k]),main?'main':'']},
+  drawSet(){
+    const v=this.v,box=$('#aiSet'),list=el('datalist');list.id='aiModels';
+    const inp=(ph,val,type='text')=>{const i=el('input','txt');i.type=type;i.placeholder=ph;i.value=val||'';i.spellcheck=false;i.autocomplete='off';return i};
+    const url=inp('https://…/v1',v.url),key=inp(v.hasKey?'已经存好，要换再填':'sk-…（本机的 Ollama 不用填）','','password'),model=inp('点右边读取，或者自己填',v.model);model.setAttribute('list','aiModels');
+    const sel=el('select','txt');for(const [n,u] of [...PRESET,['其他（自己填地址）','']]){const o=el('option','',n);o.value=u;sel.append(o)}
+    sel.value=PRESET.some(p=>p[1]===v.url)?v.url:v.url?'':PRESET[0][1];if(!v.url)url.value=PRESET[0][1];
+    sel.onchange=()=>{url.value=sel.value;model.value='';list.replaceChildren();if(!sel.value)url.focus()};
+    const say=el('span','grow s'),tell=(t,c='')=>{say.textContent=t;say.className='grow s '+c};
+    const run=async(b,doing,f)=>{b.disabled=true;tell(doing);try{tell(await f(),'down')}catch(e){tell(e.message,'up')}b.disabled=false};
+    const read=btn('读取模型',()=>run(read,'正在读取',async()=>{const l=await call('/api/ai/models',{URL:url.value,Key:key.value});list.replaceChildren(...l.map(m=>{const o=el('option');o.value=m;return o}));if(l.length===1)model.value=l[0];model.focus();return `有 ${l.length} 个模型，在模型那一栏里选`}));
+    const save=btn('保存并试一下',()=>run(save,'正在试',async()=>{this.v=await call('/api/ai/save',{URL:url.value,Key:key.value,Model:model.value});key.value='';key.placeholder='已经存好，要换再填';return '通了，可以用了'}),'main');
+    const clear=btn('清掉设置',()=>ask('清掉 AI 设置？',[el('p','','密钥会从这台电脑上删掉。AI 以前的回答还留着。')],'清掉','kill',async()=>{await call('/api/ai/clear',{});await this.load();this.drawSet()}));clear.hidden=!v.url;
+    const fld=(n,i,x)=>el('div','fld',el('label','',n),i,x||el('span'));
+    box.replaceChildren(fld('服务',sel),fld('接口地址',url),fld('密钥',key),fld('模型',model,read),list,el('div','foot',say,clear,save));
+    tell(v.ready?`现在用的是 ${v.model}`:'支持所有 OpenAI 格式的接口');
+  }};
+$('#aiAll').onclick=()=>{const l=F.unknown().slice(0,25);AI.ask({paths:l.map(x=>x.path)},l.map(x=>AI.key(x.path)))};
+
+/* ---- 设置 ---- */
+function drawSet(){
+  const sw=el('button','sw'+(S.auto?' on':''));sw.setAttribute('role','switch');sw.setAttribute('aria-checked',S.auto);
+  sw.onclick=async()=>{try{await call('/api/auto',{On:!S.auto})}catch(e){toast(e.message)}poll()};
+  const seg=el('div','seg');for(const [k,n] of [['auto','跟随系统'],['light','浅色'],['dark','深色']])seg.append(on(el('button',S.look===k?'on':'',n),async()=>{await call('/api/look',{Look:k});S.look=k;look();drawSet()}));
+  const opt=(t,s,c)=>el('div','opt',el('div','grow',t,el('small','',s)),c);
+  const me=S.self||{};
+  $('#opts').replaceChildren(
+    opt('开机自动开始记','不打开窗口，只在右下角放一个小图标',sw),opt('外观','',seg),
+    opt('后台占用',`处理器 ${me.cpu<.01?'不到 0.01':me.cpu.toFixed(2)}%，内存 ${size(me.mem||0)}`+(me.lost?`，漏记 ${me.lost} 条`:''),null),
+    opt('停止记账','退出以后不再记录；下次打开会把这段时间的变化补上，但说不出是谁写的',btn('退出',()=>ask('停止记账并退出？',[el('p','','窗口关掉也会继续在后台记，不用退出。')],'退出','kill',()=>call('/api/quit',{})))),
+    opt('C 盘账本 '+(S.ver||''),'只看文件的名字、大小、时间、下载来源和安装包自带的产品名。除了你自己接的 AI，不联网',null));
+}
+
+/* ---- 刷新 ---- */
+const wide=matchMedia('(prefers-color-scheme:dark)');
+function look(){const d=S&&S.look==='dark'||(!S||S.look!=='light')&&wide.matches;document.documentElement.dataset.look=d?'dark':'light';
+  const c=getComputedStyle(document.documentElement);window.chrome?.webview?.postMessage('look '+(d?'1 ':'0 ')+c.getPropertyValue('--rail').trim()+' '+c.getPropertyValue('--ink').trim())}
+wide.onchange=look;
+function paint(){
+  if(!S)return;const run=S.phase==='run';
+  gauge.replaceChildren(el('span','','C 盘还剩'),el('b','',size(S.free)),el('i'),`共 ${size(S.total)}`);gauge.style.setProperty('--p',(100*(1-S.free/S.total)).toFixed(1)+'%');
+  const cv=$('#cover');
+  if(S.error||!run){cv.replaceChildren(S.error?el('div','',el('h1','','没能开始记账'),el('p','',S.error)):el('div','',el('h1','','正在把 C 盘清点一遍'),el('p','',`已经数了 ${S.files.toLocaleString()} 个文件。只有第一次需要，大约十秒。`)));cv.hidden=false;return}
+  cv.hidden=true;
+  if(page==='home'){
+    const s=S.sheet,r=(s.rows||[]).find(x=>x.d>0===s.used>0);
+    $('#say').textContent=`C 盘还剩 ${size(S.free)}，${lead(s,days)}`;
+    $('#why').textContent=r&&Math.abs(s.used)>=50*M?glue('主要是',r.what)+`，${delta(r.d)}${r.who&&r.who[0]?'，'+glue(r.who[0].name,r.d>0?'写的':'删的'):''}。`:'一直在后台记着，有大的变化会在这里告诉你。';
+    const c=S.places.filter(p=>p.v==='clean').reduce((n,p)=>n+p.size,0),b=$('#toClean');b.hidden=c<G;b.textContent=`去清理，约 ${size(c)}`;
+    drawMap();homeSide();
+  }
+  if(page==='bill'){drawBill();drawTrend()}
+  if(page==='set')drawSet();
+  if(page==='clean'){if(C.was&&!S.job.running){C.was=false;toast(`清理完了，腾出 ${size(S.job.freed)}`+(S.job.skipped?`，${S.job.skipped} 个正在用的没动`:''),null,9000);C.load(true)}else if(S.job.running)C.draw()}
+}
+$('#toClean').onclick=()=>go('clean');
+let pt=0,miss=0;
+async function poll(){
+  clearTimeout(pt);
+  try{const s=await call('/api/state?days='+days);miss=0;const first=!S;S=s;home=s.home;if(first||s.look!==document.documentElement.dataset.set){document.documentElement.dataset.set=s.look;look()}paint()}
+  catch(e){if(++miss>2){$('#cover').replaceChildren(el('div','',el('h1','','记账已经停了'),el('p','','重新双击 C 盘账本就能继续。')));$('#cover').hidden=false}}
+  pt=setTimeout(poll,S&&S.phase!=='run'?500:S&&S.job.running?700:document.hidden?8000:2500);
+}
+new ResizeObserver(()=>{if(page==='home')drawMap();if(page==='bill'&&S)drawTrend()}).observe($('main'));
+(async()=>{look();await poll();await AI.load();const l=await call('/api/shortcuts').catch(()=>[]);l.push({name:'整个 C 盘',path:'C:\\'});$('#jump').replaceChildren(...l.map(f=>{const b=on(el('button','',f.name),()=>F.open(f.path));b.dataset.p=f.path;return b}));go('home')})();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+name: 编译
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet .
+      - run: go test .
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: 编译
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq binutils-mingw-w64-x86-64
+          x86_64-w64-mingw32-windres app.rc -O coff -o rsrc_windows_amd64.syso
+          mkdir dist
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/cbill.exe .
+          cd dist && sha256sum cbill.exe | tee cbill.exe.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cbill
+          path: dist/
+      - name: 发布
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "下载 \`cbill.exe\`，双击就行，不用安装。需要 Windows 10 / 11（64 位）。"
+            echo
+            echo "程序还没有代码签名，第一次打开时 Windows 可能会拦一下，点“更多信息 → 仍要运行”。"
+            echo
+            echo "SHA-256：\`$(cut -d' ' -f1 dist/cbill.exe.sha256)\`"
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/cbill.exe dist/cbill.exe.sha256 --title "C 盘账本 $GITHUB_REF_NAME" --notes-file notes.md --prerelease

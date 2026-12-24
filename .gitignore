@@ -1,0 +1,4 @@
+*.exe
+*.syso
+*.test
+/dist/

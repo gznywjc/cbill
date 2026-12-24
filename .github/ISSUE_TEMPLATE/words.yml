@@ -1,0 +1,28 @@
+name: 补词典
+description: 有个位置没认出来，或者说错了
+labels: ["词典"]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: 位置
+      description: 用户名请换成 ~
+      placeholder: '~\AppData\Local\某个文件夹'
+    validations:
+      required: true
+  - type: input
+    id: what
+    attributes:
+      label: 它是什么
+      description: 是哪个软件的，做什么用的
+    validations:
+      required: true
+  - type: dropdown
+    id: del
+    attributes:
+      label: 删了会怎样
+      options:
+        - 会自动重新生成，没有影响
+        - 能删，但要重新下载或登录
+        - 不能删，会丢东西
+        - 不清楚
