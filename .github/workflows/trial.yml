@@ -84,6 +84,7 @@ jobs:
             "  开始菜单 $(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\C 盘账本.lnk")；桌面 $(Test-Path "$([Environment]::GetFolderPath('Desktop'))\C 盘账本.lnk")；登记 $(Test-Path 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\CBill')；开机启动 $([bool](Get-ScheduledTask 'C 盘账本' -ErrorAction Ignore))；记录 $(Test-Path "$env:LOCALAPPDATA\CBill\ledger.bin")"
           }
           Look '装好以后'
+          $w = @(Get-Process cbill -ErrorAction Ignore | Where-Object MainWindowHandle -ne 0).Count; "  窗口 $w 个"; if ($w -ne 1) { $stuck = $true }
           Send '装好以后'
           if (Test-Path $exe) { Start-Process $exe '-uninstall', '-quiet'; Start-Sleep 30; Look '卸载以后' } else { $stuck = $true }
           if (Test-Path $exe) { $stuck = $true }

@@ -74,10 +74,18 @@ type mainWin struct {
 func (a *App) window() error {
 	a.openMu.Lock()
 	defer a.openMu.Unlock()
-	if h, _, _ := pFindWin.Call(uintptr(unsafe.Pointer(u16(winClass))), 0); h != 0 {
-		pPostMsg.Call(h, msgOpen, 0, 0)
-		pSetFront.Call(h)
-		return nil
+	for t0 := time.Now(); time.Since(t0) < 10*time.Second; time.Sleep(100 * time.Millisecond) {
+		h, _, _ := pFindWin.Call(uintptr(unsafe.Pointer(u16(winClass))), 0)
+		if h == 0 {
+			break
+		}
+		var pid uint32
+		if pWinPid.Call(h, uintptr(unsafe.Pointer(&pid))); pid == a.winPid && pid != 0 {
+			pPostMsg.Call(h, msgOpen, 0, 0)
+			pSetFront.Call(h)
+			return nil
+		}
+		pPostMsg.Call(h, 0x10, 0, 0) // 刚接手时，上一份程序的窗口还没来得及关。请它关掉，等它走了再开自己的
 	}
 	if time.Since(a.opened) < 10*time.Second { // 刚启动，窗口还没画出来：连着点两下也只开一个
 		return nil
@@ -100,7 +108,7 @@ func (a *App) window() error {
 	if err != nil {
 		return err
 	}
-	a.opened = time.Now()
+	a.opened, a.winPid = time.Now(), uint32(c.Process.Pid)
 	pAllowFront.Call(uintptr(c.Process.Pid))
 	fmt.Fprintf(in, "%s\n%s\n", url, a.look()) // 管道一直开着；后台退出时管道断开，窗口跟着关
 	t0 := time.Now()
@@ -108,7 +116,7 @@ func (a *App) window() error {
 		c.Wait()
 		in.Close()
 		a.openMu.Lock()
-		a.opened = time.Time{}
+		a.opened, a.winPid = time.Time{}, 0
 		a.openMu.Unlock()
 		a.web.Closed()
 		if code := c.ProcessState.ExitCode(); code != 0 {

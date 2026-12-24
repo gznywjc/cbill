@@ -51,6 +51,7 @@ type App struct {
 	test   string // 自动测试时，结果写到哪个文件夹
 	own    *winSetup
 	opened time.Time // 窗口进程是什么时候启动的；空着表示没开
+	winPid uint32    // 窗口进程的编号
 	openMu sync.Mutex
 }
 
