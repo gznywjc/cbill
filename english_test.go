@@ -153,3 +153,26 @@ func TestEnglishOutput(t *testing.T) {
 		t.Error(texts[0])
 	}
 }
+
+// 对照表和词典里的每一条，英文界面里都不能冒出中文
+func TestPlacesInEnglish(t *testing.T) {
+	setLang("en")
+	defer setLang("zh")
+	han := regexp.MustCompile(`\p{Han}|。|，`)
+	try := func(b string) {
+		if w := Explain(b); han.MatchString(w.what+w.advice) && !han.MatchString(b) {
+			t.Errorf("%s：%s / %s", b, w.what, w.advice)
+		}
+	}
+	for _, x := range words {
+		try(strings.TrimPrefix(x.match, `\`))
+		try(x.match + `\x`)
+	}
+	for i := range names {
+		d := strings.ReplaceAll(names[i].dir, "*", "1")
+		for _, r := range []string{`~\AppData\Local\`, `~\AppData\LocalLow\`, `~\AppData\Roaming\`, `C:\ProgramData\`, `C:\Program Files\`, `C:\`, `~\`, `~\Documents\`} {
+			try(r + d)
+			try(r + d + `\zzz\q`)
+		}
+	}
+}

@@ -52,11 +52,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           {
-            echo "下载 \`cbill.exe\`，双击就行，不用安装。需要 Windows 10 / 11（64 位）。"
+            echo "下载 \`cbill.exe\`，双击就行。想一直用，就在窗口里点“装好，开机自动记”。需要 Windows 10 / 11（64 位）。"
             echo
             echo "程序还没有代码签名，第一次打开时 Windows 可能会拦一下，点“更多信息 → 仍要运行”。"
             echo
-            echo "Download \`cbill.exe\` and double-click it, nothing to install. Requires 64-bit Windows 10 or 11. It isn't code-signed yet, so Windows may stop it the first time: choose “More info”, then “Run anyway”. The language follows Windows and can be changed in Settings."
+            echo "Download \`cbill.exe\` and double-click it. To keep it around, choose “Install and start with Windows” in the window. Requires 64-bit Windows 10 or 11. It isn't code-signed yet, so Windows may stop it the first time: choose “More info”, then “Run anyway”. The language follows Windows and can be changed in Settings."
             echo
             echo "SHA-256：\`$(cut -d' ' -f1 dist/cbill.exe.sha256)\`"
           } > notes.md

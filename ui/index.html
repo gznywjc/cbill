@@ -399,7 +399,7 @@ function go(id,arg){
   if(id==='files')F.path&&!arg?F.load(F.path,true):F.open(arg||'');
   if(id==='apps')A.load(arg);
   if(id==='clean')C.load();
-  if(id==='set')AI.drawSet();
+  if(id==='set'){S&&drawSet();AI.drawSet();Setup.load().then(()=>page==='set'&&S&&drawSet())}
   if(id==='home'||id==='bill')paint();
   if(id==='home')K.load();
 }

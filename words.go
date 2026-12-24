@@ -185,7 +185,6 @@ func look(place string) (w Word, whole bool) {
 			}
 			w.what = spaced(p, "的程序")
 		}
-		return w, end == len(b)-1
 	case end > 0:
 	default:
 		w = guessWord(place, at)

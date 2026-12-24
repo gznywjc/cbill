@@ -25,6 +25,7 @@ type demo struct {
 	gone map[string]bool
 	mute bool
 	met  bool
+	put  bool
 }
 
 func (d *demo) State(days int) State {
@@ -32,7 +33,7 @@ func (d *demo) State(days int) State {
 	if d.scan && now.Sub(d.t0) < 6*time.Second {
 		return State{Phase: "scan", Files: int(now.Sub(d.t0).Seconds() * 220000), Free: 154 << 30, Total: 476 << 30, Now: now.Unix(), Look: d.look}
 	}
-	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.9.5", Notify: !d.mute, Week: d.b.Week(d.b.Days[dayOf(now)].Free1, now), New: !d.met,
+	return State{Phase: "run", Files: 1431259, Free: d.b.Days[dayOf(now)].Free1, Total: 476 << 30, Since: d.b.Since, Now: now.Unix(), Look: d.look, Lang: d.lang, Ver: "0.10.0", Notify: !d.mute, Week: d.b.Week(d.b.Days[dayOf(now)].Free1, now), New: !d.met,
 		Self: Self{CPU: 0.03, Mem: 34 << 20}, Sheet: d.b.Sum(days, now), Events: LiveEvents(d.b.Events), Series: d.b.Series, Places: Places(d.l.totals), Auto: d.auto}
 }
 func (d *demo) SetAuto(on bool) error { d.auto = on; return nil }
@@ -52,6 +53,17 @@ func (d *demo) Busy(r CleanRule) string {
 	}
 	return ""
 }
+func (d *demo) setupState() SetupState {
+	return SetupState{Can: true, Installed: d.put, Here: d.put, Path: `C:\Program Files\CBill\cbill.exe`, Version: "0.10.0"}
+}
+
+type demoSetup struct{ d *demo }
+
+func (s demoSetup) State() SetupState           { return s.d.setupState() }
+func (s demoSetup) Install(bool) error          { time.Sleep(time.Second); s.d.put = true; return nil }
+func (s demoSetup) InstallAuto(desk bool) error { s.d.auto = true; return s.Install(desk) }
+func (s demoSetup) Remove(bool) error           { s.d.put = false; return nil }
+
 func (d *demo) Measure(r CleanRule, _ time.Time) (int64, string) {
 	if d.gone[r.ID] {
 		return 0, ""
@@ -112,7 +124,7 @@ func newFake() *fake {
 		{h + `my-website\node_modules\a.js`, 880, 100}, {h + `my-website\src\index.ts`, .2, 100},
 		{`C:\Program Files\obs-studio\bin\64bit\obs64.exe`, 760, 201}, {`C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`, 1240, 12}, {`C:\Program Files\Adobe\Adobe Photoshop 2026\Photoshop.exe`, 5900, 90}, {`C:\Program Files\Tencent\QQNT\QQ.exe`, 1320, 9}, {`C:\Program Files\老软件\a.dll`, 210, 900},
 		{`C:\Program Files (x86)\Steam\steam.exe`, 1100, 50}, {`C:\Program Files (x86)\Steam\steamapps\common\星露谷物语\x`, 720, 50}, {`C:\Program Files\Microsoft Office\root\WINWORD.EXE`, 4300, 30}, {`C:\Program Files\7-Zip\7zFM.exe`, 6, 400},
-		{`D:\Hearthstone\Data\x.unity3d`, 9800, 30}, {`D:\Hearthstone\Hearthstone.exe`, 2, 30}, {`D:\CloudMusic\cloudmusic.exe`, 640, 3}, {h + `AppData\Local\NetEase\CloudMusic\Cache\x`, 1450, 1}, {`D:\WeChat\WeChat.exe`, 780, 20}, {`D:\WeChat Files\a.db`, 23400, 0}, {h + `AppData\Local\Blizzard\Hearthstone\x`, 310, 30}, {h + `AppData\Local\b1\Saved\SaveGames\a.sav`, 619, 80}, {h + `AppData\Local\Discovery\x.dat`, 298, 200},
+		{`D:\Hearthstone\Data\x.unity3d`, 9800, 30}, {`D:\Hearthstone\Hearthstone.exe`, 2, 30}, {`D:\CloudMusic\cloudmusic.exe`, 640, 3}, {h + `AppData\Local\NetEase\CloudMusic\Cache\x`, 1450, 1}, {`D:\WeChat\WeChat.exe`, 780, 20}, {`D:\WeChat Files\a.db`, 23400, 0}, {h + `AppData\Local\Blizzard\Hearthstone\x`, 310, 30}, {h + `AppData\Local\XLRec\drafts\a.dat`, 840, 80}, {h + `AppData\Local\b1\Saved\SaveGames\a.sav`, 619, 80}, {h + `AppData\Local\nplcore\x.dat`, 298, 200},
 		{`C:\Windows\System32\ntdll.dll`, 18000, 9}, {`C:\Windows\WinSxS\x`, 14000, 9}, {`C:\ProgramData\Ubisoft\x`, 5100, 100}, {`C:\pagefile.sys`, 9700, 0}, {`C:\hiberfil.sys`, 6400, 0},
 	} {
 		put(x.p, x.mb, x.days)
@@ -253,7 +265,7 @@ func main() {
 	}
 	same := func(b []byte) ([]byte, error) { return b, nil }
 	w := NewWeb(d, d, f, NewAI("/tmp/cbill-ai", same, same, nil))
-	w.mover = newMover(w.desk)
+	w.mover, w.setup = newMover(w.desk), demoSetup{d}
 	w.desk.canMove = true
 	u, err := w.Open("127.0.0.1:8791")
 	fmt.Println(u, err)
