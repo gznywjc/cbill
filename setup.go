@@ -55,12 +55,20 @@ func (w *Web) setupRoutes(m *http.ServeMux) {
 		})
 	}
 	act("/api/setup/install", func(desktop, auto, _ bool) error {
+		if w.mover.Busy() { // 装好以后要换成另一份程序来跑
+			return errors.New(tr("正在搬东西，等搬完再装"))
+		}
 		if s, ok := w.setup.(interface{ InstallAuto(desktop bool) error }); ok && auto { // 顺便打开开机启动
 			return s.InstallAuto(desktop)
 		}
 		return w.setup.Install(desktop)
 	})
-	act("/api/setup/remove", func(_, _, keep bool) error { return w.setup.Remove(keep) })
+	act("/api/setup/remove", func(_, _, keep bool) error {
+		if w.mover.Busy() {
+			return errors.New(tr("正在搬东西，等搬完再卸载"))
+		}
+		return w.setup.Remove(keep)
+	})
 }
 
 // 比较两个版本号：a 新为正，一样为 0，a 旧为负。"0.10.0" 比 "0.9.5" 新，"1.0-beta" 比 "1.0" 旧

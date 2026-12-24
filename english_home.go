@@ -14,8 +14,10 @@ func init() {
 		"很多家的模型都有，部分免费":       "Models from many makers, some of them free",
 		"要先充钱": "Needs a top-up first",
 		"模型在你自己电脑上跑，不联网，不用密钥": "The model runs on your own PC. Offline, no key",
-		"还没有粘贴密钥":           "Paste the key first",
-		"没有找到能用的模型，请自己填模型名": "No usable model found. Please fill in a model name yourself",
+		"正在搬东西，等搬完再卸载":        "Files are being moved. Uninstall after that",
+		"正在搬东西，等搬完再装":         "Files are being moved. Install after that",
+		"还没有粘贴密钥":             "Paste the key first",
+		"没有找到能用的模型，请自己填模型名":   "No usable model found. Please fill in a model name yourself",
 
 		"点开看看哪些可以清掉":             "Click to see what can go",
 		"再满下去，软件可能打不开、系统更新也装不上。": "If it gets any fuller, apps may not open and Windows updates may fail. ",

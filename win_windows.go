@@ -429,5 +429,12 @@ func (j *Journal) Stat(frn uint64) (int64, bool, bool) {
 	if r, _, _ := pGetByHandleEx.Call(uintptr(h), 1, uintptr(unsafe.Pointer(&fi[0])), 24); r == 0 {
 		return 0, true, false
 	}
-	return int64(fi[0]), true, true
+	size := int64(fi[0])
+	if fi[0] < fi[1] { // 比内容还小：压缩过，或中间有空洞。系统自己压缩的（CompactOS），前一个数是 0，要另外问
+		var c [2]uint64
+		if r, _, _ := pGetByHandleEx.Call(uintptr(h), 8, uintptr(unsafe.Pointer(&c[0])), 16); r != 0 {
+			size = max(size, (int64(c[0])+unit-1)&^(unit-1))
+		}
+	}
+	return size, true, true
 }

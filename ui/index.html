@@ -1020,7 +1020,7 @@ $('#aiAll').onclick=()=>{const l=F.unknown().slice(0,25);AI.ask({paths:l.map(x=>
 const ZH='\u4e2d\u6587'; // 语言的名字用它自己的文字写，不翻译
 function drawSet(){
   const sw=el('button','sw'+(S.auto?' on':''));sw.setAttribute('role','switch');sw.setAttribute('aria-checked',S.auto);
-  sw.onclick=async()=>{if(!S.auto&&Setup.v.can&&!Setup.v.installed)return Setup.ask(true);try{await call('/api/auto',{On:!S.auto})}catch(e){toast(e.message)}poll()};
+  sw.onclick=async()=>{if(!S.auto&&Setup.v.can&&!Setup.v.installed)return Setup.ask(true);try{await call('/api/auto',{On:!S.auto})}catch(e){if(e.code===428)return Setup.ask(true);toast(e.message)}poll()};
   const bell=el('button','sw'+(S.notify?' on':''));bell.setAttribute('role','switch');bell.setAttribute('aria-checked',S.notify);bell.onclick=async()=>{await call('/api/notify',{On:!S.notify}).catch(()=>{});poll()};
   const seg=el('div','seg');for(const [k,n] of [['auto',T('跟随系统')],['light',T('浅色')],['dark',T('深色')]])seg.append(on(el('button',S.look===k?'on':'',n),async()=>{await call('/api/look',{Look:k});S.look=k;look();drawSet()}));
   const tongue=el('div','seg');for(const [k,n] of [['auto',T('跟随系统')],['zh',ZH],['en','English']])tongue.append(on(el('button',(S.lang||'auto')===k?'on':'',n),async()=>{await call('/api/lang',{Lang:k});location.reload()}));

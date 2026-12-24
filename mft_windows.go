@@ -98,14 +98,35 @@ func compareScans(drive string) error {
 		return err
 	}
 	fmt.Printf("读总目录 %s：%d 个文件，%d 个文件夹，%s\n一个个看 %s：%d 个文件，%d 个文件夹，%s，读不到 %d 处\n", t1.Round(time.Millisecond), x.files, x.DirCount(), Plain(a.bytes), time.Since(t).Round(time.Millisecond), y.files, y.DirCount(), Plain(b.bytes), b.denied)
+	free, _ := freeBytes(drive + `\`)
+	fmt.Printf("系统说用了 %s\n", Plain(totalBytes(drive+`\`)-free))
+	j, err := openJournal(drive)
+	if err != nil {
+		return err
+	}
 	n, off := 0, int64(0)
+	asked, likeX, likeY, neither := 0, 0, 0, int64(0)
 	for i := uint64(0); i < uint64(max(len(x.slot), len(y.slot))); i++ {
 		if p, q := x.Get(i), y.Get(i); p != q {
 			n++
 			off += abs(p - q)
+			if n%7 == 0 && asked < 20000 { // 抽一些当场问系统，看哪边说得对
+				if s, exists, ok := j.Stat(i); ok && exists {
+					asked++
+					switch s -= s % unit; s {
+					case p:
+						likeX++
+					case q:
+						likeY++
+					default:
+						neither += abs(s - p)
+					}
+				}
+			}
 		}
 	}
 	fmt.Printf("大小不同的文件 %d 个，相差合计 %s\n", n, Plain(off))
+	fmt.Printf("抽查 %d 个：和读总目录一样 %d，和一个个看一样 %d，都不一样的合计差 %s\n", asked, likeX, likeY, Plain(neither))
 	type gap struct {
 		b    string
 		p, q int64
@@ -125,7 +146,7 @@ func compareScans(drive string) error {
 	for _, g := range l[:min(25, len(l))] {
 		fmt.Printf("%12s  %12s  %s\n", Plain(g.p), Plain(g.q), g.b)
 	}
-	if n > y.files/50 {
+	if x.DirCount() < y.DirCount()*99/100 || likeX < asked*9/10 {
 		return errors.New("差得太多")
 	}
 	return nil
