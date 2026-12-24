@@ -238,14 +238,14 @@ func (c winCleaner) useTool(r CleanRule, res *CleanResult) {
 		sxsAt.Store(time.Now().Unix())
 		res.Freed = gained()
 	case "oldwin":
-		err := diskCleanup("Previous Installations", time.Hour)
+		err := diskCleanup("Previous Installations", time.Hour, func() bool { _, e := os.Lstat(expand(r.Dirs[0])); return e != nil })
 		res.Freed = gained()
 		if _, e := os.Lstat(expand(r.Dirs[0])); e == nil && (err != nil || size() > 100<<20) {
 			res.Note = tr("没有清掉，可以到 Windows 设置里的“存储”，点“临时文件”去删")
 		}
 	case "thumb":
 		n := size()
-		if err := diskCleanup("Thumbnail Cache", 4*time.Minute); err != nil {
+		if err := diskCleanup("Thumbnail Cache", 4*time.Minute, func() bool { return size() < 1<<20 }); err != nil {
 			res.Note = tr("系统的工具没有清成")
 		}
 		res.Freed = max(0, n-size())
@@ -261,7 +261,10 @@ var (
 
 // 系统自带的“磁盘清理”，只勾一项让它去做。勾选的办法是微软写明的：
 // 在那一项下面记一个 StateFlags 加编号，再用 /sagerun:编号 运行。跑完就把记号去掉
-func diskCleanup(item string, most time.Duration) error {
+//
+// 它清完以后常常不自己退出，停在一个看不见的“清理完成”上。所以要清的东西已经没了（gone），
+// 它又歇着没在干活，就当它做完了，把它关掉
+func diskCleanup(item string, most time.Duration, gone func() bool) error {
 	top := regOpen(syscall.HKEY_LOCAL_MACHINE, volumeCaches, 0x100)
 	items := top.keys()
 	top.close()
@@ -297,10 +300,23 @@ func diskCleanup(item string, most time.Duration) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- c.Wait() }()
-	select {
-	case err := <-done:
-		return err
-	case <-time.After(most): // 不再等它，也不去动它
-		return errors.New("timed out")
+	h, _ := syscall.OpenProcess(0x1000, false, uint32(c.Process.Pid))
+	defer syscall.CloseHandle(h)
+	idle, last := 0, int64(-1)
+	for t0 := time.Now(); time.Since(t0) < most; {
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(2 * time.Second):
+		}
+		var made, end, kernel, user syscall.Filetime
+		syscall.GetProcessTimes(h, &made, &end, &kernel, &user)
+		if used := kernel.Nanoseconds() + user.Nanoseconds(); used != last {
+			idle, last = 0, used
+		} else if idle++; idle >= 4 && gone() {
+			c.Process.Kill()
+			return nil
+		}
 	}
+	return errors.New("timed out") // 不再等它，也不去动它
 }
