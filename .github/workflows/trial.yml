@@ -31,6 +31,7 @@ jobs:
           go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill-test.exe .
           cp /c/cbill-try/cbill-test.exe /c/cbill-try/cbill.exe
       - name: 跑一遍
+        if: ${{ !contains(github.event.head_commit.message, '只清理') }}
         shell: pwsh
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -104,7 +105,14 @@ jobs:
           $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
           Start-Process $edge 'https://github.com/gznywjc/cbill', '--no-first-run'; Start-Sleep 25; Stop-Process -Name msedge -Force -ErrorAction Ignore; Start-Sleep 5
           go build -o C:\cbill-try\cli.exe .
-          C:\cbill-try\cli.exe -clean-all
+          C:\cbill-try\cli.exe -clean-all *> C:\cbill-try\clean.txt
+      - name: 清理的结果
+        if: always()
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          Get-Content -Encoding UTF8 C:\cbill-try\clean.txt
+          Get-Process | Where-Object { $_.Name -match 'cleanmgr|dism|cli|powershell' } | Format-Table Name, Id, StartTime, MainWindowTitle
       - uses: actions/upload-artifact@v7
         if: always()
         with:

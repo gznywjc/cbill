@@ -38,6 +38,7 @@ func cleanAll() {
 			continue
 		}
 		t1 := time.Since(t)
+		fmt.Printf("%s %s：开始\n", time.Now().Format("15:04:05"), r.ID)
 		free0, _ := freeBytes(`C:\`)
 		t = time.Now()
 		x := c.Clean(r)
