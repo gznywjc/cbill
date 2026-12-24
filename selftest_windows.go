@@ -176,6 +176,9 @@ func runTests(a *App) {
 	os.Remove(it)
 	os.RemoveAll(c)
 	os.RemoveAll(keep)
+	for _, x := range moveTests(filepath.Join(dir, "move")) {
+		mark(x.ok, x.name)
+	}
 	time.Sleep(14 * time.Second)
 
 	sum := func() map[gkey]int64 {

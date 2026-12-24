@@ -421,7 +421,7 @@ func listAll(dir string, buf []uint64) ([]listed, error) {
 
 // ---------- 谁正开着 ----------
 
-func held(p string, dir bool) bool {
+func heldNow(p string, dir bool) bool {
 	access := uint32(accDelete)
 	if !dir {
 		access |= accWrite // 正在运行的程序，只有要求“写”时才看得出来
@@ -454,7 +454,7 @@ func (d *winDisk) Busy(p string, t moveTree, limit time.Duration, stop func() bo
 		if n%64 == 0 && (stop() || limit > 0 && time.Since(start) > limit) || len(hit) >= 16 {
 			break
 		}
-		if held(p+t.rel(i), t[i].dir) {
+		if heldNow(p+t.rel(i), t[i].dir) {
 			hit = append(hit, i)
 		}
 	}
@@ -466,7 +466,7 @@ func (d *winDisk) Busy(p string, t moveTree, limit time.Duration, stop func() bo
 	still := false
 	for _, i := range hit {
 		q := p + t.rel(i)
-		if !held(q, t[i].dir) {
+		if !heldNow(q, t[i].dir) {
 			continue
 		}
 		still = true

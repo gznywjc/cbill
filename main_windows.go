@@ -84,6 +84,8 @@ func main() {
 	}
 	a.style.Store(a.look())
 	a.web = NewWeb(a, winCleaner{}, newWinShell(), NewAI(dataDir(), seal, unseal, systemProxy))
+	a.web.mover = newMover(a.web.desk)
+	a.web.desk.canMove = true
 	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onNote: a.follow, onEnd: a.save, isAuto: a.auto.Load,
 		onAuto: func() bool { a.SetAuto(!a.auto.Load()); return a.auto.Load() }}
 	err := a.tray.Run(func() {
@@ -97,6 +99,7 @@ func main() {
 		msgBox(trf("启动失败：%v", err))
 		return
 	}
+	a.web.mover.Stop()
 	a.save()
 	if a.tr != nil {
 		a.tr.Stop()

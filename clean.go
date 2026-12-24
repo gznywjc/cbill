@@ -65,7 +65,7 @@ var cleanRules = []CleanRule{
 	web("2345", "2345 浏览器的网页缓存", "2345 浏览器", `%LOCALAPPDATA%\2345Explorer\User Data`, "2345explorer.exe"),
 	web("brave", "Brave 的网页缓存", "Brave 浏览器", `%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data`, "brave.exe"),
 	web("vivaldi", "Vivaldi 的网页缓存", "Vivaldi 浏览器", `%LOCALAPPDATA%\Vivaldi\User Data`, "vivaldi.exe"),
-	{ID: "firefox", Name: "Firefox 的网页缓存", Note: webNote, Dirs: []string{`%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\cache2`}, App: "Firefox 浏览器", Procs: []string{"firefox.exe"}},
+	{ID: "firefox", Name: "Firefox 的网页缓存", Note: webNote, Dirs: []string{`%LOCALAPPDATA%\Mozilla\Firefox\Profiles\*\cache2`}, App: "Firefox 浏览器", Procs: []string{"firefox.exe"}, On: true},
 
 	// 常用软件。只收得准确说出“这个子文件夹就是缓存”的
 	{ID: "qq", Name: "QQ 的界面缓存", Note: "下次打开 QQ 会慢一点，聊天记录和收到的文件都不动", App: "QQ", Procs: []string{"qq.exe"}, Dirs: caches(`%APPDATA%\QQ`)},
@@ -81,9 +81,9 @@ var cleanRules = []CleanRule{
 			`%LOCALAPPDATA%\JianyingPro\User Data\Cache\recognize`, `%LOCALAPPDATA%\JianyingPro\User Data\Cache\AlgorithmCache`}},
 
 	// 写代码的人才有
-	{ID: "pip", Name: "装 Python 包时留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%LOCALAPPDATA%\pip\cache`}, Dev: true},
-	{ID: "uv", Name: "uv 留下的 Python 安装包", Note: "下次安装会重新下载", Dirs: []string{`%LOCALAPPDATA%\uv\cache`}, Dev: true},
-	{ID: "npm", Name: "npm 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%LOCALAPPDATA%\npm-cache\_cacache`}, Dev: true},
+	{ID: "pip", Name: "装 Python 包时留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%LOCALAPPDATA%\pip\cache`}, Dev: true, On: true},
+	{ID: "uv", Name: "uv 留下的 Python 安装包", Note: "下次安装会重新下载", Dirs: []string{`%LOCALAPPDATA%\uv\cache`}, Dev: true, On: true},
+	{ID: "npm", Name: "npm 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%LOCALAPPDATA%\npm-cache\_cacache`}, Dev: true, On: true},
 
 	{ID: "recycle", Name: "回收站", Note: "里面是你删掉的文件，清空后找不回来", Tool: "recycle", Say: "own"},
 }
@@ -94,7 +94,7 @@ const webNote = "网页第一次打开会慢一点，不会掉登录，收藏和
 // 网站自己存的数据（IndexedDB、Local Storage、Service Worker\CacheStorage）不是缓存，
 // 浏览器自己也把它们和 Cookie 归在一起，清了有的网站会丢离线内容，所以不收。
 func web(id, name, app, base string, procs ...string) CleanRule {
-	r := CleanRule{ID: id, Name: name, Note: webNote, App: app, Procs: procs}
+	r := CleanRule{ID: id, Name: name, Note: webNote, App: app, Procs: procs, On: true}
 	for _, d := range []string{"ShaderCache", "GrShaderCache", "GraphiteDawnCache"} {
 		r.Dirs = append(r.Dirs, base+`\`+d)
 	}
