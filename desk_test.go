@@ -132,7 +132,65 @@ func TestDeskFinds(t *testing.T) {
 	for _, f := range l {
 		got[f.ID] = f.Count
 	}
-	if got["installer"] != 3 || got["extracted"] != 1 || got["dup"] != 1 || got["partial"] != 1 || got["old"] != 2 {
+	if got["installer"] != 3 || got["extracted"] != 1 || got["dup"] != 1 || got["partial"] != 1 || got["old"] != 2 || got["video"] != 5 {
 		t.Fatal(got)
+	}
+}
+
+// 聊天软件里一年以前的视频和文件：只认写明的几个位置，按月列，账号名不露全
+func TestDeskOldChats(t *testing.T) {
+	f := newFake()
+	now := time.Now()
+	put := func(p string, mb, days int) {
+		size := int64(mb) << 20
+		for leaf := true; len(p) > 3; leaf = false {
+			k, n := low(parent(p)), base(p)
+			for _, x := range f.tree[k] {
+				if x.Name == n {
+					return
+				}
+			}
+			f.tree[k] = append(f.tree[k], Node{Name: n, Dir: !leaf, Size: map[bool]int64{true: size}[leaf], Mod: now.AddDate(0, 0, -days)})
+			p = parent(p)
+		}
+	}
+	month := func(years int) string { return now.AddDate(-years, 0, 0).Format("2006-01") }
+	docs := fakeHome + `\Documents\`
+	put(docs+`xwechat_files\wxid_abcd1234efgh\msg\video\`+month(2)+`\a.mp4`, 900, 700)
+	put(docs+`xwechat_files\wxid_abcd1234efgh\msg\video\`+month(0)+`\a.mp4`, 900, 3)
+	put(docs+`xwechat_files\wxid_abcd1234efgh\msg\file\`+month(2)+`\合同.docx`, 80, 5) // 收到很久，但最近改过
+	put(docs+`xwechat_files\wxid_abcd1234efgh\msg\file\`+month(3)+`\课件.pptx`, 300, 1000)
+	put(docs+`xwechat_files\wxid_abcd1234efgh\msg\attach\`+month(3)+`\x.dat`, 300, 1000)
+	put(docs+`xwechat_files\wxid_abcd1234efgh\db_storage\message\message_0.db`, 5000, 700)
+	put(docs+`xwechat_files\other_77zz\msg\video\`+month(4)+`\b.mp4`, 60, 1300)
+	put(docs+`xwechat_files\other_77zz\msg\video\旧的\b.mp4`, 60, 1300)
+	var l []Find
+	d := NewDesk(f)
+	wait(t, func() bool { b := false; l, b = d.Finds(false); return !b })
+	var c Find
+	for _, x := range l {
+		if x.ID == "chat" {
+			c = x
+		}
+	}
+	if c.Count != 3 || c.Size != 1260<<20 {
+		t.Fatalf("%+v", c)
+	}
+	for _, x := range c.Items {
+		if !strings.Contains(x.Name, "年") || strings.Contains(x.Name+x.Desc, "wxid") || strings.Contains(x.Name+x.Desc, "other") || !strings.Contains(x.Name, "（账号 …") || x.Guard.Level != mindful || !strings.HasPrefix(x.Desc, "微信：") {
+			t.Errorf("%+v", x)
+		}
+	}
+	// 只能进回收站
+	p := c.Items[0].Path
+	d.Delete([]string{p}, true)
+	wait(t, func() bool { return !d.Task().Busy })
+	if k := d.Task(); k.Count != 0 || len(k.Fail) != 1 {
+		t.Fatalf("%+v", k)
+	}
+	d.Delete([]string{p}, false)
+	wait(t, func() bool { return !d.Task().Busy })
+	if k := d.Task(); k.Count != 1 || !k.Undo {
+		t.Fatalf("%+v", k)
 	}
 }
