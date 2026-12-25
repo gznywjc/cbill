@@ -41,6 +41,38 @@ jobs:
             foreach ($n in '*', 'cbill.exe') { New-ItemProperty -Force -Path "Microsoft.PowerShell.Core\Registry::$($k -replace '^HKLM:', 'HKEY_LOCAL_MACHINE' -replace '^HKCU:', 'HKEY_CURRENT_USER')" -Name $n -Value '--remote-debugging-port=9333' | Out-Null }
           }
           python .github/trial/talk.py
+  disks:
+    # 在真窗口里点一遍别的盘。两个盘都是临时建的虚拟硬盘
+    if: ${{ !contains(github.event.head_commit.message, '只对话') }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: 编译
+        shell: bash
+        run: |
+          grep -q 'os.Setenv("WEBVIEW2_"+v, "")' window_windows.go
+          sed -i 's/os.Setenv("WEBVIEW2_"+v, "")/_ = v/' window_windows.go
+          windres app.rc -O coff -o rsrc_windows_amd64.syso
+          mkdir -p /c/cbill-try
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill.exe .
+          pip install -q playwright
+      - name: 点一遍
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
+          [IO.File]::WriteAllText("$env:LOCALAPPDATA\CBill\lang.txt", 'zh')
+          foreach ($k in 'HKLM:', 'HKCU:') {
+            $k = "$k\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+            New-Item -Force $k | Out-Null
+            foreach ($n in '*', 'cbill.exe') { New-ItemProperty -Force -Path "Microsoft.PowerShell.Core\Registry::$($k -replace '^HKLM:', 'HKEY_LOCAL_MACHINE' -replace '^HKCU:', 'HKEY_CURRENT_USER')" -Name $n -Value '--remote-debugging-port=9333' | Out-Null }
+          }
+          python .github/trial/disks.py
   run:
     if: ${{ !contains(github.event.head_commit.message, '只对话') }}
     strategy:
