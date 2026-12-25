@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"io"
 	"os"
+	"strings"
 	"unsafe"
 )
 
@@ -243,4 +244,34 @@ func asBytes[T uint32 | dirEnt](u []T) []byte {
 		return nil
 	}
 	return unsafe.Slice((*byte)(unsafe.Pointer(&u[0])), len(u)*int(unsafe.Sizeof(u[0])))
+}
+
+// 盘符变了（D 盘变成 E 盘）：盘还是那个盘，把记着的位置都换成新的盘符
+func relabel(l *Ledger, b *Bill, to string) {
+	from := l.drive
+	if from == to || from == "" {
+		return
+	}
+	fix := func(s string) string {
+		if rest, ok := strings.CutPrefix(s, from); ok {
+			return to + rest
+		}
+		return s
+	}
+	totals := make(map[string]int64, len(l.totals))
+	for k, v := range l.totals {
+		totals[fix(k)] += v
+	}
+	l.drive, l.totals = to, totals
+	clear(l.paths)
+	for _, d := range b.Days {
+		g := make(map[gkey]int64, len(d.G))
+		for k, v := range d.G {
+			g[gkey{k.who, fix(k.bucket)}] += v
+		}
+		d.G = g
+	}
+	for i := range b.Events {
+		b.Events[i].Bucket = fix(b.Events[i].Bucket)
+	}
 }

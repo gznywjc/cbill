@@ -56,7 +56,7 @@ func TestDescribeOwnFiles(t *testing.T) {
 func TestGuard(t *testing.T) {
 	inst := func(p string) bool { return strings.HasPrefix(strings.ToLower(p), `c:\program files\obs`) }
 	for p, want := range map[string]string{
-		`C:\`: noDelete, `C:`: noDelete, `D:\x`: noDelete, `\\server\x`: noDelete, `C:\Windows`: noDelete, `c:\windows\Temp\a`: noDelete, `C:\Users`: noDelete,
+		`C:\`: noDelete, `C:`: noDelete, `D:\x`: canDelete, `\\server\x`: noDelete, `C:\Windows`: noDelete, `c:\windows\Temp\a`: noDelete, `C:\Users`: noDelete,
 		`C:\Users\Bob`: noDelete, `C:\Users\Bob\`: noDelete, `C:\Users\Bob\Downloads`: noDelete, `C:\Users\Bob\AppData`: noDelete, `C:\Users\Bob\AppData\Local`: noDelete,
 		`C:\Users\Bob\AppData\Local\Microsoft\Edge`: noDelete, `C:\Users\Bob\AppData\Local\CBill\x`: noDelete, `C:\Users\Bob\NTUSER.DAT`: noDelete, `C:\Users\Bob\AppData\Local\Temp`: noDelete,
 		`C:\Users\Bob\Downloads\..\..\..\Windows`: noDelete, `C:\Users\Bob\Downloads\a.txt:stream`: noDelete, `C:\Users\Alice`: noDelete, `C:\Users\Bobby`: noDelete,

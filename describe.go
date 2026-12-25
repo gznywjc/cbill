@@ -387,6 +387,9 @@ func guardPlace(p, home string) Guard {
 	if posix() {
 		return guardUnix(p, home)
 	}
+	if isFar(p) {
+		return guardFar(p, home)
+	}
 	low := strings.ToLower(strings.TrimRight(p, `\`))
 	h := strings.ToLower(strings.TrimRight(home, `\`))
 	parts := strings.Split(low, `\`)
