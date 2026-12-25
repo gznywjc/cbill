@@ -147,8 +147,8 @@ if [ "$1" = box ]; then
 	*fedora*) dnf install -y -q htop vim-X11 ;;
 	*suse*) zypper -nq install htop gvim ;;
 	*arch*) pacman -Syu --noconfirm --needed htop gvim ;;
-	*) apt-get update -qq && apt-get install -y -qq --no-install-recommends htop vim-gtk3 ;;
-	esac > "$out/install.txt" 2>&1 || { tail -5 "$out/install.txt"; echo "软件没装上，接着测"; }
+	*) apt-get update -qq && DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y -qq --no-install-recommends htop vim-gtk3 ;;
+	esac > "$out/install.txt" 2>&1 < /dev/null || { tail -5 "$out/install.txt"; echo "软件没装上，接着测"; }
 	# 一个哪个包都不认的图标，看会不会把后面的软件认错
 	mkdir -p /usr/share/applications; printf '[Desktop Entry]\nType=Application\nName=没有主的\nExec=/bin/true\n' > /usr/share/applications/aaa.desktop
 	printf '#!/bin/sh\necho "$1" > /tmp/opened\n' > /usr/local/bin/xdg-open; chmod +x /usr/local/bin/xdg-open

@@ -101,6 +101,30 @@ static p open_any(const char **l) {
 	return NULL;
 }
 
+// GTK 和 WebKit 开窗口前都要问一声读屏服务在哪，问不到就干等，加起来能等一分钟。
+// 先自己问一次，两秒没有回音就说明它卡住了，这次不等它；答得上来的（读屏软件在用的）照常
+static void ask_reader(p gtk) {
+	p (*bus)(int, p, p) = dlsym(gtk, "g_bus_get_sync");
+	p (*call)(p, const char *, const char *, const char *, const char *, p, p, int, int, p, p) = dlsym(gtk, "g_dbus_connection_call_sync");
+	int (*is)(p, unsigned, int) = dlsym(gtk, "g_error_matches");
+	unsigned (*io)(void) = dlsym(gtk, "g_io_error_quark");
+	void (*done)(p) = dlsym(gtk, "g_variant_unref"), (*clear)(p) = dlsym(gtk, "g_clear_error");
+	if (!bus || !call || !is || !io || !done || !clear)
+		return;
+	p c = bus(2, NULL, NULL), e = NULL; // 2 是用户自己的那条
+	if (!c)
+		return;
+	p r = call(c, "org.a11y.Bus", "/org/a11y/bus", "org.a11y.Bus", "GetAddress", NULL, NULL, 0, 2000, NULL, &e);
+	if (r) {
+		done(r);
+	} else if (is(e, io(), 24)) { // 24 是等到了时间
+		setenv("NO_AT_BRIDGE", "1", 1);
+		setenv("AT_SPI_BUS_ADDRESS", "unix:path=/nonexistent", 1);
+	}
+	clear(&e);
+	g.unref(c);
+}
+
 int cbill_window(const char *url, const char *zh, const char *en, int english, int dark, const char *icon) {
 	const char *gtk[] = {"libgtk-3.so.0", NULL}, *wk[] = {"libwebkit2gtk-4.1.so.0", "libwebkit2gtk-4.0.so.37", NULL};
 	p a = open_any(gtk), b = open_any(wk);
@@ -128,6 +152,7 @@ int cbill_window(const char *url, const char *zh, const char *en, int english, i
 
 	g.prg("cbill");
 	g.app(names[english]);
+	ask_reader(a);
 	if (!g.init(NULL, NULL))
 		return 3;
 	int (*from_file)(const char *, p) = dlsym(a, "gtk_window_set_default_icon_from_file");
