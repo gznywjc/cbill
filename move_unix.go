@@ -48,6 +48,23 @@ type unixDisk struct {
 	known []knownVol
 	seen  []extDisk
 	at    time.Time
+
+	busy  string // 正在系统盘上动的是哪里，账上好记成“你点的”
+	busyT time.Time
+}
+
+// 搬一次可能要很久，隔一会儿跟记账那边说一声：这里是我们在动
+func (d *unixDisk) ours(p string) {
+	if p != "" {
+		if p[0] != 'C' {
+			return
+		}
+		d.busy, d.busyT = outer(p), time.Time{}
+	}
+	if d.busy != "" && time.Since(d.busyT) > 20*time.Second {
+		touch(d.busy)
+		d.busyT = time.Now()
+	}
 }
 
 const drivesName = "drives.json"
@@ -57,14 +74,12 @@ func newMover(d *Desk) *Mover {
 		return demoMover(d)
 	}
 	home := homeDirOnce()
-	m := NewMover(newUnixDisk(dataDir(), home, volumes), inner(home), d.guard, func(p string) {
+	return NewMover(newUnixDisk(dataDir(), home, extDisks), inner(home), d.guard, func(p string) {
 		if validPath(p) {
-			touch(outer(p))
 			touch(filepath.Dir(outer(p)))
 			d.forget(p)
 		}
 	})
-	return m
 }
 
 func newUnixDisk(dir, home string, vols func() []extDisk) *unixDisk {
@@ -604,6 +619,9 @@ func (d *unixDisk) Sweep(dir string) {
 }
 
 func (d *unixDisk) MakeDir(p string, top, private bool) error {
+	if top {
+		d.ours(p)
+	}
 	err := d.at1(p, func(q string, st *syscall.Stat_t) error {
 		if st != nil {
 			return syscall.EEXIST
@@ -621,6 +639,9 @@ const pourSize = 1 << 20
 var pourBufs = sync.Pool{New: func() any { b := make([]byte, pourSize); return &b }}
 
 func (d *unixDisk) Copy(from, to string, e *moveEnt, top, private bool, tick func(int64) error) error {
+	if d.ours(""); top {
+		d.ours(to)
+	}
 	changed := errors.New(tr("搬的时候里面有文件变了，请关掉正在用它的软件再试"))
 	var src *os.File
 	link := ""
@@ -871,6 +892,8 @@ func (d *unixDisk) Rename(p, name string) error {
 	if name == "" || name == "." || name == ".." || strings.ContainsAny(outer("C:"+name), "/\x00") {
 		return errors.New(tr("名字不对"))
 	}
+	d.ours(p)
+	d.ours(join(parent(p), name))
 	err := d.at1(p, func(q string, st *syscall.Stat_t) error {
 		if st == nil {
 			return syscall.ENOENT
@@ -914,6 +937,7 @@ func (d *unixDisk) Unlink(p string) error {
 }
 
 func (d *unixDisk) Drop(p string, dir bool) error {
+	d.ours("")
 	err := d.at1(p, func(q string, st *syscall.Stat_t) error {
 		if st == nil {
 			return nil

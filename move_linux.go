@@ -24,7 +24,7 @@ var testDrives []string // 自测：这几处也算数，平时是空的
 
 // 能搬去的硬盘：别的、本机的、能往里写的。
 // 同一块盘上的另一个 btrfs 子卷不算（搬了也不腾地方），映像文件挂上来的不算（它自己就在系统盘上），系统要用的分区不算
-func volumes() (out []extDisk) {
+func extDisks() (out []extDisk) {
 	b, _ := os.ReadFile("/proc/self/mountinfo")
 	ids := map[string]string{}
 	l, _ := os.ReadDir("/dev/disk/by-uuid")

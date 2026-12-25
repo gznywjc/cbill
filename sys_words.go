@@ -2,6 +2,14 @@ package main
 
 import "strings"
 
+// 没有能搬去的硬盘时，说清楚要什么样的
+var needDisk = map[string][2]string{
+	onMac: {"接上一块移动硬盘再来。要是 Mac 自己的格式（APFS 或“Mac OS 扩展”），时间机器的备份盘不能用。exFAT 和 Windows 格式的存不下文件的权限和标签，也不能用。",
+		"Connect an external disk and try again. It has to be in a Mac format (APFS or Mac OS Extended) and not a Time Machine disk. exFAT and Windows formats can't keep file permissions and tags, so they won't do."},
+	onLinux: {"要有另一块接在这台电脑上的硬盘，格式是 ext4、xfs、btrfs 这类，而且你能往里写东西。Windows 格式的（NTFS、exFAT）存不下文件的权限，不能用；网络盘也不能用。",
+		"You need another disk connected to this computer, in a format such as ext4, xfs or btrfs, that you are allowed to write to. Windows formats (NTFS, exFAT) can't keep file permissions, so they won't do, and neither will network drives."},
+}
+
 // 换到 Mac 或 Linux：词典、清理规则、说法一起换过去。程序启动时调一次。
 
 func useSystem(kind string) {
@@ -96,10 +104,32 @@ func useSystem(kind string) {
 			"都是软件和系统留下的，每一样下面写着清掉会怎样。": "Left behind by apps and the system. Each line says what happens when it goes.",
 			"C 盘：共 %s，还剩 %s\n":         "Disk: %s in total, %s free\n",
 		},
-		zh: strings.NewReplacer("Windows 电脑 C 盘", computer+" 硬盘", "改注册表，也不要让他去 Windows 设置里找", "改系统文件", "；把视频、剪映草稿、AI 模型这类大文件搬到别的盘", "", " C 盘", "硬盘",
-			"C 盘账本", "硬盘账本", "C盘账本", "硬盘账本", "Windows 系统", name, "C 盘", "硬盘", "回收站", bin, "搬到别的盘", "挪到移动硬盘", "挪到别的盘", "挪到移动硬盘", "右下角", "右上角"),
+		zh: strings.NewReplacer("Windows 电脑 C 盘", computer+" 硬盘", "改注册表，也不要让他去 Windows 设置里找", "改系统文件", " C 盘", "硬盘",
+			"C 盘账本", "硬盘账本", "C盘账本", "硬盘账本", "Windows 系统", name, "C 盘", "硬盘", "回收站", bin, "搬到别的盘", "搬到别的硬盘", "挪到别的盘", "挪到别的硬盘", "右下角", "右上角"),
 		en: strings.NewReplacer("C Drive Ledger", "Disk Ledger", "the C: drive of their Windows PC", "the disk of their "+map[string]string{onMac: "Mac", onLinux: "Linux computer"}[kind], "commands, edit the registry or look through Windows Settings", "commands or edit system files",
-			"; move large things such as videos, CapCut drafts and AI models to another drive", "", "the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to an external drive", "this PC", "this computer", "your PC", "your computer", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "On C:", "On disk", "on C:", "on your disk", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
+			"the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to another disk", "this PC", "this computer", "your PC", "your computer", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "On C:", "On disk", "on C:", "on your disk", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
+	}
+	// 搬家：没有盘符，说硬盘的名字
+	for _, x := range [][3]string{
+		{"这个不能搬，搬走了系统或者软件会出问题", "这个不能搬，搬走了系统或者软件会出问题", "This can't be moved; the system or an app would stop working properly"},
+		{"C 盘放不下：要 %s，还要给它留 5 GB，现在只剩 %s", "这台电脑的硬盘放不下：要 %s，还要给它留 5 GB，现在只剩 %s", "Not enough room on this computer's disk: this needs %s plus 5 GB to spare, and only %s is free"},
+		{"%s 盘放不下：要 %s，还要给它留 2 GB，现在只剩 %s", "“%s”放不下：要 %s，还要给它留 2 GB，现在只剩 %s", "Not enough room on “%s”: this needs %s plus 2 GB to spare, and only %s is free"},
+		{"这个盘不能放：只能搬到电脑里装着的、NTFS 格式的硬盘", "这块硬盘不能放，或者刚刚断开了", "This disk can't be used, or it was just disconnected"},
+		{"搬走以后软件照常用，以后新存的也直接进 %s 盘。原来的位置会留一个入口，别删它", "搬走以后软件照常用，以后新存的也直接进“%s”。原来的位置会留一个入口，别删它", "The app keeps working, and anything it saves from now on goes straight to “%s”. A link stays in the old place; don't delete it"},
+		{"以后 %s 盘坏了或者拆了，这些东西就打不开了", "以后“%s”坏了，这些东西也就跟着没了", "If “%s” ever fails, these files go with it"},
+		{"%s 盘是机械硬盘，搬过去以后打开会慢一些", "“%s”是机械硬盘，搬过去以后打开会慢一些", "“%s” is a hard disk, so things will open more slowly there"},
+		{"%s 盘现在不在这台电脑上", "“%s”现在没有接在这台电脑上，接上就好了", "“%s” isn't connected to this computer; connect it and this will open again"},
+		{"C 盘满得连记录都写不下，请先清出一点空间", "硬盘满得连记录都写不下，请先清出一点空间", "The disk is too full to write even a small record; free up a little space first"},
+		{"从 C 盘搬来的软件数据（别删）", "从这台电脑搬来的软件数据（别删）", "App data moved from this computer (keep)"},
+		{"这里是从 C 盘搬过来的软件数据，软件还在用，删了就没了。\r\n想搬回去，请打开“C 盘账本”。\r\n", "这里是从电脑里搬过来的软件数据，软件还在用，删了就没了。\r\n想搬回去，请打开“硬盘账本”。\r\n", "This is app data that was moved here from the computer. Apps are still using it, and deleting it cannot be undone.\r\nTo move it back, open Disk Ledger.\r\n"},
+		{"不能删，但不用非得放在 C 盘", "不能删，但不用非得放在这块硬盘上", "Keep them, just not on this disk"},
+		{"搬走以后 C 盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电也不会丢。", "搬走以后电脑的硬盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电、拔掉硬盘也不会丢。", "This frees {0} on this computer's disk. Files are copied, checked one by one, and the originals are deleted only when everything matches. Losing power or unplugging the disk halfway won't lose anything."},
+		{"把“{0}”搬回 C 盘？", "把“{0}”搬回这台电脑？", "Move “{0}” back to this computer?"},
+		{"“{0}”已经搬走，C 盘多出 {1}", "“{0}”已经搬走，电脑的硬盘多出 {1}", "“{0}” has moved. This computer's disk gained {1}"},
+		{"没有别的盘可以搬", "没有别的硬盘可以搬", "No other disk to move to"},
+		{"这台电脑上没有找到能放得下的其他硬盘。U 盘和网络盘不算，拔掉以后软件会找不到文件。", needDisk[kind][0], needDisk[kind][1]},
+	} {
+		say.wholeZh[x[0]], say.wholeEn[x[0]] = x[1], x[2]
 	}
 	say.wholeZh[whoUnknown], say.wholeEn[whoUnknown] = "说不准是谁", "something we couldn't identify"
 	if kind == onLinux { // 各家的密钥环不统一，没有加密，照实说

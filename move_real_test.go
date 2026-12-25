@@ -450,7 +450,7 @@ func TestRealMoveRefuses(t *testing.T) {
 		say("/etc", "不能搬")
 		w.drives = nil
 		m.fs.(hookFS).moveFS.(*unixDisk).at = time.Time{}
-		say(v, "这个盘不能放")
+		say(v, "这块硬盘不能放")
 		// 软件的数据不放到不一定在的硬盘上
 		w.drives = []extDisk{{ID: "test-disk", Label: "备份盘", At: w.ext, Dev: devOf(w.ext), Loose: true}}
 		say(w.home+"/.cache/huggingface", "不是一开机就接上的")

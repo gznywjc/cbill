@@ -973,7 +973,7 @@ const Mv={list:[],on:false,
       if(!r.ok){info.replaceChildren(el('div','tip',r.why),...(r.busy?.length?[el('p','',btn(T('关好了，再看一下'),look))]:[]));return}
       info.replaceChildren(el('p','',T('会搬到 {0}',r.to)),el('ul','tips',...(r.tips||[]).map(t=>el('li','',t))));ok.disabled=false;
     };
-    for(const d of disks){const b=on(el('button','',el('span','dot'),el('span','cut',T('{0} 盘',d.name)+(d.label?' '+d.label:'')),el('span','dim',T('还剩 {0}',size(d.free)))),()=>{to=d.name;look()});b.dataset.d=d.name;pick.append(b)}
+    for(const d of disks){const b=on(el('button','',el('span','dot'),el('span','cut',unix?d.label:T('{0} 盘',d.name)+(d.label?' '+d.label:'')),el('span','dim',T('还剩 {0}',size(d.free)))),()=>{to=d.name;look()});b.dataset.d=d.name;pick.append(b)}
     ok=ask(T('把“{0}”搬到别的盘？',x.name),[el('p','',T('搬走以后 C 盘会多出 {0}。先复制一份过去，逐个核对，全部对上了才删原来的。中途断电也不会丢。',size(x.size))),pick,info],T('开始搬'),'main',async()=>{await call('/api/move/start',{Path:x.path,Drive:to});this.last=x.size;this.watch()});look();
   },
   async back(x){await call('/api/move/back',{ID:x.id});this.watch()},
@@ -1117,7 +1117,7 @@ const Tk={at:null,all:{},live:null,
   tips(at,t){ // 点一下就能问的
     const n=at.keys.length===1&&AI.note(at.keys[0]);
     const l=at.q.all?[T('我该先清什么'),T('最近空间为什么变少了'),T('哪些千万别动')]:at.keys.length>1?[T('先处理哪个最划算'),T('哪些删了会后悔'),T('哪些删了还会长回来')]:at.q.id?[T('卸载了我的数据还在吗'),T('不卸载能让它变小吗'),T('不用它有什么影响')]:
-      n&&n.can==='no'?[T('为什么不能删'),T('能让它变小吗'),!unix&&T('能搬到别的盘吗')]:n&&n.can==='yes'?[T('删了还会长回来吗'),T('具体怎么删'),T('为什么会占这么大')]:[T('怎么判断要不要留'),T('删了会丢东西吗'),!unix&&T('能搬到别的盘吗')];
+      n&&n.can==='no'?[T('为什么不能删'),T('能让它变小吗'),T('能搬到别的盘吗')]:n&&n.can==='yes'?[T('删了还会长回来吗'),T('具体怎么删'),T('为什么会占这么大')]:[T('怎么判断要不要留'),T('删了会丢东西吗'),T('能搬到别的盘吗')];
     return l.filter(q=>!t.turns.some(x=>x.q===q));
   },
   draw(down){

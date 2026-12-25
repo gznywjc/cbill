@@ -132,6 +132,7 @@ func main() {
 	go func() { <-stop; a.Quit() }()
 	uiRun(a, func() {
 		go a.run()
+		go a.web.mover.Recover() // 上次搬到一半断电、被关掉的，先收拾好
 		if !hasArg("-background") {
 			go a.open()
 		}
@@ -168,6 +169,8 @@ func newApp() *App {
 	sh := newShell()
 	a.web = NewWeb(a, unixCleaner{}, sh, NewAI(dataDir(), seal, unseal, systemProxy))
 	a.web.setup = a.own
+	a.web.mover = newMover(a.web.desk)
+	a.web.desk.canMove = true
 	a.web.desk.quick = func(p string) (n int64, dirs int, ok bool) {
 		if p = outer(p); a.ready.Load() && !hidden(p) {
 			a.do(func() { n, dirs, ok = a.tree.Total(p) })
@@ -301,6 +304,7 @@ func (a *App) SetAuto(on bool) error {
 func (a *App) Quit() {
 	a.quit.Do(func() {
 		os.Remove(sockPath()) // 先不接话：这时再打开的那一份会等我们存完，不会以为还在运行就走了
+		a.web.mover.Stop()
 		a.save()
 		uiQuit()
 	})
