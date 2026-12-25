@@ -47,9 +47,12 @@ def window(p):
 
 def wait(pg, js, most=60):
     for i in range(most * 2):
-        if pg.evaluate(js): return i / 2
+        if pg.evaluate(f'!!({js})'): return i / 2
         pg.wait_for_timeout(500)
     print('没等到：', js); return None
+
+
+flat = lambda t: ''.join(t.split()) # 地图块上的字会折行
 
 
 def mem():
@@ -76,7 +79,7 @@ try:
         ok('还没开始记' in pg.inner_text('#start'), '第一次点到它，先说明，再给按钮'); shot(pg, '第一次点D盘')
         pg.click('#start .btn'); n = wait(pg, "S.phase==='run'&&disk!=='C'", 90)
         ok(n is not None, f'开始记 {V} 盘，{n} 秒清点完'); pg.wait_for_timeout(4000)
-        t = pg.inner_text('#map'); ok(all(x in t for x in ['Cyberpunk 2077', 'ELDEN RING', '英雄联盟', '照片', '视频素材', '微信的聊天记录']) and '还没认出来' not in pg.inner_text('#keys'), '地图上每个游戏、每个自己起名的文件夹都写着名字')
+        t = flat(pg.inner_text('#map')); ok(all(x in t for x in ['Cyberpunk2077', 'ELDENRING', '英雄联盟', '照片', '视频素材', '微信的聊天记录']) and '还没认出来' not in pg.inner_text('#keys'), '地图上每个游戏、每个自己起名的文件夹都写着名字')
         ok(f'{V} 盘还剩' in pg.inner_text('#say'), pg.inner_text('#say')); shot(pg, 'D盘总览')
         put(r'视频素材\刚拍的.mp4', 700); n = wait(pg, "S.events.some(e=>e.what==='视频素材')", 40)
         ok(n is not None, f'刚写进去 700 MB，{n} 秒后出现在“刚刚发生”'); print(pg.inner_text('#homeSide'))
@@ -93,7 +96,7 @@ try:
         ok('安装包' in t and '一年多没动过的大文件' in t, '清理页找的是这个盘上的'); shot(pg, 'D盘清理页')
         pg.click('#gauge .dk:has-text("X 盘")'); pg.wait_for_timeout(2500); ok('exFAT' in pg.inner_text('#start'), '点 exFAT 的盘，说明为什么记不了'); shot(pg, '记不了的盘')
         pg.click('#gauge .dk:has-text("C 盘")'); pg.wait_for_timeout(3000); pg.click('#rail >> text=总览'); pg.wait_for_timeout(2500)
-        ok('C 盘还剩' in pg.inner_text('#say') and 'Windows 系统本体' in pg.inner_text('#map') and pg.is_hidden('#start'), '切回 C 盘，一切照旧')
+        ok('C 盘还剩' in pg.inner_text('#say') and 'Windows系统本体' in flat(pg.inner_text('#map')) and pg.is_hidden('#start'), '切回 C 盘，一切照旧')
         pg.click('#rail >> text=设置'); pg.wait_for_timeout(1500); pg.evaluate("document.querySelector('#diskBox').scrollIntoView()"); shot(pg, '设置里的盘'); print(pg.inner_text('#diskBox'))
         print('内存：没记之前', m0, '，记了以后', mem())
         pg.evaluate("call('/api/lang',{Lang:'en'}).then(()=>location.reload())"); pg.wait_for_timeout(6000); pg.click(f'#gauge .dk:has-text("Drive {V}")'); pg.wait_for_timeout(5000); shot(pg, '英文版')

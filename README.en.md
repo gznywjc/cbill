@@ -49,6 +49,7 @@ To keep it around, choose "Install and start with Windows": it goes into `C:\Pro
 - The language follows Windows. Switch between English and Chinese under Settings
 - Left-click the tray icon to open the window. Closing the window doesn't stop recording
 - Right-click for Start with Windows and Quit
+- Other drives in the PC are listed at the bottom left. Click one and the whole window switches to it. The first time, it asks whether to start tracking; you can stop in Settings
 - To update, double-click the new version. It asks the old one to save and quit, replaces the installed copy if there is one, and carries on
 - Requires 64-bit Windows 10 or 11 with an NTFS drive C
 - To remove it, uninstall from its own Settings page or from Installed apps in Windows. If you never installed it, quit, then delete `cbill.exe` and `%LOCALAPPDATA%\CBill`
@@ -97,6 +98,7 @@ Select the drafts and choose to move them to another drive. The app keeps workin
 |---|---|
 | Which files changed | The NTFS change journal (USN), including changes made while it wasn't running |
 | Who wrote or deleted them | Event Tracing for Windows (ETW), no driver installed |
+| Other drives | One separate ledger per drive. Its change journal is read only when a program is seen writing to it; once it goes quiet, the drive is let go and checked once a minute. Drives are recognized by NTFS's own serial number, so a changed drive letter doesn't matter |
 | How big each file is | One sequential read of the NTFS master file table (`$MFT`), a few seconds to a minute for a million files; after that, 2 bytes per file |
 | Which apps are installed and when they were last opened | Windows' own records |
 
@@ -180,7 +182,8 @@ Rename the result to `cbill-test.exe` and it runs a self-test first, touching on
 
 ## Not there yet
 
-- On Windows, drive C only and NTFS only
+- On Windows, only NTFS drives inside the PC. USB drives and other formats can't be tracked
+- On other drives, only the Recycle Bin can be cleared with one click; app caches are cleared on drive C only
 - The Mac and Linux versions are new: they recognize fewer apps and can't move things to another drive yet
 - Most known locations are apps popular in China; it recognizes fewer others
 - No code signing
