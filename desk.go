@@ -758,6 +758,15 @@ func (d *Desk) Delete(paths []string, forever bool) error {
 				continue
 			}
 			g := d.guard(p)
+			if isFar(p) && n.Dir && g.Level != noDelete && g.Level != isAppDir { // 文件夹名是用户自己起的，看不出里面装着游戏库或软件，进去看一眼
+				in, _ := d.sh.Read(p)
+				for _, x := range in {
+					if y := d.guard(join(p, x.Name)); x.Dir && !x.Link && (y.Level == noDelete || y.Level == isAppDir) {
+						g = y
+						break
+					}
+				}
+			}
 			if g.Level == noDelete || g.Level == isAppDir {
 				fail(g.Why)
 				continue

@@ -144,7 +144,7 @@ func TestFarGuard(t *testing.T) {
 	for p, want := range map[string]string{
 		`D:\`: noDelete, `D:`: noDelete, `D:\Windows`: noDelete, `D:\Windows\System32`: noDelete, `D:\$RECYCLE.BIN\S-1\a`: noDelete, `D:\System Volume Information`: noDelete, `D:\pagefile.sys`: noDelete, `D:\WindowsApps\a`: noDelete, `D:\WpSystem\a`: noDelete,
 		`D:\Program Files`: noDelete, `D:\Program Files\老软件`: mindful, `D:\Program Files (x86)\Common Files\x`: noDelete, `D:\ProgramData\Microsoft`: noDelete, `D:\$WinREAgent`: noDelete, `D:\照片\..\Windows`: noDelete,
-		`D:\SteamLibrary\steamapps\common`: noDelete, `D:\SteamLibrary\steamapps\common\Dota 2 beta`: isAppDir, `D:\SteamLibrary\steamapps\common\Dota 2 beta\game\a.vpk`: isAppDir, `D:\Epic Games\GTAV`: mindful, `D:\Games\学习版`: mindful,
+		`D:\SteamLibrary\steamapps\common`: noDelete, `D:\SteamLibrary`: noDelete, `D:\杂物\steamapps`: noDelete, `D:\SteamLibrary\steamapps\common\Dota 2 beta`: isAppDir, `D:\SteamLibrary\steamapps\common\Dota 2 beta\game\a.vpk`: isAppDir, `D:\Epic Games\GTAV`: mindful, `D:\Games\学习版`: mindful,
 		`D:\WeChat`: isAppDir, `D:\WeChat Files\wxid\a`: mindful, `D:\资料\xwechat_files`: mindful, `D:\BaiduSyncdisk\a.txt`: mindful, `D:\Virtual Machines\win7`: mindful, `D:\Hearthstone`: mindful, `D:\.ollama`: mindful,
 		`D:\照片`: canDelete, `D:\照片\2023\a.jpg`: canDelete, `D:\电影.mkv`: canDelete, `D:\Downloads\setup.exe`: canDelete, `D:\迅雷下载\a.zip`: canDelete, `D:\code\my-app\node_modules`: canDelete,
 		`D:\从 C 盘搬来的`: noDelete, `D:\从 C 盘搬来的\Videos\a.mp4`: canDelete, `D:\MovedFromC`: noDelete, `D:\MovedFromC\AppData\Local\JianyingPro\User Data`: mindful, `D:\Users\别人\AppData\Local\x`: mindful,
@@ -206,5 +206,80 @@ func TestFarSaveRelabel(t *testing.T) {
 	relabel(l, b, "F:") // 没变就什么都不动
 	if l.totals[`F:\照片\`] != 10*mb {
 		t.Error(l.totals)
+	}
+}
+
+// 盘突然拔了：正看着的文件先记下来，回来（换了盘符）再看；没看成的不能算成删了
+func TestDriveComesBack(t *testing.T) {
+	e, d, now := setup()
+	relabel(e.L, e.B, "D:")
+	e.L.SetDir(30, 5, "照片")
+	d[100], d[101] = 50*mb, 20*mb
+	e.Feed(Rec{100, 30, rCreate | rExtend | rClose, 0, "a"}, now)
+	e.Settle(now.Add(4*time.Second), false)
+	e.Feed(Rec{101, 30, rCreate | rExtend, 0, "b"}, now) // 写到一半
+	wait := e.Unsettled()
+	e.L.wait = wait
+	e.Stat = func(uint64) (int64, bool, bool) { return 0, false, false } // 盘没了，什么都问不到
+	e.Settle(now.Add(time.Minute), true)
+	if len(wait) != 1 || e.net() != 50*mb || e.L.Get(100) != 50*mb || e.L.totals[`D:\照片\`] != 50*mb {
+		t.Fatal(wait, e.net(), e.L.totals)
+	}
+	f := filepath.Join(t.TempDir(), "d.bin")
+	if err := Save(f, e.L, e.B, Mark{9, 9}); err != nil {
+		t.Fatal(err)
+	}
+	l, b, _, err := Load(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	relabel(l, b, "E:")
+	n := NewEngine(l, NewAttr(), b, func(f uint64) (int64, bool, bool) { s, ok := d[f]; return s, ok, true })
+	n.counted, n.offline = true, true
+	n.Recall(l.wait, now)
+	n.Settle(now, true)
+	if n.L.totals[`E:\照片\`] != 70*mb || n.at(whoOffline, `E:\照片\`) != 20*mb || n.net() != 70*mb {
+		t.Fatal(n.L.totals, n.net())
+	}
+}
+
+// 归类的办法改了：别的盘重新清点，C 盘不受影响
+func TestFarCutApart(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "d.bin")
+	Save(f, NewLedger("D:", 5), NewBill(), Mark{1, 1})
+	g := filepath.Join(t.TempDir(), "c.bin")
+	Save(g, NewLedger("C:", 5), NewBill(), Mark{1, 1})
+	cutFar++
+	defer func() { cutFar-- }()
+	if _, _, _, err := Load(f); err == nil {
+		t.Error("D 盘该重新清点")
+	}
+	if _, _, _, err := Load(g); err != nil {
+		t.Error("C 盘不该重新清点", err)
+	}
+}
+
+func TestSayDrive(t *testing.T) {
+	for in, want := range map[string]string{"C 盘还剩 3 GB": "D 盘还剩 3 GB", "3 GB free on drive C": "3 GB free on drive D", "C: lost 5 GB within an hour": "D: lost 5 GB within an hour", "Your C: drive": "Your D: drive"} {
+		if g := sayDrive(in, "D:"); g != want {
+			t.Error(g)
+		}
+		if g := sayDrive(in, "C:"); g != in {
+			t.Error(g)
+		}
+	}
+}
+
+// 别的盘也提醒，说清是哪个盘；C 盘才会说到系统更新
+func TestFarRemind(t *testing.T) {
+	now, b := time.Now(), NewBill()
+	b.Free(3*gb, now)
+	m := Memo{far: true}
+	n := m.Next(b, 3*gb, 500*gb, now, true)
+	if n == nil || strings.Contains(n.Text, "系统更新") || sayDrive(n.Title, "D:") != "D 盘快满了，只剩 3.00 GB" {
+		t.Fatalf("%+v", n)
+	}
+	if b.Left() != 3*gb {
+		t.Error(b.Left())
 	}
 }
