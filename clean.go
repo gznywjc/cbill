@@ -158,9 +158,11 @@ type spot struct {
 	rule *CleanRule
 }
 
-var shortVars = strings.NewReplacer(`%LOCALAPPDATA%`, `~\AppData\Local`, `%APPDATA%`, `~\AppData\Roaming`, `%USERPROFILE%`, `~`, `%PROGRAMDATA%`, `C:\ProgramData`, `%SystemRoot%`, `C:\Windows`, `%SystemDrive%`, `C:`)
+var shortVars = strings.NewReplacer(`%LOCALAPPDATA%`, `~\AppData\Local`, `%APPDATA%`, `~\AppData\Roaming`, `%USERPROFILE%`, `~`, `%HOME%`, `~`, `%PROGRAMDATA%`, `C:\ProgramData`, `%SystemRoot%`, `C:\Windows`, `%SystemDrive%`, `C:`)
 
-var dirSpots, fileSpots, deepSpots = func() (dirs, files []spot, deep map[string][]spot) {
+var dirSpots, fileSpots, deepSpots = indexRules()
+
+func indexRules() (dirs, files []spot, deep map[string][]spot) {
 	deep = map[string][]spot{}
 	for i := range cleanRules {
 		r := &cleanRules[i]
@@ -177,7 +179,7 @@ var dirSpots, fileSpots, deepSpots = func() (dirs, files []spot, deep map[string
 		}
 	}
 	return
-}()
+}
 
 func (s spot) covers(seg []string) bool {
 	if len(seg) < len(s.seg) {

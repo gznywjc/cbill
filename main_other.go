@@ -41,7 +41,6 @@ func (d *demo) SetLook(s string)      { d.look = s }
 func (d *demo) SetLang(s string)      { d.lang = s; setLang(s) }
 func (d *demo) SetNotify(on bool)     { d.mute = !on }
 func (d *demo) Met()                  { d.met = true }
-func systemChinese() bool             { return true }
 func (d *demo) Quit()                 {}
 func (d *demo) Who(p string) []string {
 	return topNames(d.b.Writers(strings.ToLower(Bucket(p+`\x`))), 3)
@@ -229,8 +228,8 @@ func (f *fake) Uninstall(s Soft) error {
 }
 func (f *fake) Icon(string) []byte { return nil }
 
-func main() {
-	d := &demo{t0: time.Now(), b: NewBill(), l: NewLedger("C:", 5), gone: map[string]bool{}, scan: len(os.Args) > 2, look: "auto"}
+func runDemo() {
+	d := &demo{t0: time.Now(), b: NewBill(), l: NewLedger("C:", 5), gone: map[string]bool{}, scan: hasArg("scan"), look: "auto"}
 	now := time.Now()
 	const g, m = 1 << 30, 1 << 20
 	for b, n := range map[string]float64{`C:\Windows\WinSxS\`: 14, `C:\Windows\System32\`: 17, `C:\Windows\Installer\`: 3.3, `C:\pagefile.sys`: 9.5, `C:\hiberfil.sys`: 6.3, `C:\System Volume Information\`: 8.4, `C:\Program Files\WindowsApps\`: 9.4, `C:\Program Files\Microsoft Office\`: 4.3, `C:\Program Files\Adobe\`: 5.8, `C:\Program Files (x86)\Steam\`: 14.2, `C:\ProgramData\Ubisoft\`: 5.1,

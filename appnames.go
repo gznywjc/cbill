@@ -1115,7 +1115,13 @@ func spotOf(b string) (byte, int) {
 }
 
 // 只有软件和系统会往这里放东西，不是你自己的文件夹
-func softSpot(b string) bool { at, _ := spotOf(b); return strings.IndexByte("DSUC-", at) < 0 }
+func softSpot(b string) bool {
+	if posix() {
+		return softUnix(b)
+	}
+	at, _ := spotOf(b)
+	return strings.IndexByte("DSUC-", at) < 0
+}
 
 func (n *Name) fits(at byte) bool {
 	switch at {

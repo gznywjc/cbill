@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-os="windows">
 <head>
 <meta charset="utf-8">
 <title>C 盘账本</title>
@@ -335,6 +335,12 @@ select.txt{cursor:default;padding:0 6px}
 #cover p{color:var(--ink2);margin-top:6px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation-duration:3s!important}}
 @media (max-width:900px){.split,#mapbox{grid-template-columns:minmax(0,1fr) 248px}#app{grid-template-columns:150px minmax(0,1fr)}}
+/* Mac 和 Linux：没有“别的盘”这一列 */
+html:not([data-os=windows]) #apps :is(.cols,.row){grid-template-columns:32px minmax(0,1fr) 92px 96px}
+html:not([data-os=windows]) #appList :is(.cols,.row)>:nth-child(4){display:none}
+/* Linux 不记软件上次什么时候打开 */
+html[data-os=linux] #apps :is(.cols,.row){grid-template-columns:32px minmax(0,1fr) 92px}
+html[data-os=linux] #appList :is(.cols,.row)>:nth-child(5){display:none}
 </style>
 </head>
 <body>
@@ -381,7 +387,10 @@ select.txt{cursor:default;padding:0 6px}
 <script>
 'use strict';
 const $=s=>document.querySelector(s);
-const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null&&k!==false));return e};
+const OS=document.documentElement.dataset.os,unix=OS!=='windows';
+/* 里面的路径都按 C:\\ 的写法；在 Mac 和 Linux 上，显示的时候换成它们自己的样子 */
+const nice=s=>unix&&typeof s==='string'&&s.includes('\\')?s.replace(/C:\\/g,'/').replace(/\\/g,'/').replace(/\uf05c/g,'\\'):s;
+const el=(tag,cls,...kids)=>{const e=document.createElement(tag);if(cls)e.className=cls;e.append(...kids.filter(k=>k!=null&&k!==false).map(nice));return e};
 const on=(e,f)=>{e.onclick=f;return e};
 const btn=(text,f,cls='')=>on(el('button','btn '+cls,text),f);
 const svg=s=>{const t=document.createElement('template');t.innerHTML=s;return t.content.firstElementChild};
@@ -600,7 +609,8 @@ function homeSide(){
     wk.push(el('h3','',w.used>=50*M?T('这一周少了 {0}',size(w.used)):w.used<=-50*M?T('这一周多出 {0}',size(-w.used)):T('这一周没什么变化')),w.full?el('div','tip',T('照这样下去，大约 {0} 天后会满。',w.full)):'',w.used>0&&l.children.length?l:'');
   }
   const ask1=btn(T('问 AI 该先清什么'),()=>Tk.whole());ask1.style.cssText='margin-top:10px;flex:none';
-  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),ask1,...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
+  const go=()=>el('div','line',btn(T('去允许'),()=>call('/api/allow',{}).then(poll).catch(e=>toast(e.message)))),shut=S&&S.shut?el('div','tip',T('有些地方没权限看，还没算进来，比如微信、邮件、照片。'),go()):S&&S.part?el('div','tip',S.part,go()):'';
+  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),shut||'',ask1,...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
 }
 
 /* ---- 体检：能清的、能看的、能搬的 ---- */
@@ -802,7 +812,7 @@ const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,said:0,view:'
     if(s.dataDirs?.length&&s.size>=0){const dd=el('dd','',s.data?T('占 C 盘 {0}',size(s.data)):T('不占 C 盘'));for(const p of s.dataDirs)dd.append(el('br'),on(el('button','link',p.replace(home+'\\','')),()=>/^c:/i.test(p)?go('files',p):reveal(p)));d.append(el('dt','',T('它的数据')),dd)}
     if(s.version)d.append(el('dt','',T('版本')),el('dd','',s.version));
     if(s.installed)d.append(el('dt','',T('安装于')),el('dd','',day(s.installed)));
-    d.append(el('dt','',T('上次打开')),el('dd','',s.used?day(s.used)+T('，')+ago(s.used):T('没有记录')));
+    if(s.used||OS!=='linux')d.append(el('dt','',T('上次打开')),el('dd','',s.used?day(s.used)+T('，')+ago(s.used):T('没有记录')));
     if(s.dir)d.append(el('dt','',T('位置')),el('dd','',s.dir));
     const old=s.used&&Date.now()/1000-s.used>180*86400;
     side.replaceChildren(...[icon(s.icon,'big'),el('h2','',s.name),s.maker&&el('p','',s.maker),old&&el('div','tip',T('{0}打开过，之后没再用。',ago(s.used))),s.fixed&&el('div','lock',s.fixed+T('。')),AI.block('app:'+s.name,{id:s.id}),d,AI.acts(this.acts(s))].filter(Boolean));
@@ -1101,7 +1111,7 @@ const Tk={at:null,all:{},live:null,
   tips(at,t){ // 点一下就能问的
     const n=at.keys.length===1&&AI.note(at.keys[0]);
     const l=at.q.all?[T('我该先清什么'),T('最近空间为什么变少了'),T('哪些千万别动')]:at.keys.length>1?[T('先处理哪个最划算'),T('哪些删了会后悔'),T('哪些删了还会长回来')]:at.q.id?[T('卸载了我的数据还在吗'),T('不卸载能让它变小吗'),T('不用它有什么影响')]:
-      n&&n.can==='no'?[T('为什么不能删'),T('能让它变小吗'),T('能搬到别的盘吗')]:n&&n.can==='yes'?[T('删了还会长回来吗'),T('具体怎么删'),T('为什么会占这么大')]:[T('怎么判断要不要留'),T('删了会丢东西吗'),T('能搬到别的盘吗')];
+      n&&n.can==='no'?[T('为什么不能删'),T('能让它变小吗'),!unix&&T('能搬到别的盘吗')]:n&&n.can==='yes'?[T('删了还会长回来吗'),T('具体怎么删'),T('为什么会占这么大')]:[T('怎么判断要不要留'),T('删了会丢东西吗'),!unix&&T('能搬到别的盘吗')];
     return l.filter(q=>!t.turns.some(x=>x.q===q));
   },
   draw(down){
@@ -1172,7 +1182,7 @@ function drawSet(){
 /* ---- 刷新 ---- */
 const wide=matchMedia('(prefers-color-scheme:dark)');
 function look(){const d=S&&S.look==='dark'||(!S||S.look!=='light')&&wide.matches;document.documentElement.dataset.look=d?'dark':'light';
-  const c=getComputedStyle(document.documentElement);window.chrome?.webview?.postMessage('lang '+(en?'en':'zh'));window.chrome?.webview?.postMessage('look '+(d?'1 ':'0 ')+c.getPropertyValue('--rail').trim()+' '+c.getPropertyValue('--ink').trim())}
+  const c=getComputedStyle(document.documentElement);for(const w of [window.chrome?.webview,window.webkit?.messageHandlers?.cbill])if(w){w.postMessage('lang '+(en?'en':'zh'));w.postMessage('look '+(d?'1 ':'0 ')+c.getPropertyValue('--rail').trim()+' '+c.getPropertyValue('--ink').trim())}}
 wide.onchange=look;
 function paint(){
   if(!S)return;const run=S.phase==='run';

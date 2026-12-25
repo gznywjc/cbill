@@ -20,12 +20,16 @@ func addEnglish(m map[string]string) {
 }
 
 func tr(zh string) string {
-	if english.Load() {
+	s, en := zh, english.Load()
+	if en {
 		if e, ok := inEnglish[zh]; ok {
-			return e
+			s = e
 		}
 	}
-	return zh
+	if say != nil {
+		return say.of(zh, s, en)
+	}
+	return s
 }
 
 // 设置里选的是哪种；跟随系统时，系统是中文就用中文，别的都用英文

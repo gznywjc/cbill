@@ -130,9 +130,9 @@ func (n AINote) said() string {
 
 // 这一次要发出去的全部内容。你一句我一句轮着来，有的模型不认连着两句都是同一个人说的
 func (a *AI) script(key string, keys []string, about, q string) []aiMsg {
-	role, head, ask := aiTalkRole, "资料：\n", tr("\n问题：")
+	role, head, ask := tr(aiTalkRole), "资料：\n", tr("\n问题：")
 	if english.Load() {
-		role, head = aiTalkRoleEnglish, "Information:\n"
+		role, head = sayEnglish(aiTalkRoleEnglish), "Information:\n"
 	}
 	l := []aiMsg{{"system", role}, {"user", head + about}}
 	add := func(who, s string) {

@@ -348,9 +348,9 @@ const aiFormat = `
 
 // 一次问一批，每样东西回一条
 func (a *AI) Ask(keys, texts []string) (map[string]AINote, error) {
-	role := aiRole + aiFormat
+	role := tr(aiRole) + aiFormat
 	if english.Load() {
-		role = aiRoleEnglish + aiFormatEnglish
+		role = sayEnglish(aiRoleEnglish) + aiFormatEnglish
 	}
 	var b strings.Builder
 	for i, t := range texts {
@@ -445,7 +445,7 @@ func (d *Desk) material(paths []string, id string) (keys, texts []string, err er
 		l, _ := d.Softs()
 		for _, s := range l {
 			if s.ID == id {
-				return []string{"app:" + s.Name}, []string{d.aboutSoft(s)}, nil
+				return []string{"app:" + s.Name}, []string{showPath(d.aboutSoft(s))}, nil
 			}
 		}
 		return nil, nil, errors.New(tr("没找到这个软件"))
@@ -458,7 +458,7 @@ func (d *Desk) material(paths []string, id string) (keys, texts []string, err er
 			continue
 		}
 		if t := d.about(p, len(paths) == 1); t != "" {
-			keys, texts = append(keys, low(p)), append(texts, t)
+			keys, texts = append(keys, low(p)), append(texts, showPath(t))
 		}
 	}
 	if len(keys) == 0 {

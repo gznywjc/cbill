@@ -83,7 +83,7 @@ func TestEverythingHasEnglish(t *testing.T) {
 			t.Errorf("界面脚本第 %d 行有没包 T() 的中文：%s", i, cjk.FindString(l))
 		}
 	}
-	if s := func() string { english.Store(true); defer english.Store(false); return pageNow() }(); !strings.Contains(s, `<html lang="en">`) || !strings.Contains(s, "C Drive Ledger") {
+	if s := func() string { english.Store(true); defer english.Store(false); return pageNow() }(); !strings.Contains(s, `<html lang="en"`) || !strings.Contains(s, "C Drive Ledger") {
 		t.Error("英文页面没有生效")
 	}
 	verb := regexp.MustCompile(`%[a-z]`)

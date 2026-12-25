@@ -668,7 +668,7 @@ func (m *Mover) State() MoveState {
 	return m.st
 }
 
-func (m *Mover) Busy() bool { return m.State().Busy }
+func (m *Mover) Busy() bool { return m != nil && m.State().Busy }
 
 func (m *Mover) set(f func(*MoveState)) { m.mu.Lock(); f(&m.st); m.mu.Unlock() }
 

@@ -1,0 +1,370 @@
+package main
+
+/*
+#cgo CFLAGS: -fobjc-arc -mmacosx-version-min=12.0 -Wno-deprecated-declarations
+#cgo LDFLAGS: -mmacosx-version-min=12.0 -framework Cocoa -framework WebKit -framework CoreServices -framework SystemConfiguration -framework UniformTypeIdentifiers -framework UserNotifications
+#include "mac_darwin.h"
+*/
+import "C"
+
+import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+	"unsafe"
+)
+
+// Mac 上和系统打交道的零碎事。真正调用系统的在 mac_darwin.m
+
+const thisSystem = onMac
+
+func take(p *C.char) string {
+	if p == nil {
+		return ""
+	}
+	defer C.free(unsafe.Pointer(p))
+	return C.GoString(p)
+}
+
+func give(s string) (*C.char, func()) {
+	p := C.CString(s)
+	return p, func() { C.free(unsafe.Pointer(p)) }
+}
+
+func systemChinese() bool { return strings.HasPrefix(take(C.mac_lang()), "zh") }
+
+func systemDark() bool { return C.mac_dark() != 0 }
+
+func homeDir() string {
+	h, _ := os.UserHomeDir()
+	if p, err := filepath.EvalSymlinks(h); err == nil {
+		return p
+	}
+	return h
+}
+
+var dataAt string // 自测时换到别处，不碰真的账本
+
+func dataDir() string {
+	if dataAt != "" {
+		return dataAt
+	}
+	return filepath.Join(homeDir(), "Library/Application Support/CBill")
+}
+
+// ---------- 哪些算“这块硬盘” ----------
+
+var ourVol struct {
+	once sync.Once
+	dev  [2]uint64
+}
+
+// 系统和你的文件在同一块硬盘的两个分卷里，合起来就是访达里看到的那一个
+func ourDisk(dev uint64) bool {
+	ourVol.once.Do(func() {
+		C.mac_quiet()
+		for i, p := range []string{"/", "/System/Volumes/Data"} {
+			var st syscall.Stat_t
+			if syscall.Stat(p, &st) == nil {
+				ourVol.dev[i] = uint64(st.Dev)
+			}
+		}
+	})
+	return dev == ourVol.dev[0] || dev == ourVol.dev[1]
+}
+
+func skipDir(p string) bool {
+	switch p {
+	case "/System/Volumes", "/Volumes", "/dev", "/net", "/home", "/.vol", "/.Trashes", "/.Spotlight-V100", "/.fseventsd":
+		return true
+	}
+	return hidden(p)
+}
+
+func diskSpace() (free, total int64, err error) {
+	var s syscall.Statfs_t
+	if err = syscall.Statfs("/System/Volumes/Data", &s); err != nil {
+		if err = syscall.Statfs("/", &s); err != nil {
+			return
+		}
+	}
+	return int64(s.Bavail) * int64(s.Bsize), int64(s.Blocks) * int64(s.Bsize), nil
+}
+
+func memUse() int64 { return int64(C.mac_footprint()) }
+
+// ---------- 能不能看整个硬盘 ----------
+
+var full struct {
+	ok atomic.Bool
+	at atomic.Int64
+}
+
+// macOS 要你亲手在系统设置里允许“完全磁盘访问权限”。这个文件只有允许了才打得开，拿它来试
+func allowed() bool {
+	if full.ok.Load() {
+		return true
+	}
+	if now := time.Now().Unix(); now-full.at.Load() >= 3 {
+		full.at.Store(now)
+		if f, err := os.Open("/Library/Application Support/com.apple.TCC/TCC.db"); err == nil {
+			f.Close()
+			full.ok.Store(true)
+		}
+	}
+	return full.ok.Load()
+}
+
+var guarded = []string{"/Desktop", "/Documents", "/Downloads", "/.Trash", "/Library/Mobile Documents", "/Library/CloudStorage", "/Library/Containers", "/Library/Group Containers", "/Library/Mail", "/Library/Messages", "/Library/Safari", "/Library/Calendars", "/Library/Reminders", "/Library/Accounts",
+	"/Library/Application Support/AddressBook", "/Library/Application Support/CallHistoryDB", "/Library/Application Support/com.apple.TCC", "/Library/Application Support/MobileSync", "/Library/Application Support/Knowledge", "/Library/Metadata/CoreSpotlight", "/Library/Suggestions", "/Library/IdentityServices", "/Library/HomeKit", "/Library/Biome",
+	"/Pictures/Photos Library.photoslibrary", "/Library/Photos", "/Music/Music", "/Movies/TV"}
+
+// 没允许之前，一碰这些地方 macOS 就会一个接一个地弹窗来问。先绕开，在界面上说清楚
+func hidden(p string) bool {
+	h := homeDirOnce()
+	in, mine := strings.CutPrefix(p, h+"/")
+	if !mine || full.ok.Load() {
+		return false
+	}
+	in = "/" + in
+	for _, g := range guarded {
+		if in == g || strings.HasPrefix(in, g+"/") {
+			return !allowed()
+		}
+	}
+	return false
+}
+
+var homeDirOnce = sync.OnceValue(homeDir)
+
+func askAccess() error {
+	exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").Run()
+	return errors.New(tr("在打开的那一页里，把“硬盘账本”打开。macOS 可能会说要重新打开它，照做就行"))
+}
+
+func watchPartly() bool { return false }
+
+func askSize(string) bool { return false }
+
+// ---------- AI 密钥和代理 ----------
+
+// 用一把随机的钥匙加密，钥匙放在 macOS 的钥匙串里
+var keychain struct {
+	mu  sync.Mutex
+	key []byte
+}
+
+const keyName = "io.github.gznywjc.cbill"
+
+func boxKey(make bool) (cipher.AEAD, error) {
+	keychain.mu.Lock()
+	defer keychain.mu.Unlock()
+	if keychain.key == nil {
+		o, err := ask(10*time.Second, "/usr/bin/security", "find-generic-password", "-a", "cbill", "-s", keyName, "-w")
+		k, _ := hex.DecodeString(strings.TrimSpace(o))
+		if err != nil || len(k) != 32 {
+			if !make {
+				return nil, errors.New(tr("钥匙串里没有找到钥匙，请重新填一次密钥"))
+			}
+			k = append([]byte(nil), bytes.Repeat([]byte{0}, 32)...)
+			rand.Read(k)
+			c := exec.Command("/usr/bin/security", "-i") // 从标准输入说，不在命令行里露出来
+			c.Stdin = strings.NewReader("add-generic-password -U -a cbill -s " + keyName + " -l \"Disk Ledger\" -w " + hex.EncodeToString(k) + "\n")
+			if c.Run() != nil {
+				return nil, errors.New(tr("钥匙串打不开，密钥没有存"))
+			}
+		}
+		keychain.key = k
+	}
+	b, err := aes.NewCipher(keychain.key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCM(b)
+}
+
+func seal(b []byte) ([]byte, error) {
+	g, err := boxKey(true)
+	if err != nil {
+		return nil, err
+	}
+	n := make([]byte, g.NonceSize())
+	rand.Read(n)
+	return g.Seal(n, n, b, nil), nil
+}
+
+func unseal(b []byte) ([]byte, error) {
+	g, err := boxKey(false)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) < g.NonceSize() {
+		return nil, errors.New("坏了")
+	}
+	return g.Open(nil, b[:g.NonceSize()], b[g.NonceSize():], nil)
+}
+
+func forgetKey() {
+	ask(5*time.Second, "/usr/bin/security", "delete-generic-password", "-a", "cbill", "-s", keyName)
+}
+
+// 跟随系统设置里的代理；本机和局域网地址不走代理
+func systemProxy(r *http.Request) (*url.URL, error) {
+	h := r.URL.Hostname()
+	if ip := net.ParseIP(h); h == "localhost" || ip != nil && (ip.IsLoopback() || ip.IsPrivate()) {
+		return nil, nil
+	}
+	var p struct {
+		HTTPSEnable, HTTPSPort, SOCKSEnable, SOCKSPort int
+		HTTPSProxy, SOCKSProxy                         string
+		ExceptionsList                                 []string
+	}
+	json.Unmarshal([]byte(take(C.mac_proxy())), &p)
+	for _, x := range p.ExceptionsList {
+		if x = strings.ToLower(x); x == strings.ToLower(h) || strings.HasPrefix(x, "*") && strings.HasSuffix(strings.ToLower(h), x[1:]) {
+			return nil, nil
+		}
+	}
+	switch {
+	case p.HTTPSEnable == 1 && p.HTTPSProxy != "":
+		return &url.URL{Scheme: "http", Host: net.JoinHostPort(p.HTTPSProxy, strconv.Itoa(p.HTTPSPort))}, nil
+	case p.SOCKSEnable == 1 && p.SOCKSProxy != "":
+		return &url.URL{Scheme: "socks5", Host: net.JoinHostPort(p.SOCKSProxy, strconv.Itoa(p.SOCKSPort))}, nil
+	}
+	return http.ProxyFromEnvironment(r)
+}
+
+// ---------- 开机自动开始记 ----------
+
+func autoFile() string {
+	return filepath.Join(homeDir(), "Library/LaunchAgents", keyName+".plist")
+}
+
+func autoOn() bool { _, err := os.Stat(autoFile()); return err == nil }
+
+func setAuto(on bool, app string) error {
+	if !on {
+		if err := os.Remove(autoFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errors.New(tr("关不掉开机启动"))
+		}
+		return nil
+	}
+	var exe bytes.Buffer
+	for _, r := range exeIn(app) {
+		switch r {
+		case '&':
+			exe.WriteString("&amp;")
+		case '<':
+			exe.WriteString("&lt;")
+		default:
+			exe.WriteRune(r)
+		}
+	}
+	os.MkdirAll(filepath.Dir(autoFile()), 0o755)
+	if os.WriteFile(autoFile(), []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+	<key>Label</key><string>`+keyName+`</string>
+	<key>ProgramArguments</key><array><string>`+exe.String()+`</string><string>-background</string></array>
+	<key>RunAtLoad</key><true/>
+	<key>LimitLoadToSessionType</key><string>Aqua</string>
+	<key>ProcessType</key><string>Interactive</string>
+	<key>AssociatedBundleIdentifiers</key><string>`+keyName+`</string>
+</dict></plist>
+`), 0o644) != nil {
+		return errors.New(tr("没能打开开机启动"))
+	}
+	return nil
+}
+
+// ---------- 进程 ----------
+
+type openApp struct{ ID, Name, Exe string }
+
+func openList() (l []openApp) {
+	json.Unmarshal([]byte(take(C.mac_running())), &l)
+	return
+}
+
+func openApps() map[string]bool {
+	out := map[string]bool{}
+	for _, a := range openList() {
+		for _, k := range []string{a.ID, a.Name, a.Exe} {
+			if k != "" {
+				out[strings.ToLower(k)] = true
+			}
+		}
+	}
+	return out
+}
+
+func running(names []string) string {
+	open := openApps()
+	for _, n := range names {
+		if open[n] {
+			return n
+		}
+	}
+	return ""
+}
+
+// 程序的位置 → 软件的名字：/Applications/Slack.app/Contents/… → Slack
+func appOf(exe string) string {
+	if i := strings.Index(exe, ".app/"); i > 0 {
+		return filepath.Base(exe[:i])
+	}
+	return filepath.Base(exe)
+}
+
+// macOS 不告诉普通软件是谁写的。退一步：看刚改过的那个文件，现在是谁开着
+func holderOf(dir string) string {
+	d, err := os.Open(dir)
+	if err != nil {
+		return ""
+	}
+	l, _ := d.ReadDir(3000)
+	d.Close()
+	file, last := "", time.Now().Add(-90*time.Second)
+	for _, e := range l {
+		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() && fi.ModTime().After(last) {
+			file, last = e.Name(), fi.ModTime()
+		}
+	}
+	if file == "" {
+		return ""
+	}
+	p, free := give(under(dir, file))
+	defer free()
+	var pids [64]C.int
+	n := int(C.mac_pids(p, &pids[0], 64))
+	for _, pid := range pids[:n] {
+		if int(pid) == os.Getpid() {
+			continue
+		}
+		if x := cutName(appOf(take(C.mac_pidpath(pid)))); x != "" && x != "." && !has("mds mds_stores mdworker_shared mdworker fseventsd QuickLookUIService quicklookd", x) { // 这些是来看的，不是来写的
+			return x
+		}
+	}
+	return ""
+}
+
+func watchMore(*Tree)        {}
+func watchNew(*Tree, string) {}
+func watchHelper()           {}
+func allowHelper() error     { return nil }

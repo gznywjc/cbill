@@ -116,6 +116,9 @@ func Program(who string) string {
 	if n, ok := programs[strings.ToLower(who)]; ok {
 		return tr(n)
 	}
+	if posix() {
+		return programUnix(who)
+	}
 	if n, ok := strings.CutPrefix(who, "进程 "); ok {
 		return tr("进程 ") + n
 	}

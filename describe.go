@@ -164,6 +164,8 @@ func DescribeFile(n Node, a Around) Note {
 		d.Desc = tr("程序：") + a.Product
 	case ok:
 		d.Desc = tr(info.label)
+	case posix() && n.Name[:1] == "." && strings.Count(n.Name, ".") == 1: // .bashrc .zsh_history
+		d.Desc = tr("命令行或软件的设置")
 	case ext(n.Name) == "":
 		d.Desc, d.Unsure = tr("没有标明类型的文件"), true
 	default:
@@ -239,6 +241,9 @@ func DescribeFolder(n Node, m *Mix, a Around) Note {
 	var d Note
 	if h := hub(n.Name); h != "" {
 		return Note{Desc: h, Hint: tr("不用了可以删，再用会重新下载。")}
+	}
+	if s := packed[ext(n.Name)]; s != "" && posix() {
+		return Note{Desc: tr(s)}
 	}
 	if s, ok := folderNames[strings.ToLower(n.Name)]; ok {
 		d.Desc = tr(s)
@@ -379,6 +384,9 @@ func GuardOf(p, home string, installed func(string) bool) Guard {
 }
 
 func guardPlace(p, home string) Guard {
+	if posix() {
+		return guardUnix(p, home)
+	}
 	low := strings.ToLower(strings.TrimRight(p, `\`))
 	h := strings.ToLower(strings.TrimRight(home, `\`))
 	parts := strings.Split(low, `\`)

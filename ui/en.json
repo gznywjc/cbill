@@ -365,5 +365,7 @@
 "卸载了我的数据还在吗": "Do I keep my data if I uninstall",
 "能让它变小吗": "Can it be made smaller",
 "软件": "App",
-"停": "Stop"
+"停": "Stop",
+  "有些地方没权限看，还没算进来，比如微信、邮件、照片。": "Some places can't be read yet and aren't counted, such as Mail, Messages and Photos.",
+  "去允许": "Allow access"
 }

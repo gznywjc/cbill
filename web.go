@@ -28,11 +28,16 @@ var page string
 var pageEnglish string
 
 func pageNow() string {
-	if !english.Load() {
-		return page
+	s, table, en := page, pageEnglish, english.Load()
+	if say != nil {
+		s, table = say.page(s, table, en)
 	}
-	s := strings.Replace(page, `<html lang="zh-CN">`, `<html lang="en">`, 1)
-	return strings.Replace(s, "{/*EN*/}", strings.ReplaceAll(pageEnglish, "</", `<\/`), 1)
+	s = strings.Replace(s, `data-os="windows"`, `data-os="`+sysKind+`"`, 1)
+	if !en {
+		return s
+	}
+	s = strings.Replace(s, `<html lang="zh-CN"`, `<html lang="en"`, 1)
+	return strings.Replace(s, "{/*EN*/}", strings.ReplaceAll(table, "</", `<\/`), 1)
 }
 
 type Self struct {
@@ -86,6 +91,8 @@ type State struct {
 	Home   string      `json:"home"`
 	Ver    string      `json:"ver"`
 	Error  string      `json:"error,omitempty"`
+	Shut   bool        `json:"shut,omitempty"` // Mac：还没允许看整个硬盘，有些地方没算进来
+	Part   string      `json:"part,omitempty"` // Linux：没拿到权限，只看得到一部分变化。写的是原因
 }
 
 type LiveEvent struct {
@@ -213,7 +220,7 @@ func (w *Web) guard(host string) http.Handler {
 		l, busy := d.Softs()
 		var said int64 // Windows 的应用列表里写着的大小，加起来有多少
 		for _, s := range l {
-			if s.Store {
+			if s.Store || posix() {
 				said += max(0, s.Size)
 			} else {
 				said += s.guess
@@ -267,6 +274,12 @@ func (w *Web) guard(host string) http.Handler {
 		return nil
 	})
 	act("/api/met", func(ask) error { w.host.Met(); return nil })
+	act("/api/allow", func(ask) error { // Mac：打开系统设置里“完全磁盘访问权限”那一页。只有苹果的这个地方能给
+		if h, ok := w.host.(interface{ Allow() error }); ok {
+			return h.Allow()
+		}
+		return nil
+	})
 	act("/api/notify", func(a ask) error { w.host.SetNotify(a.On); return nil })
 	act("/api/lang", func(a ask) error {
 		if a.Lang != "zh" && a.Lang != "en" {

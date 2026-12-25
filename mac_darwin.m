@@ -1,0 +1,425 @@
+// Mac 上和系统打交道的部分：窗口、菜单栏图标、废纸篓、图标、监听文件夹变化。
+// 只做最薄的一层，道理都在 Go 那边。
+
+#import <Cocoa/Cocoa.h>
+#import <CoreServices/CoreServices.h>
+#import <SystemConfiguration/SystemConfiguration.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <UserNotifications/UserNotifications.h>
+#import <WebKit/WebKit.h>
+#include <libproc.h>
+#include <mach/mach.h>
+#include <sys/resource.h>
+#include <sys/xattr.h>
+
+#include "_cgo_export.h"
+#include "mac_darwin.h"
+
+static char *dup(NSString *s) { return s ? strdup(s.UTF8String ?: "") : NULL; }
+static NSString *str(const char *s) { return s ? [NSString stringWithUTF8String:s] ?: @"" : @""; }
+static char *json(id v) {
+	NSData *d = [NSJSONSerialization dataWithJSONObject:v options:0 error:nil];
+	return d ? strndup(d.bytes, d.length) : NULL;
+}
+
+// ---------- 问系统 ----------
+
+char *mac_lang(void) {
+	@autoreleasepool { return dup(NSLocale.preferredLanguages.firstObject ?: @""); }
+}
+
+char *mac_app(const char *path) {
+	@autoreleasepool {
+		NSString *p = str(path);
+		NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[p stringByAppendingPathComponent:@"Contents/Info.plist"]];
+		if (!info) // iPhone 上的软件装到 Mac 上，外面包了一层
+			info = [NSBundle bundleWithPath:p].infoDictionary;
+		NSMutableDictionary *o = [NSMutableDictionary dictionary];
+		id v;
+		if ([(v = info[@"CFBundleIdentifier"]) isKindOfClass:NSString.class])
+			o[@"id"] = v;
+		if ([(v = info[@"CFBundleShortVersionString"]) isKindOfClass:NSString.class])
+			o[@"ver"] = v;
+		NSString *name = [NSFileManager.defaultManager displayNameAtPath:p];
+		o[@"name"] = [name hasSuffix:@".app"] ? name.stringByDeletingPathExtension : name;
+		MDItemRef m = MDItemCreateWithURL(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:p]);
+		if (m) {
+			NSDate *d = CFBridgingRelease(MDItemCopyAttribute(m, kMDItemLastUsedDate));
+			if ([d isKindOfClass:NSDate.class])
+				o[@"used"] = @((long long)d.timeIntervalSince1970);
+			CFRelease(m);
+		}
+		return json(o);
+	}
+}
+
+char *mac_running(void) {
+	@autoreleasepool {
+		NSMutableArray *l = [NSMutableArray array];
+		for (NSRunningApplication *a in NSWorkspace.sharedWorkspace.runningApplications)
+			[l addObject:@{@"id" : a.bundleIdentifier ?: @"", @"name" : a.localizedName ?: @"", @"exe" : a.executableURL.lastPathComponent ?: @""}];
+		return json(l);
+	}
+}
+
+char *mac_trash(const char *path, char **err) {
+	@autoreleasepool {
+		NSURL *to = nil;
+		NSError *e = nil;
+		if ([NSFileManager.defaultManager trashItemAtURL:[NSURL fileURLWithPath:str(path)] resultingItemURL:&to error:&e])
+			return dup(to.path ?: @"");
+		*err = dup([NSString stringWithFormat:@"%ld %@", (long)e.code, e.localizedDescription ?: @""]);
+		return NULL;
+	}
+}
+
+void *mac_icon(int kind, const char *what, int *len) {
+	@autoreleasepool {
+		NSImage *i = nil;
+		if (kind == 'p')
+			i = [NSWorkspace.sharedWorkspace iconForFile:str(what)];
+		else if (kind == 'd')
+			i = [NSWorkspace.sharedWorkspace iconForContentType:UTTypeFolder];
+		else
+			i = [NSWorkspace.sharedWorkspace iconForContentType:[UTType typeWithFilenameExtension:str(what)] ?: UTTypeData];
+		if (!i)
+			return NULL;
+		const int px = 64;
+		NSBitmapImageRep *r = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:px pixelsHigh:px bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace bytesPerRow:0 bitsPerPixel:0];
+		[NSGraphicsContext saveGraphicsState];
+		NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithBitmapImageRep:r];
+		NSGraphicsContext.currentContext.imageInterpolation = NSImageInterpolationHigh;
+		[i drawInRect:NSMakeRect(0, 0, px, px) fromRect:NSZeroRect operation:NSCompositingOperationCopy fraction:1];
+		[NSGraphicsContext restoreGraphicsState];
+		NSData *d = [r representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+		if (!d.length)
+			return NULL;
+		void *b = malloc(d.length);
+		memcpy(b, d.bytes, d.length);
+		*len = (int)d.length;
+		return b;
+	}
+}
+
+// 从哪个网站下载的：浏览器会在文件上记一笔
+char *mac_from(const char *path) {
+	@autoreleasepool {
+		const char *k = "com.apple.metadata:kMDItemWhereFroms";
+		ssize_t n = getxattr(path, k, NULL, 0, 0, XATTR_NOFOLLOW);
+		if (n <= 0 || n > 1 << 16)
+			return NULL;
+		NSMutableData *d = [NSMutableData dataWithLength:n];
+		n = getxattr(path, k, d.mutableBytes, n, 0, XATTR_NOFOLLOW);
+		if (n <= 0)
+			return NULL;
+		id l = [NSPropertyListSerialization propertyListWithData:d options:0 format:nil error:nil];
+		return [l isKindOfClass:NSArray.class] && [NSJSONSerialization isValidJSONObject:l] ? json(l) : NULL;
+	}
+}
+
+void mac_reveal(const char *path) {
+	NSString *p = str(path);
+	dispatch_async(dispatch_get_main_queue(), ^{ [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:p] ]]; });
+}
+
+int mac_open(const char *url) {
+	@autoreleasepool { return [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:str(url)]]; }
+}
+
+int mac_dark(void) {
+	@autoreleasepool { return [[NSUserDefaults.standardUserDefaults stringForKey:@"AppleInterfaceStyle"] isEqualToString:@"Dark"]; }
+}
+
+char *mac_proxy(void) {
+	@autoreleasepool {
+		NSDictionary *d = CFBridgingRelease(SCDynamicStoreCopyProxies(NULL));
+		NSMutableDictionary *o = [NSMutableDictionary dictionary];
+		for (NSString *k in @[ @"HTTPSEnable", @"HTTPSProxy", @"HTTPSPort", @"SOCKSEnable", @"SOCKSProxy", @"SOCKSPort", @"ExceptionsList" ])
+			if (d[k])
+				o[k] = d[k];
+		return json(o);
+	}
+}
+
+// ---------- 监听 ----------
+
+static void on_events(ConstFSEventStreamRef s, void *info, size_t n, void *paths, const FSEventStreamEventFlags *flags, const FSEventStreamEventId *ids) {
+	char **p = paths;
+	for (size_t i = 0; i < n; i++)
+		goChange(p[i], (flags[i] & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)) != 0);
+}
+
+int mac_watch(void) {
+	@autoreleasepool {
+		FSEventStreamRef s = FSEventStreamCreate(NULL, on_events, NULL, (__bridge CFArrayRef) @[ @"/" ], kFSEventStreamEventIdSinceNow, 1.0, kFSEventStreamCreateFlagNone);
+		if (!s)
+			return 0;
+		FSEventStreamSetDispatchQueue(s, dispatch_queue_create("cbill.watch", DISPATCH_QUEUE_SERIAL));
+		return FSEventStreamStart(s);
+	}
+}
+
+int mac_pids(const char *path, int *pids, int max) {
+	int n = proc_listpidspath(PROC_ALL_PIDS, 0, path, PROC_LISTPIDSPATH_EXCLUDE_EVTONLY, pids, max * (int)sizeof(int));
+	return n > 0 ? n / (int)sizeof(int) : 0;
+}
+
+char *mac_pidpath(int pid) {
+	char b[PROC_PIDPATHINFO_MAXSIZE];
+	return proc_pidpath(pid, b, sizeof b) > 0 ? strdup(b) : NULL;
+}
+
+long long mac_footprint(void) {
+	task_vm_info_data_t i;
+	mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+	return task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&i, &n) == KERN_SUCCESS ? (long long)i.phys_footprint : 0;
+}
+
+// 只看名字和大小，不许因为我们看了一眼，就把网盘里还没下载的东西拉下来；硬盘忙的时候让别人先用
+void mac_quiet(void) {
+	setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF);
+	setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS, IOPOL_UTILITY);
+}
+
+// ---------- 窗口和菜单栏 ----------
+
+@interface CBillView : WKWebView
+@end
+@implementation CBillView
+- (void)willOpenMenu:(NSMenu *)menu withEvent:(NSEvent *)event {
+	for (NSMenuItem *i in menu.itemArray.copy) // 只留复制、粘贴这些
+		if ([i.identifier isEqualToString:@"WKMenuItemIdentifierReload"] || [i.identifier isEqualToString:@"WKMenuItemIdentifierInspectElement"] || [i.identifier isEqualToString:@"WKMenuItemIdentifierGoBack"])
+			[menu removeItem:i];
+}
+@end
+
+@interface CBill : NSObject <NSApplicationDelegate, NSWindowDelegate, WKNavigationDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate>
+@property(strong) NSWindow *win;
+@property(strong) CBillView *web;
+@property(strong) NSStatusItem *bar;
+@property(strong) NSMenuItem *line1, *line2, *open, *quit;
+@property(copy) NSString *origin, *tip;
+@property(strong) NSDictionary *words;
+@end
+
+static CBill *me;
+
+static NSColor *hex(NSString *s) {
+	unsigned v = 0;
+	if (s.length != 7 || ![[NSScanner scannerWithString:[s substringFromIndex:1]] scanHexInt:&v])
+		return nil;
+	return [NSColor colorWithSRGBRed:(v >> 16 & 255) / 255.0 green:(v >> 8 & 255) / 255.0 blue:(v & 255) / 255.0 alpha:1];
+}
+
+@implementation CBill
+
+- (NSString *)word:(NSString *)k { return self.words[k] ?: k; }
+
+- (void)applicationDidFinishLaunching:(NSNotification *)n {
+	self.bar = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+	NSImage *i = [NSImage imageWithSystemSymbolName:@"internaldrive" accessibilityDescription:@"Disk Ledger"];
+	i.template = YES;
+	self.bar.button.image = i;
+	NSMenu *m = [NSMenu new];
+	m.autoenablesItems = NO;
+	self.line1 = [m addItemWithTitle:@"" action:nil keyEquivalent:@""];
+	self.line2 = [m addItemWithTitle:@"" action:nil keyEquivalent:@""];
+	self.line1.enabled = self.line2.enabled = NO;
+	[m addItem:NSMenuItem.separatorItem];
+	self.open = [m addItemWithTitle:@"" action:@selector(show:) keyEquivalent:@""];
+	self.quit = [m addItemWithTitle:@"" action:@selector(leave:) keyEquivalent:@""];
+	self.open.target = self.quit.target = self;
+	self.bar.menu = m;
+	[self name];
+	if (NSBundle.mainBundle.bundleIdentifier) // 不在 .app 里跑的时候，用不了通知
+		UNUserNotificationCenter.currentNotificationCenter.delegate = self;
+	goMenu(0);
+}
+
+// 换语言时重新写一遍
+- (void)name {
+	self.open.title = [self word:@"open"];
+	self.quit.title = [self word:@"quit"];
+	NSArray<NSString *> *l = [self.tip componentsSeparatedByString:@"\n"];
+	self.line1.title = l.count > 0 ? l[0] : @"";
+	self.line2.title = l.count > 1 ? l[1] : @"";
+	self.line1.hidden = self.line2.hidden = l.count < 2;
+	self.bar.button.toolTip = self.tip ?: [self word:@"name"];
+	self.win.title = [self word:@"name"];
+
+	NSMenu *top = [NSMenu new];
+	NSMenu *(^add)(NSString *) = ^(NSString *title) {
+		NSMenu *s = [[NSMenu alloc] initWithTitle:title];
+		[top addItemWithTitle:title action:nil keyEquivalent:@""].submenu = s;
+		return s;
+	};
+	NSMenu *a = add([self word:@"name"]);
+	[a addItemWithTitle:[self word:@"hide"] action:@selector(hide:) keyEquivalent:@"h"];
+	[a addItem:NSMenuItem.separatorItem];
+	[a addItemWithTitle:[self word:@"quit"] action:@selector(leave:) keyEquivalent:@"q"].target = self;
+	NSMenu *e = add([self word:@"edit"]);
+	[e addItemWithTitle:[self word:@"undo"] action:@selector(undo:) keyEquivalent:@"z"];
+	[e addItem:NSMenuItem.separatorItem];
+	[e addItemWithTitle:[self word:@"cut"] action:@selector(cut:) keyEquivalent:@"x"];
+	[e addItemWithTitle:[self word:@"copy"] action:@selector(copy:) keyEquivalent:@"c"];
+	[e addItemWithTitle:[self word:@"paste"] action:@selector(paste:) keyEquivalent:@"v"];
+	[e addItemWithTitle:[self word:@"all"] action:@selector(selectAll:) keyEquivalent:@"a"];
+	NSMenu *w = add([self word:@"window"]);
+	[w addItemWithTitle:[self word:@"min"] action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+	[w addItemWithTitle:[self word:@"close"] action:@selector(performClose:) keyEquivalent:@"w"];
+	NSApp.mainMenu = top;
+	NSApp.windowsMenu = w;
+}
+
+- (void)show:(id)x { goMenu(1); }
+- (void)leave:(id)x { goMenu(2); }
+
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)app hasVisibleWindows:(BOOL)v {
+	goMenu(1);
+	return NO;
+}
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app { // 关机、注销：先存盘
+	goMenu(3);
+	return NSTerminateNow;
+}
+
+- (void)openAt:(NSString *)url dark:(BOOL)dark {
+	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+	if (self.win) {
+		[self.win deminiaturize:nil];
+		[self.win makeKeyAndOrderFront:nil];
+		[NSApp activateIgnoringOtherApps:YES];
+		return;
+	}
+	NSURL *u = [NSURL URLWithString:url];
+	self.origin = [NSString stringWithFormat:@"%@://%@:%@/", u.scheme, u.host, u.port];
+	self.win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1200, 800) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];
+	self.win.releasedWhenClosed = NO;
+	self.win.delegate = self;
+	self.win.titlebarAppearsTransparent = YES;
+	self.win.contentMinSize = NSMakeSize(900, 600);
+	self.win.tabbingMode = NSWindowTabbingModeDisallowed;
+	self.win.title = [self word:@"name"];
+	[self paint:dark rail:nil];
+	WKWebViewConfiguration *c = [WKWebViewConfiguration new];
+	c.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore; // 页面什么都不留在硬盘上
+	[c.userContentController addScriptMessageHandler:self name:@"cbill"];
+	self.web = [[CBillView alloc] initWithFrame:self.win.contentView.bounds configuration:c];
+	self.web.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+	self.web.navigationDelegate = self;
+	self.web.underPageBackgroundColor = self.win.backgroundColor;
+	[self.web setValue:@NO forKey:@"drawsBackground"];
+	[self.win.contentView addSubview:self.web];
+	[self.web loadRequest:[NSURLRequest requestWithURL:u]];
+	[self.win center];
+	[self.win setFrameAutosaveName:@"cbill"];
+	[self.win makeKeyAndOrderFront:nil];
+	[self.win makeFirstResponder:self.web];
+	[NSApp activateIgnoringOtherApps:YES];
+}
+
+- (void)paint:(BOOL)dark rail:(NSColor *)c {
+	self.win.appearance = [NSAppearance appearanceNamed:dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua];
+	self.win.backgroundColor = c ?: [NSColor colorWithSRGBRed:dark ? .085 : .89 green:dark ? .1 : .91 blue:dark ? .095 : .895 alpha:1];
+}
+
+- (void)windowWillClose:(NSNotification *)n {
+	[self.web.configuration.userContentController removeScriptMessageHandlerForName:@"cbill"];
+	[self.web stopLoading];
+	[self.web removeFromSuperview];
+	self.web = nil; // 页面那个进程跟着没了，内存还回去
+	self.win.delegate = nil;
+	self.win = nil;
+	[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+	goClosed();
+}
+
+- (void)userContentController:(WKUserContentController *)u didReceiveScriptMessage:(WKScriptMessage *)m {
+	if (![m.body isKindOfClass:NSString.class])
+		return;
+	NSArray<NSString *> *p = [m.body componentsSeparatedByString:@" "];
+	if ([p[0] isEqualToString:@"look"] && p.count > 2)
+		[self paint:[p[1] isEqualToString:@"1"] rail:hex(p[2])];
+}
+
+// 只许待在自己这一页
+- (void)webView:(WKWebView *)v decidePolicyForNavigationAction:(WKNavigationAction *)a decisionHandler:(void (^)(WKNavigationActionPolicy))done {
+	done([a.request.URL.absoluteString hasPrefix:self.origin] && a.targetFrame ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)v { [v reload]; }
+
+- (void)userNotificationCenter:(UNUserNotificationCenter *)c didReceiveNotificationResponse:(UNNotificationResponse *)r withCompletionHandler:(void (^)(void))done {
+	goMenu(4);
+	done();
+}
+
+- (void)userNotificationCenter:(UNUserNotificationCenter *)c willPresentNotification:(UNNotification *)n withCompletionHandler:(void (^)(UNNotificationPresentationOptions))done {
+	done(UNNotificationPresentationOptionBanner | UNNotificationPresentationOptionList);
+}
+
+@end
+
+static void on_main(void (^f)(void)) {
+	if (NSThread.isMainThread)
+		f();
+	else
+		dispatch_async(dispatch_get_main_queue(), f);
+}
+
+void mac_run(void) {
+	@autoreleasepool {
+		[NSApplication sharedApplication];
+		if (!me)
+			me = [CBill new];
+		NSApp.delegate = me;
+		[NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
+		[NSApp run];
+	}
+}
+
+void mac_stop(void) {
+	on_main(^{
+		[NSApp stop:nil]; // 再塞一个空事件，stop 才会生效
+		[NSApp postEvent:[NSEvent otherEventWithType:NSEventTypeApplicationDefined location:NSZeroPoint modifierFlags:0 timestamp:0 windowNumber:0 context:nil subtype:0 data1:0 data2:0] atStart:YES];
+	});
+}
+
+void mac_words(const char *s) {
+	NSDictionary *d = [NSJSONSerialization JSONObjectWithData:[str(s) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+	on_main(^{
+		if (!me)
+			me = [CBill new];
+		me.words = d;
+		if (me.bar)
+			[me name];
+	});
+}
+
+void mac_window(const char *url, int dark) {
+	NSString *u = str(url);
+	on_main(^{ [me openAt:u dark:dark]; });
+}
+
+void mac_tip(const char *text) {
+	NSString *t = str(text);
+	on_main(^{
+		me.tip = t;
+		if (me.bar)
+			[me name];
+	});
+}
+
+void mac_notify(const char *title, const char *text) {
+	if (!NSBundle.mainBundle.bundleIdentifier)
+		return;
+	UNMutableNotificationContent *c = [UNMutableNotificationContent new];
+	c.title = str(title);
+	c.body = str(text);
+	UNUserNotificationCenter *n = UNUserNotificationCenter.currentNotificationCenter;
+	[n requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL ok, NSError *e) {
+		if (ok)
+			[n addNotificationRequest:[UNNotificationRequest requestWithIdentifier:@"cbill" content:c trigger:nil] withCompletionHandler:nil];
+	}];
+}

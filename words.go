@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // 翻译词典：把位置翻成人话。认不出就直说认不出，不猜。
 //
@@ -159,6 +162,9 @@ func explainHere(place string) (Word, bool) {
 
 // 两张表里都找一遍，谁写得更具体听谁的；一样具体时听词典的。whole：这条说的正好就是这个文件夹，不是它外面的哪一层
 func look(place string) (w Word, whole bool) {
+	if posix() {
+		return lookUnix(place)
+	}
 	place = strings.TrimSuffix(place, `\`)
 	b := strings.ToLower(place) + `\`
 	soft, end := softSpot(b), 0
@@ -318,7 +324,9 @@ func Bucket(path string) string {
 		return path
 	}
 	pre, rest := dirs[0], dirs[1:]
-	if len(rest) >= 2 && strings.EqualFold(rest[0], "Users") {
+	if own := ownHome; own != nil && len(dirs) >= len(own) && slices.Equal(dirs[:len(own)], own) { // 你的用户文件夹不在 /home 下面的
+		pre, rest = "~", dirs[len(own):]
+	} else if len(rest) >= 2 && (strings.EqualFold(rest[0], "Users") || sysKind == onLinux && rest[0] == "home") {
 		pre, rest = "~", rest[2:]
 	}
 	n := bucketDepth(rest)
@@ -330,6 +338,9 @@ func Bucket(path string) string {
 
 // 归到第几层：AppData 里要细到某个软件的某个文件夹，下载、桌面这些整个算一处
 func bucketDepth(rest []string) int {
+	if posix() {
+		return depthUnix(rest)
+	}
 	n := 2
 	if len(rest) > 0 {
 		switch strings.ToLower(rest[0]) {

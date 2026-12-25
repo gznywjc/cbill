@@ -1,0 +1,470 @@
+package main
+
+import (
+	"regexp"
+	"strings"
+	"sync"
+)
+
+// Mac 和 Linux 上，一个位置怎么归类、是什么、能不能删。
+// 词典本身在 words_mac.go 和 words_linux.go；这里不带编译条件，三个系统上都能跑测试。
+
+// 看起来是文件夹、其实是一整个东西的：不能进去单独挑文件删
+var packed = map[string]string{
+	".app": "应用程序", ".photoslibrary": "照片图库，你的照片和视频都在里面", ".fcpbundle": "Final Cut Pro 的资源库，剪辑的工程和素材都在里面", ".imovielibrary": "iMovie 的资源库，剪辑的工程和素材都在里面",
+	".band": "库乐队的工程", ".logicx": "Logic 的工程", ".musiclibrary": "音乐资料库", ".tvlibrary": "视频资料库", ".sparsebundle": "磁盘映像，里面可能是备份", ".pvm": "Parallels 的虚拟机，里面是一整套系统", ".utm": "UTM 的虚拟机，里面是一整套系统", ".vmwarevm": "VMware 的虚拟机，里面是一整套系统",
+	".framework": "软件用的程序部件", ".bundle": "软件用的程序部件", ".plugin": "插件", ".xcarchive": "Xcode 打包好的 App", ".pages": "Pages 文稿", ".numbers": "Numbers 表格", ".key": "Keynote 演示文稿", ".rtfd": "带图片的文字文稿",
+}
+
+// ---------- 归类 ----------
+
+func has(list, s string) bool { return strings.Contains(" "+list+" ", " "+s+" ") }
+
+// 公司名下还分好几个软件的，多看一层
+const unixMakers = "google microsoft adobe jetbrains tencent bytedance alibaba baidu netease kingsoft apple bravesoftware mozilla nvidia unity"
+
+func depthUnix(rest []string) int {
+	if len(rest) == 0 {
+		return 2
+	}
+	r := func(i int) string {
+		if i < len(rest) {
+			return strings.ToLower(rest[i])
+		}
+		return ""
+	}
+	more := func(n int) int { // 第 n 层是公司名的，再往下一层
+		if has(unixMakers, r(n-1)) {
+			return n + 1
+		}
+		return n
+	}
+	if sysKind == onMac {
+		switch r(0) {
+		case "library":
+			switch r(1) {
+			case "application support", "caches", "logs":
+				return more(3)
+			case "containers", "group containers", "cloudstorage", "itunes", "android", "java", "webkit", "httpstorages":
+				return 3
+			case "developer":
+				if has("xcode coresimulator", r(2)) {
+					return 4
+				}
+				return 3
+			}
+			return 2
+		case "downloads", "desktop", "documents", ".trash", "public", "system", "bin", "sbin", "cores":
+			return 1
+		case "pictures", "movies", "music":
+			if packed[ext(r(1))] != "" || has("jianyingpro capcut music tv garageband", r(1)) {
+				return 2
+			}
+			return 1
+		case "private":
+			return 3
+		case "usr", "opt":
+			return 2
+		}
+		return 2
+	}
+	switch r(0) {
+	case ".config", ".cache":
+		return more(2)
+	case ".local":
+		if r(1) == "share" || r(1) == "state" {
+			return more(3)
+		}
+		return 2
+	case ".var":
+		return 3
+	case "var":
+		if r(1) == "lib" || r(1) == "cache" || r(1) == "log" && r(2) == "journal" {
+			return 3
+		}
+		return 2
+	case "downloads", "desktop", "documents", "videos", "pictures", "music", "public", "templates", "下载", "桌面", "文档", "视频", "图片", "音乐", "公共", "模板", "boot", "tmp", "etc", "bin", "sbin", "lib", "lib64", "lib32", "root", "lost+found":
+		return 1
+	}
+	return 2
+}
+
+// 软件放数据的地方，不是你自己的文件夹。b 全小写，以 \ 结尾
+func softUnix(b string) bool {
+	for _, p := range []string{`~\library\`, `c:\library\`, `~\.config\`, `~\.local\`, `~\.cache\`, `~\.var\`, `~\snap\`, `c:\private\`, `c:\var\`, `c:\opt\`, `c:\usr\`, `c:\applications\`} {
+		if strings.HasPrefix(b, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// ---------- 是哪个软件的 ----------
+
+type soft struct{ zh, en, say string }
+
+// 电脑上装着的软件，名字和编号的对照。列软件的时候顺便记下
+var learned = struct {
+	sync.RWMutex
+	m map[string]string
+}{m: map[string]string{}}
+
+func learn(id, name string) {
+	if id = strings.ToLower(id); id == "" || name == "" {
+		return
+	}
+	learned.Lock()
+	learned.m[id] = name
+	learned.Unlock()
+}
+
+var teamID = regexp.MustCompile(`^[a-z0-9]{10}\.`)
+
+// 文件夹名 → 软件。known 为假时，只是把文件夹名整理得好看一点
+func whose(dir string) (s soft, known bool) {
+	id := strings.ToLower(dir)
+	for _, cut := range []func(string) string{
+		func(x string) string { return x },
+		func(x string) string { return strings.TrimPrefix(x, "group.") },
+		func(x string) string { return teamID.ReplaceAllString(x, "") },
+		func(x string) string { return strings.TrimPrefix(teamID.ReplaceAllString(x, ""), "group.") },
+		func(x string) string { return strings.TrimSuffix(strings.TrimSuffix(x, ".savedstate"), ".shipit") },
+		func(x string) string { return strings.TrimSuffix(strings.TrimSuffix(x, ".helper"), ".desktop") },
+	} {
+		k := cut(id)
+		if n, ok := byID[k]; ok {
+			return n, true
+		}
+		learned.RLock()
+		n := learned.m[k]
+		learned.RUnlock()
+		if n != "" {
+			return soft{n, n, ""}, true
+		}
+	}
+	// 用网页技术做的软件，在三个系统上都用同一个文件夹名，Windows 那张表直接能用
+	if n, e, _ := nameOf(`~\appdata\roaming\` + id + `\`); n != nil && e == len(`~\appdata\roaming\`)+len(id) && !sayOf(n.say).many {
+		return soft{n.zh, strings.TrimSpace(n.en), n.say}, true
+	}
+	// com.公司.软件：只要最后那个名字
+	if p := strings.Split(teamID.ReplaceAllString(strings.TrimPrefix(dir, "group."), ""), "."); len(p) >= 3 && has("com org net io cn app me dev us co ru de md im ai cc tv", strings.ToLower(p[0])) {
+		dir = p[len(p)-1]
+		if has("desktop client mac app macos osx helper", strings.ToLower(dir)) {
+			dir = p[len(p)-2]
+		}
+	}
+	return soft{dir, dir, ""}, false
+}
+
+func (s soft) name() string {
+	if english.Load() {
+		return s.en
+	}
+	return s.zh
+}
+
+// 这个位置属于哪个软件的哪一块。at：d 数据 c 缓存 l 日志 p 程序；空着是哪个软件的都不是
+func ownerOf(p []string) (name string, end int, at byte) {
+	r := func(i int) string {
+		if i < len(p) {
+			return strings.ToLower(p[i])
+		}
+		return ""
+	}
+	pick := func(i int, at byte) (string, int, byte) {
+		if i >= len(p) || p[i] == "" {
+			return "", 0, 0
+		}
+		if has(unixMakers, r(i)) && i+1 < len(p) && p[i+1] != "" {
+			i++
+		}
+		return p[i], i + 1, at
+	}
+	if sysKind == onMac {
+		switch {
+		case r(0) == "c:" && r(1) == "applications", r(0) == "~" && r(1) == "applications":
+			i := 2
+			if len(p) > 3 && !strings.HasSuffix(r(2), ".app") && strings.HasSuffix(r(3), ".app") {
+				i = 3
+			}
+			if i < len(p) && p[i] != "" {
+				return strings.TrimSuffix(p[i], ".app"), i + 1, 'p'
+			}
+		case r(1) == "library":
+			switch r(2) {
+			case "application support":
+				return pick(3, 'd')
+			case "caches", "httpstorages", "webkit":
+				return pick(3, 'c')
+			case "containers", "group containers":
+				return pick(3, 'd')
+			case "logs":
+				return pick(3, 'l')
+			}
+		}
+		return "", 0, 0
+	}
+	switch {
+	case r(0) == "~" && r(1) == ".config":
+		return pick(2, 'd')
+	case r(0) == "~" && r(1) == ".cache":
+		return pick(2, 'c')
+	case r(0) == "~" && r(1) == ".local" && (r(2) == "share" || r(2) == "state"):
+		return pick(3, 'd')
+	case r(0) == "~" && r(1) == ".var" && r(2) == "app":
+		return pick(3, 'd')
+	case r(0) == "~" && r(1) == "snap":
+		return pick(2, 'd')
+	case r(0) == "c:" && r(1) == "opt":
+		return pick(2, 'p')
+	case r(0) == "c:" && r(1) == "var" && r(2) == "lib", r(0) == "c:" && r(1) == "var" && r(2) == "cache":
+		return pick(3, 'd')
+	}
+	return "", 0, 0
+}
+
+// ---------- 是什么 ----------
+
+func lookUnix(place string) (w Word, whole bool) {
+	place = strings.TrimSuffix(place, `\`)
+	b, end := strings.ToLower(place)+`\`, 0
+	inSoft := softUnix(b)
+	for _, x := range words {
+		if inSoft && x.match[0] == '\\' && x.match[1] != '.' && x.match != `\node_modules` && x.match != `\steamapps` {
+			continue
+		}
+		if e := matchEnd(b, x.match); e > 0 {
+			w, end = x, e
+			break
+		}
+	}
+	p := strings.Split(place, `\`)
+	if dir, n, at := ownerOf(p); at != 0 {
+		e := len(strings.Join(p[:n], `\`))
+		if e > end { // 词典里写得更具体的优先
+			w, end = softWord(dir, at), e
+		}
+	}
+	if end == 0 {
+		w = Word{"", "还没认出来的位置", "不确定是什么，先别动", "unk", "unk", ""}
+		if len(p) > 1 && p[0] == "~" && len(p[1]) > 1 && p[1][0] == '.' {
+			s, _ := whose(p[1][1:])
+			if n, e, _ := nameOf(strings.ToLower(p[0]+`\`+p[1]) + `\`); n != nil && e == len(p[0])+1+len(p[1]) { // .ssh .docker 这些，三个系统上都一样
+				d := sayOf(n.say)
+				w = Word{n.dir, spaced(tr(n.zh), d.tail), d.advice, d.kind, d.verdict, ""}
+				if english.Load() {
+					w.what = spaced(n.en, d.tail)
+				}
+			} else {
+				w = Word{"", spaced(s.name(), "存的数据"), "多半是开发工具或 AI 工具的，别手动删", "model", "ok", ""}
+			}
+		}
+	}
+	w.what, w.advice = tr(w.what), tr(w.advice)
+	return w, end == len(b)-1
+}
+
+func softWord(dir string, at byte) Word {
+	s, known := whose(dir)
+	match := strings.ToLower(dir)
+	if !known {
+		match = ""
+	}
+	switch at {
+	case 'p':
+		return Word{match, spaced(s.name(), "的程序"), "不用了可以直接卸载", "app", "ok", ""}
+	case 'c':
+		if cacheKeep(dir) {
+			return Word{match, spaced(s.name(), "的缓存"), "平时不用管", "cache", "ok", ""}
+		}
+		if sysKind == onMac {
+			return Word{match, spaced(s.name(), "的缓存"), "可以清，软件会重新生成。先把它退出再清", "cache", "clean", "appcache"}
+		}
+		return Word{match, spaced(s.name(), "的缓存"), "可以删，再用会自动重建", "cache", "ask", ""}
+	case 'l':
+		return Word{match, spaced(s.name(), "的日志"), "可以清，没有影响", "cache", "clean", "logs"}
+	}
+	d := sayOf(s.say)
+	if d.kind != "data" { // Windows 那张表里有的说法只适合 Windows
+		d = sayOf("")
+	}
+	tail := d.tail
+	if tail == "" {
+		tail = "的数据"
+	}
+	return Word{match, spaced(s.name(), tail), d.advice, "data", d.verdict, ""}
+}
+
+// ~/Library/Caches 里，虽然叫缓存、但不该一起清的：系统自己的，以及重新弄很费时间的
+func cacheKeep(dir string) bool {
+	d := strings.ToLower(dir)
+	if strings.HasPrefix(d, "com.apple.") || strings.HasPrefix(d, "group.com.apple") {
+		return true
+	}
+	return has("cloudkit geoservices familycircle passkit askpermissiond familycontrolsagent knowledge-agent gamekit animoji ms-playwright ms-playwright-go jetbrains coursier bazel bazelisk huggingface torch whisper modelscope com.docker.docker electron electron-builder cypress puppeteer pypoetry metadata temporaryitems", d)
+}
+
+// ---------- 能不能删 ----------
+
+func guardUnix(p, home string) Guard {
+	never := func(s string) Guard { return Guard{noDelete, tr(s)} }
+	careful := func(s string) Guard { return Guard{mindful, tr(s)} }
+	q, h := low(p), low(home)
+	if !validLocal(p) && q != "c:" {
+		return never("位置不对")
+	}
+	seg := strings.Split(q, `\`)
+	if len(seg) < 2 {
+		return never("这是整块硬盘。")
+	}
+	for i, x := range seg[1:] {
+		seg[i+1] = strings.ToLower(x)
+	}
+	at := func(i int) string {
+		if i < len(seg) {
+			return seg[i]
+		}
+		return ""
+	}
+	if q != h && !strings.HasPrefix(q, h+`\`) {
+		if sysKind == onMac {
+			switch at(1) {
+			case "applications":
+				if len(seg) == 2 || at(2) == "utilities" && len(seg) == 3 {
+					return never("这里放着所有软件，可以进去卸载不用的。")
+				}
+				for i, x := range seg {
+					if strings.HasSuffix(x, ".app") && i < len(seg)-1 {
+						return Guard{isAppDir, tr("这是软件的一部分，单独删会打不开，请卸载整个软件。")}
+					}
+				}
+				return careful("这是软件的程序文件，但没找到对应的软件。")
+			case "library":
+				if len(seg) <= 3 || strings.HasPrefix(at(3), "apple") || strings.HasPrefix(at(3), "com.apple.") || at(2) == "apple" || at(2) == "keychains" || at(2) == "updates" {
+					return never("系统和软件靠它运行。")
+				}
+				return careful("这是几个用户共用的软件数据，删了有的软件可能要重新设置。")
+			case "users":
+				if len(seg) <= 3 {
+					return never("这是整个用户的文件夹。")
+				}
+				return careful("这是电脑上其他用户的东西。")
+			case "opt", "usr":
+				if at(1) == "opt" && len(seg) > 2 || at(2) == "local" && len(seg) > 3 {
+					return careful("这里多半是 Homebrew 装的软件，直接删可能会坏，最好用它自己的办法卸载。")
+				}
+			}
+			return never("这是 macOS 的一部分，删了电脑可能开不了机。")
+		}
+		switch at(1) {
+		case "home":
+			if len(seg) <= 3 {
+				return never("这是整个用户的文件夹。")
+			}
+			return careful("这是电脑上其他用户的东西。")
+		case "opt", "srv", "mnt", "media", "data":
+			if len(seg) == 2 {
+				return never("这个文件夹本身要留着，可以进去删里面的东西。")
+			}
+			return careful("可能有软件在用，先看看里面是什么。")
+		case "tmp":
+			if len(seg) > 2 {
+				return careful("临时文件，可能有软件正在用。重启以后多半会自己消失。")
+			}
+		}
+		return never("这是 Linux 系统的一部分，删了电脑可能开不了机。")
+	}
+	if q == h {
+		return never("这是你整个用户文件夹。")
+	}
+	r := strings.Split(q[len(h)+1:], `\`)
+	for i := range r {
+		r[i] = strings.ToLower(r[i])
+	}
+	in := func(i int) string {
+		if i < len(r) {
+			return r[i]
+		}
+		return ""
+	}
+	own := "这个文件夹本身要留着，可以进去删里面的东西。"
+	if has(".ssh .gnupg .pki", r[0]) || in(0) == "library" && in(1) == "keychains" || in(0) == ".local" && in(2) == "keyrings" {
+		return never("你的密码和登录密钥存在这里，删了找不回来。")
+	}
+	if sysKind == onMac {
+		if len(r) == 1 && has("desktop documents downloads pictures movies music library public applications .trash", r[0]) {
+			return never(own)
+		}
+		if r[0] == ".trash" {
+			return never("废纸篓请整个清空。")
+		}
+		if r[0] == "library" {
+			if in(1) == "mobile documents" || in(1) == "cloudstorage" {
+				if len(r) <= 3 {
+					return never("这里和网盘同步，请进去挑里面的东西删。")
+				}
+				return careful("这里的文件和网盘同步，删了别的设备上也会没有。")
+			}
+			if len(r) == 2 {
+				return never(own)
+			}
+			if in(1) == "application support" && in(2) == "mobilesync" {
+				if len(r) == 3 || len(r) == 4 {
+					return never(own)
+				}
+				return careful("这是手机的备份，确定不要了再删。")
+			}
+			if in(1) == "developer" {
+				if len(r) <= 3 {
+					return never(own)
+				}
+				return careful("这是 Xcode 存的，不做苹果开发可以删。")
+			}
+			if strings.HasPrefix(in(2), "com.apple.") || strings.HasPrefix(in(2), "group.com.apple.") || strings.HasPrefix(in(2), "systemgroup.com.apple.") || has("mail messages calendars photos safari accounts identityservices preferences launchagents cookies assistant metadata biome", in(1)) ||
+				in(1) == "application support" && has("addressbook callhistorydb clouddocs dock knowledge icloud apple", in(2)) {
+				return never("macOS 自己的软件靠它运行，也可能存着你的邮件、信息、备忘录。")
+			}
+			if has("cbill", in(2)) {
+				return never("这是硬盘账本自己的记录。")
+			}
+			if in(1) == "caches" || in(1) == "logs" {
+				return careful("这是软件的缓存，删了会重新生成。先把它退出再删。")
+			}
+			return careful("这是软件存的数据，删了它的设置、登录状态或记录可能会丢。")
+		}
+	} else {
+		if len(r) == 1 && has("desktop documents downloads pictures videos music public templates 桌面 文档 下载 图片 视频 音乐 公共 模板 .config .local .cache .var snap", r[0]) || r[0] == ".local" && len(r) == 2 || r[0] == ".var" && len(r) == 2 {
+			return never(own)
+		}
+		if r[0] == ".local" && in(2) == "trash" {
+			return never("回收站请整个清空。")
+		}
+		if in(len(r)-1) == "cbill" && has(".config .local .cache", r[0]) || r[0] == ".local" && in(2) == "cbill" {
+			return never("这是硬盘账本自己的记录。")
+		}
+		if r[0] == ".cache" {
+			return careful("这是软件的缓存，删了会重新生成。先把它退出再删。")
+		}
+		if has(".config .local .var snap", r[0]) {
+			return careful("这是软件存的数据，删了它的设置、登录状态或记录可能会丢。")
+		}
+	}
+	for i, x := range r {
+		if w, ok := delicate[x]; ok {
+			if i == len(r)-1 && x == "onedrive" {
+				break
+			}
+			return careful(w)
+		}
+		if packed[ext(x)] != "" && i < len(r)-1 { // 整个资源库里的一部分
+			return never("这是一整个资源库的一部分，单独删会坏。")
+		}
+		if ext(x) == ".photoslibrary" {
+			return careful("你的照片和视频都在里面，删了就没了。")
+		}
+	}
+	if strings.HasPrefix(r[0], ".") {
+		return careful("这是开发工具或 AI 工具存的，再用时可能要重新下载或设置。")
+	}
+	return Guard{Level: canDelete}
+}

@@ -170,7 +170,14 @@ func (d *Desk) Again() {
 	d.mu.Unlock()
 }
 
-func low(p string) string { return strings.ToLower(strings.TrimRight(p, `\`)) }
+// 比较两个位置是不是同一个。Linux 分大小写，Foo 和 foo 是两个文件夹
+func low(p string) string {
+	p = strings.TrimRight(p, `\`)
+	if sysKind == onLinux && len(p) >= 2 && p[1] == ':' {
+		return "c:" + p[2:]
+	}
+	return strings.ToLower(p)
+}
 
 func join(dir, name string) string { return strings.TrimRight(dir, `\`) + `\` + name }
 
@@ -197,6 +204,9 @@ func validPath(p string) bool {
 
 // 任何一个盘上的完整路径
 func validLocal(p string) bool {
+	if posix() { // Mac 和 Linux 的文件名里什么符号都能有
+		return len(p) >= 3 && strings.EqualFold(p[:3], `c:\`) && len(p) < 8000 && !strings.ContainsAny(p, "/\x00") && !strings.Contains(p+`\`, `\..\`) && !strings.Contains(p+`\`, `\.\`) && !strings.Contains(p[3:], `\\`)
+	}
 	return len(p) >= 3 && (p[0]|0x20) >= 'a' && (p[0]|0x20) <= 'z' && p[1:3] == `:\` && len(p) < 8000 && !strings.ContainsAny(p[2:], "/:*?\"<>|\x00\r\n") && !strings.Contains(p+`\`, `\..\`) && !strings.Contains(p+`\`, `\.\`) && !strings.Contains(p[3:], `\\`)
 }
 
@@ -857,7 +867,9 @@ func (d *Desk) match(softs []Soft) {
 	by := map[string][]int{}
 	for i := range softs {
 		s := &softs[i]
-		for _, k := range []string{plainName(s.Name), dirName(s.Dir)} {
+		pre := s.keys // 苹果的软件有编号，它的数据文件夹就叫这个编号
+		s.keys = nil
+		for _, k := range append(pre[:len(pre):len(pre)], plainName(s.Name), dirName(s.Dir)) {
 			if len(k) >= 3 && !shared[k] {
 				s.keys = append(s.keys, k)
 				by[k] = append(by[k], i)
@@ -912,7 +924,7 @@ func (d *Desk) match(softs []Soft) {
 				continue
 			}
 			p := join(r, n.Name)
-			try(p, n.Name)
+			try(p, bareID(n.Name))
 			known(p)
 			if k := plainName(n.Name); k == "packages" || k == "temp" || k == "microsoft" || k == "programs" {
 				continue
@@ -1239,7 +1251,7 @@ func (d *Desk) search() {
 				continue
 			}
 			if n.Dir {
-				if k := strings.ToLower(n.Name); depth < 8 && delicate[k] == "" && !notYours[k] && !strings.HasPrefix(k, ".") {
+				if k := strings.ToLower(n.Name); depth < 8 && delicate[k] == "" && !notYours[k] && !strings.HasPrefix(k, ".") && packed[ext(k)] == "" {
 					walk(join(p, n.Name), depth+1)
 				}
 				continue

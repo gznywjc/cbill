@@ -1,0 +1,285 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Linux 上和系统打交道的零碎事
+
+const thisSystem = onLinux
+
+func systemChinese() bool {
+	for _, k := range []string{"LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"} {
+		if v := os.Getenv(k); v != "" && v != "C" && v != "C.UTF-8" {
+			return strings.HasPrefix(strings.ToLower(v), "zh")
+		}
+	}
+	return false
+}
+
+func homeDir() string {
+	h, _ := os.UserHomeDir()
+	if p, err := filepath.EvalSymlinks(h); err == nil {
+		return p
+	}
+	return h
+}
+
+func xdg(env, def string) string {
+	if v := os.Getenv(env); strings.HasPrefix(v, "/") {
+		return v
+	}
+	return filepath.Join(homeDir(), def)
+}
+
+var dataAt string // 自测时换到别处，不碰真的账本
+
+func dataDir() string {
+	if dataAt != "" {
+		return dataAt
+	}
+	return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "cbill")
+}
+
+// ---------- 哪些算“这块硬盘” ----------
+
+type mount struct {
+	dev          uint64
+	at, fs, from string
+	bind         bool // 同一处地方又挂了一次，数过了就不再数
+}
+
+func devNo(s string) uint64 {
+	a, b, _ := strings.Cut(s, ":")
+	x, _ := strconv.ParseUint(a, 10, 32)
+	y, _ := strconv.ParseUint(b, 10, 32)
+	return x&0xfff<<8 | x&^0xfff<<32 | y&0xff | y&^0xff<<12
+}
+
+func readMounts(text, home string) (ours []mount) {
+	var all []mount
+	for _, l := range strings.Split(text, "\n") {
+		f := strings.Fields(l)
+		i := 6
+		for i < len(f) && f[i] != "-" {
+			i++
+		}
+		if i+2 >= len(f) {
+			continue
+		}
+		at := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(f[4])
+		all = append(all, mount{dev: devNo(f[2]), at: at, fs: f[i+1], from: f[i+2]})
+	}
+	on := func(p string) (m mount) {
+		for _, x := range all { // 后挂上去的盖住先挂的
+			if (p == x.at || x.at == "/" || strings.HasPrefix(p, x.at+"/")) && len(x.at) >= len(m.at) {
+				m = x
+			}
+		}
+		return
+	}
+	root, mine := on("/"), on(home)
+	seen := map[uint64]bool{}
+	sort.SliceStable(all, func(i, j int) bool { return len(all[i].at) < len(all[j].at) })
+	for _, x := range all {
+		if x.dev != root.dev && x.dev != mine.dev && (x.from != root.from || !strings.HasPrefix(x.from, "/")) && (x.from != mine.from || !strings.HasPrefix(x.from, "/")) {
+			continue
+		}
+		x.bind = seen[x.dev]
+		seen[x.dev] = true
+		ours = append(ours, x)
+	}
+	return
+}
+
+var ourVol struct {
+	once sync.Once
+	dev  map[uint64]bool
+	skip map[string]bool
+	at   []string // 每个分区看一处就够了
+}
+
+func diskInit() {
+	b, _ := os.ReadFile("/proc/self/mountinfo")
+	ourVol.dev, ourVol.skip = map[uint64]bool{}, map[string]bool{"/proc": true, "/sys": true, "/dev": true, "/run": true}
+	src := map[string]bool{}
+	for _, m := range readMounts(string(b), homeDir()) {
+		ourVol.dev[m.dev] = true
+		if m.bind {
+			ourVol.skip[m.at] = true
+		} else if !src[m.from] {
+			src[m.from] = true
+			ourVol.at = append(ourVol.at, m.at)
+		}
+	}
+	if len(ourVol.at) == 0 {
+		var st syscall.Stat_t
+		syscall.Stat("/", &st)
+		ourVol.dev[uint64(st.Dev)], ourVol.at = true, []string{"/"}
+	}
+}
+
+func ourDisk(dev uint64) bool { ourVol.once.Do(diskInit); return ourVol.dev[dev] }
+
+func skipDir(p string) bool { ourVol.once.Do(diskInit); return ourVol.skip[p] }
+
+func diskSpace() (free, total int64, err error) {
+	ourVol.once.Do(diskInit)
+	for _, p := range ourVol.at {
+		var s syscall.Statfs_t
+		if e := syscall.Statfs(p, &s); e != nil {
+			err = e
+			continue
+		}
+		free += int64(s.Bavail) * s.Bsize
+		total += int64(s.Blocks-s.Bfree+s.Bavail) * s.Bsize // 系统留给管理员的那几个百分点谁也用不上，不算在里面
+	}
+	if total > 0 {
+		err = nil
+	}
+	return
+}
+
+func memUse() int64 {
+	b, _ := os.ReadFile("/proc/self/statm")
+	f := strings.Fields(string(b))
+	if len(f) < 3 {
+		return 0
+	}
+	rss, _ := strconv.ParseInt(f[1], 10, 64)
+	shared, _ := strconv.ParseInt(f[2], 10, 64)
+	return (rss - shared) * int64(os.Getpagesize())
+}
+
+// 能看的地方都看得到，没有要用户单独允许的
+func allowed() bool { return true }
+
+func hidden(string) bool { return false }
+
+// ---------- AI 密钥和代理 ----------
+
+// 存在只有你自己能读的文件里（ai.json 的权限是 0600）。Linux 各家的密钥环不统一，照实说明，不假装加密
+func seal(b []byte) ([]byte, error)   { return b, nil }
+func unseal(b []byte) ([]byte, error) { return b, nil }
+
+func systemProxy(r *http.Request) (*url.URL, error) { return http.ProxyFromEnvironment(r) }
+
+// ---------- 开机自动开始记 ----------
+
+func autoFile() string {
+	return filepath.Join(xdg("XDG_CONFIG_HOME", ".config"), "autostart", "cbill.desktop")
+}
+
+func autoOn() bool { _, err := os.Stat(autoFile()); return err == nil }
+
+func setAuto(on bool, exe string) error {
+	if !on {
+		if err := os.Remove(autoFile()); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return errors.New(tr("关不掉开机启动"))
+		}
+		return nil
+	}
+	os.MkdirAll(filepath.Dir(autoFile()), 0o755)
+	if os.WriteFile(autoFile(), []byte(desktopEntry(exe, true)), 0o644) != nil {
+		return errors.New(tr("没能打开开机启动"))
+	}
+	return nil
+}
+
+func desktopEntry(exe string, auto bool) string {
+	q := `"` + strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", "$", `\\$`, "%", "%%").Replace(exe) + `"`
+	s := "[Desktop Entry]\nType=Application\nName=Disk Ledger\nName[zh_CN]=硬盘账本\nComment=See what is filling your disk\nComment[zh_CN]=看清硬盘被谁占了\nIcon=cbill\nTerminal=false\nCategories=Utility;System;\nStartupWMClass=cbill\n"
+	if auto {
+		return s + "Exec=" + q + " -background\nX-GNOME-Autostart-enabled=true\n"
+	}
+	return s + "Exec=" + q + "\n"
+}
+
+// ---------- 进程 ----------
+
+func procOf(pid int) (p proc, ok bool) {
+	d := "/proc/" + strconv.Itoa(pid)
+	st, err := os.ReadFile(d + "/stat")
+	if err != nil {
+		return
+	}
+	s := string(st)
+	i, j := strings.IndexByte(s, '('), strings.LastIndexByte(s, ')')
+	if i < 0 || j < i {
+		return
+	}
+	p.exe = s[i+1 : j]
+	if f := strings.Fields(s[j+1:]); len(f) > 1 {
+		p.up, _ = strconv.Atoi(f[1])
+	}
+	if x, err := os.Readlink(d + "/exe"); err == nil {
+		p.exe = filepath.Base(strings.TrimSuffix(x, " (deleted)"))
+	}
+	if shellName(p.exe) != "" {
+		b, _ := os.ReadFile(d + "/cmdline")
+		p.args = strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
+	}
+	return p, true
+}
+
+func holderOf(string) string { return "" }
+
+func running(names []string) string {
+	ds, _ := os.ReadDir("/proc")
+	me := os.Getuid()
+	for _, d := range ds {
+		if d.Name()[0] < '0' || d.Name()[0] > '9' {
+			continue
+		}
+		fi, err := d.Info()
+		if err != nil || int(fi.Sys().(*syscall.Stat_t).Uid) != me {
+			continue
+		}
+		x, err := os.Readlink("/proc/" + d.Name() + "/exe")
+		if err != nil {
+			continue
+		}
+		x = strings.ToLower(filepath.Base(x))
+		for _, n := range names {
+			if x == n {
+				return n
+			}
+		}
+	}
+	return ""
+}
+
+// ---------- 提醒 ----------
+
+func uiTip(string) {}
+
+func notify(title, text string, click func()) {
+	args := []string{"--app-name=" + tr("C 盘账本"), "--icon=cbill", title, text}
+	c := exec.Command("notify-send", append([]string{"--action=default=" + tr("打开")}, args...)...) // 0.8 以后才能点
+	out, err := c.StdoutPipe()
+	if err == nil && c.Start() == nil {
+		t := time.AfterFunc(time.Hour, func() { c.Process.Kill() })
+		l, _ := bufio.NewReader(out).ReadString('\n')
+		err = c.Wait()
+		t.Stop()
+		if strings.TrimSpace(l) == "default" && click != nil {
+			click()
+			return
+		}
+	}
+	if err != nil {
+		exec.Command("notify-send", args...).Run()
+	}
+}

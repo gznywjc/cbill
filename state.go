@@ -56,13 +56,7 @@ var cut = 1
 
 func Save(path string, l *Ledger, b *Bill, m Mark) error {
 	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since, Cut: cut}
-	for k, d := range b.Days {
-		x := savedDay{Day: k, Free0: d.Free0, Free1: d.Free1, From: d.from, Last: d.last}
-		for g, v := range d.G {
-			x.G = append(x.G, savedG{g.who, g.bucket, v})
-		}
-		s.Days = append(s.Days, x)
-	}
+	s.Days = b.saved()
 	meta, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -216,17 +210,32 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 	l.keep = l.names.Len()
 	b := NewBill()
 	b.Series, b.Events, b.Since = s.Series, s.Events, s.Since
-	for _, d := range s.Days {
+	b.restore(s.Days)
+	if s.Cut != cut {
+		return nil, b, Mark{}, errors.New("归类方法变了，要重新扫描")
+	}
+	return l, b, s.Mark, nil
+}
+
+func (b *Bill) saved() (out []savedDay) {
+	for k, d := range b.Days {
+		x := savedDay{Day: k, Free0: d.Free0, Free1: d.Free1, From: d.from, Last: d.last}
+		for g, v := range d.G {
+			x.G = append(x.G, savedG{g.who, g.bucket, v})
+		}
+		out = append(out, x)
+	}
+	return
+}
+
+func (b *Bill) restore(days []savedDay) {
+	for _, d := range days {
 		x := &Day{G: map[gkey]int64{}, Free0: d.Free0, Free1: d.Free1, from: d.From, last: d.Last}
 		for _, g := range d.G {
 			x.G[gkey{g.W, g.B}] = g.V
 		}
 		b.Days[d.Day] = x
 	}
-	if s.Cut != cut {
-		return nil, b, Mark{}, errors.New("归类方法变了，要重新扫描")
-	}
-	return l, b, s.Mark, nil
 }
 
 func asBytes[T uint32 | dirEnt](u []T) []byte {
