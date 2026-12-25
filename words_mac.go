@@ -46,6 +46,8 @@ var macWords = []Word{
 	{`~\parallels`, "Parallels 的虚拟机", "里面是一整套系统，删了就全没了", "model", "ask", ""},
 	{`~\virtual machines.localized`, "VMware 的虚拟机", "里面是一整套系统，删了就全没了", "model", "ask", ""},
 
+	{`~\library\application support\cbill`, "硬盘账本自己的记录", "正常，不用管", "data", "ok", ""},
+
 	// 网盘和手机
 	{`~\library\mobile documents`, "iCloud 云盘里的文件", "和 iCloud 同步，删了别的设备上也会没有", "mine", "ask", ""},
 	{`~\library\cloudstorage`, "网盘同步的文件", "和网盘同步，删了别的设备上也会没有", "mine", "ask", ""},

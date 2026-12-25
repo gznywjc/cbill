@@ -21,6 +21,8 @@ var linuxWords = []Word{
 	{`c:\snap`, "Snap 装的软件", "不用了可以直接卸载", "app", "ok", ""},
 	{`c:\opt`, "装在公用位置的软件", "不用了可以直接卸载", "app", "ok", ""},
 
+	{`~\.local\share\cbill`, "硬盘账本自己的记录", "正常，不用管", "data", "ok", ""},
+
 	// 虚拟机、容器
 	{`c:\var\lib\docker`, "Docker 的镜像和容器", "别手动删，用 Docker 自己的办法清", "model", "ok", ""},
 	{`~\.local\share\docker`, "Docker 的镜像和容器", "别手动删，用 Docker 自己的办法清", "model", "ok", ""},

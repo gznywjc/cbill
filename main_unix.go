@@ -324,6 +324,9 @@ func (a *App) book(bucket string, delta int64, dir string) {
 	}
 	a.booked.Add(1)
 	a.eng.add(gkey{who, bucket}, delta, time.Now())
+	if who == "C 盘账本" { // 自己存盘，记账但不播报
+		delete(a.eng.fresh, gkey{who, bucket})
+	}
 }
 
 func (a *App) run() {

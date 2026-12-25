@@ -314,15 +314,20 @@ static NSColor *hex(NSString *s) {
 	goMenu(0);
 }
 
-// 换语言时重新写一遍
-- (void)name {
-	self.open.title = [self word:@"open"];
-	self.quit.title = [self word:@"quit"];
+// 菜单最上面那两行：还剩多少、今天少了多少
+- (void)hint {
 	NSArray<NSString *> *l = [self.tip componentsSeparatedByString:@"\n"];
 	self.line1.title = l.count > 0 ? l[0] : @"";
 	self.line2.title = l.count > 1 ? l[1] : @"";
 	self.line1.hidden = self.line2.hidden = l.count < 2;
 	self.bar.button.toolTip = self.tip ?: [self word:@"name"];
+}
+
+// 换语言时重新写一遍
+- (void)name {
+	self.open.title = [self word:@"open"];
+	self.quit.title = [self word:@"quit"];
+	[self hint];
 	self.win.title = [self word:@"name"];
 
 	NSMenu *top = [NSMenu new];
@@ -483,9 +488,11 @@ void mac_window(const char *url, int dark) {
 void mac_tip(const char *text) {
 	NSString *t = str(text);
 	on_main(^{
+		if ([t isEqualToString:me.tip])
+			return;
 		me.tip = t;
 		if (me.bar)
-			[me name];
+			[me hint];
 	});
 }
 
