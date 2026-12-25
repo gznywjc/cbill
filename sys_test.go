@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -349,6 +350,9 @@ func (f fakeFS) sum(dir string) (n int64) {
 }
 
 func TestTreeFollowsChanges(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 上用的是另一套记法")
+	}
 	as(t, onLinux, func() {
 		r := rand.New(rand.NewSource(7))
 		f := fakeFS{"/": {"a": 5}, "/home": {}, "/home/me": {"x": 100}}
@@ -443,6 +447,9 @@ func TestTreeFollowsChanges(t *testing.T) {
 
 // 没权限看的，记着的照旧，不能当成删掉了
 func TestTreeKeepsWhatItCannotSee(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows 上用的是另一套记法")
+	}
 	f := fakeFS{"/": {}, "/a": {"x": 10}, "/a/b": {"y": 20}}
 	shut := false
 	tr := NewTree(func(d string) (Look, error) {
