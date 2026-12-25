@@ -177,7 +177,7 @@ func (d *Desk) Again() {
 func low(p string) string {
 	p = strings.TrimRight(p, `\`)
 	if sysKind == onLinux && len(p) >= 2 && p[1] == ':' {
-		return "c:" + p[2:]
+		return strings.ToLower(p[:2]) + p[2:]
 	}
 	return strings.ToLower(p)
 }

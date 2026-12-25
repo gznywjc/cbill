@@ -44,7 +44,7 @@ var linkable = []struct{ at, who string }{
 }
 
 func linkOwner(s string) string { // 是哪个软件的；空的就是不在上面
-	for _, x := range linkable {
+	for _, x := range linkables() {
 		if strings.EqualFold(x.at, s) {
 			return tr(x.who)
 		}
@@ -82,12 +82,17 @@ func MoveHow(p, home string, dir bool, g Guard) (how, why string) {
 	if dir && linkOwner(s) != "" {
 		return moveLink, ""
 	}
-	for _, x := range strings.Split(s, `\`) {
+	for _, x := range strings.Split(strings.ToLower(s), `\`) {
 		if strings.HasPrefix(x, "onedrive - ") { // 单位的 OneDrive，后面跟着单位名
 			x = "onedrive"
 		}
 		if w := ownMove[x]; w != "" && strings.HasPrefix(s, "~") {
 			return "", tr(w)
+		}
+	}
+	if posix() {
+		if why = stayUnix(s, dir); why != "" {
+			return "", why
 		}
 	}
 	if g.Level != canDelete || !strings.HasPrefix(s, `~\`) {
@@ -110,6 +115,15 @@ type MoveDrive struct {
 	Free  int64  `json:"free"`
 	Total int64  `json:"total"`
 	slow  bool   // 机械硬盘
+	out   bool   // 外接的，会被拔掉
+	loose bool   // 不是一开机就接上的，软件的数据不能放
+}
+
+func (d *MoveDrive) say() string { // Mac 和 Linux 上没有盘符，说硬盘的名字
+	if posix() {
+		return d.Label
+	}
+	return d.Name
 }
 
 type MoveState struct {
@@ -347,6 +361,14 @@ const (
 	halfZh   = ".没搬完"
 )
 
+// 放在别的盘最外层的两个文件夹。zh 是你自己的东西，soft 是软件的数据
+func rootNames() (zh, en, soft string) {
+	if posix() {
+		return "从这台电脑搬来的", "Moved from this computer", "MovedFromComputer"
+	}
+	return rootZh, rootEn, rootSoft
+}
+
 func both(zh string) []string { return []string{zh, inEnglish[zh]} }
 
 func wide(s string) int { // Windows 按这个数算长度
@@ -362,7 +384,7 @@ func wide(s string) int { // Windows 按这个数算长度
 // 临时名字要让人一眼看懂：万一记录丢了，用户自己也认得出来
 func (m *Mover) spare(p, tail string) (string, error) {
 	tail, name := tr(tail), base(p)
-	for wide(name+tail)+4 > 255 {
+	for nameSize(name+tail)+4 > 255 {
 		r := []rune(name)
 		name = string(r[:len(r)-1])
 	}
@@ -413,9 +435,9 @@ func (m *Mover) taken(p string) bool { // 那个盘临时不在，或东西被�
 }
 
 func (m *Mover) goal(p, drive, how string) string {
-	root := tr(rootZh)
-	if how == moveLink {
-		root = rootSoft
+	root, _, soft := rootNames()
+	if root = tr(root); how == moveLink {
+		root = soft
 	}
 	rel := strings.TrimPrefix(p[2:], `\`)
 	if h := strings.TrimRight(m.home, `\`); len(p) > len(h) && strings.EqualFold(p[:len(h)+1], h+`\`) {
@@ -429,7 +451,7 @@ func (m *Mover) goal(p, drive, how string) string {
 
 // 目标必须在我们自己建的文件夹里
 func (m *Mover) ourPlace(p string) bool {
-	if !validLocal(p) {
+	if !validDrive(p) {
 		return false
 	}
 	if m.into != "" {
@@ -441,7 +463,16 @@ func (m *Mover) ourPlace(p string) bool {
 		return false
 	}
 	s := strings.Split(p, `\`)
-	return len(s) >= 3 && (strings.EqualFold(s[1], rootZh) || strings.EqualFold(s[1], rootEn) || strings.EqualFold(s[1], rootSoft))
+	zh, en, soft := rootNames()
+	return len(s) >= 3 && (strings.EqualFold(s[1], zh) || strings.EqualFold(s[1], en) || strings.EqualFold(s[1], soft))
+}
+
+// 任何一个盘上的完整路径。Mac 和 Linux 上别的硬盘也给个字母，只在这里面用，见 move_unix.go
+func validDrive(p string) bool {
+	if posix() && len(p) > 2 && p[0] >= 'A' && p[0] <= 'Z' {
+		return validLocal("C" + p[1:])
+	}
+	return validLocal(p)
 }
 
 func isSpare(p, of, tail string) bool {
@@ -540,6 +571,9 @@ func (m *Mover) look(p, drive string, quick bool) (c MoveCheck, j *moveJob, t mo
 	if to == nil {
 		return no(tr("这个盘不能放：只能搬到电脑里装着的、NTFS 格式的硬盘"))
 	}
+	if how == moveLink && to.loose {
+		return no(trf("“%s”不是一开机就接上的。软件的数据放过去，软件一打开就找不到它了", to.say()))
+	}
 	m.mu.Lock()
 	for _, x := range m.log.Done {
 		if within(x.From, p) && x.How == moveLink { // 里面有一部分已经搬走，留着入口
@@ -561,14 +595,15 @@ func (m *Mover) look(p, drive string, quick bool) (c MoveCheck, j *moveJob, t mo
 		return no(err.Error())
 	}
 	if need := t.room(); to.Free < need+spareD {
-		return no(trf("%s 盘放不下：要 %s，还要给它留 2 GB，现在只剩 %s", to.Name, Plain(need), Plain(to.Free)))
+		return no(trf("%s 盘放不下：要 %s，还要给它留 2 GB，现在只剩 %s", to.say(), Plain(need), Plain(to.Free)))
 	}
-	if how != moveLink && tooLong(p, c.To, t) {
+	if (posix() || how != moveLink) && tooLong(p, c.To, t) {
 		return no(tr("里面的文件夹套得太深、名字太长，搬过去会打不开"))
 	}
 	limit := time.Duration(0)
 	if quick {
 		limit = lookLimit
+		defer func() { c.To = m.show(c.To) }()
 	}
 	c.Busy = append(c.Busy, m.fs.Busy(p, t, limit, stop)...)
 	c.Tips = m.tips(p, how, to)
@@ -601,6 +636,9 @@ func (t moveTree) room() (n int64) {
 
 // 路径超过 259 个字，很多软件就打不开了。原来就超的不算，它本来就这样
 func tooLong(from, to string, t moveTree) bool {
+	if posix() {
+		return deepUnix(to, t)
+	}
 	more := wide(to) - wide(from)
 	if more <= 0 {
 		return false
@@ -627,13 +665,16 @@ func (m *Mover) tips(p, how string, d *MoveDrive) []string {
 	var out []string
 	if how == moveLink {
 		who := linkOwner(homeShort(p, m.home))
-		out = append(out, trf("搬之前先退出%s，搬的时候也别打开它", spaced2(who)), trf("搬走以后软件照常用，以后新存的也直接进 %s 盘。原来的位置会留一个入口，别删它", d.Name), trf("以后 %s 盘坏了或者拆了，这些东西就打不开了", d.Name))
+		out = append(out, trf("搬之前先退出%s，搬的时候也别打开它", spaced2(who)), trf("搬走以后软件照常用，以后新存的也直接进 %s 盘。原来的位置会留一个入口，别删它", d.say()), trf("以后 %s 盘坏了或者拆了，这些东西就打不开了", d.say()))
 		if d.slow {
-			out = append(out, trf("%s 盘是机械硬盘，搬过去以后打开会慢一些", d.Name))
+			out = append(out, trf("%s 盘是机械硬盘，搬过去以后打开会慢一些", d.say()))
 		}
 		return out
 	}
-	s := strings.Split(homeShort(p, m.home), `\`)
+	if d.out {
+		out = append(out, trf("拔了“%s”就打不开它，插回来就好", d.say()))
+	}
+	s := strings.Split(strings.ToLower(homeShort(p, m.home)), `\`)
 	if len(s) == 2 && how == moveFolder || len(s) == 3 && s[1] == "documents" && how == moveFolder {
 		out = append(out, tr("如果它是某个软件自己建的文件夹，先别搬，搬走后那个软件会找不到它"))
 	}
@@ -994,6 +1035,11 @@ func (m *Mover) swap(j *moveJob, t moveTree) error {
 	if err := fs.Rename(j.Src, base(j.Aside)); err != nil {
 		return undo(err)
 	}
+	if posix() { // Mac 和 Linux 上有人开着也改得了名，得再问一遍：谁还开着它，后面写的就全丢了
+		if l := fs.Busy(j.Aside, t, 0, func() bool { return false }); len(l) > 0 {
+			return undo(errors.New(inUseBy(l)))
+		}
+	}
 	if err := m.untouched(j, j.Aside, t); err != nil {
 		return undo(err)
 	}
@@ -1238,9 +1284,10 @@ func (m *Mover) discard(j *moveJob) error {
 	}
 	kept := false
 	if err := m.wipe(j.Tmp, func(r string) bool {
-		k := m.fs.Kind(j.Src+r) != realFile
-		kept = kept || k
-		return k
+		k := m.fs.Kind(j.Src + r)
+		gone := k != realFile && !(posix() && k == linkDir) // Mac 和 Linux 上，里面的链接也照样搬
+		kept = kept || gone
+		return gone
 	}); err != nil {
 		return err
 	}
@@ -1296,7 +1343,7 @@ func (m *Mover) commit2(j *moveJob, keep string) error { // 新的算数，旧�
 
 // 记录丢了（比如删过账本的数据），但入口还在：重新认回来，照样能搬回去
 func (m *Mover) adopt() {
-	for _, x := range linkable {
+	for _, x := range linkables() {
 		p := strings.TrimRight(m.home, `\`) + x.at[1:]
 		if m.fs.Kind(p) != linkDir {
 			continue
@@ -1338,13 +1385,16 @@ func (m *Mover) find(id string) (MovedItem, bool) {
 func (m *Mover) standing(x MovedItem) (bool, string) {
 	switch m.fs.Kind(x.To) {
 	case noDrive:
-		return false, trf("%s 盘现在不在这台电脑上", x.To[:1])
+		return false, trf("%s 盘现在不在这台电脑上", m.driveName(x.To[:1]))
 	case noThing:
 		return false, tr("那边的东西已经不在了，可能被删掉或者改了名字")
 	case unsure, linkDir:
 		return false, tr("那边的东西现在打不开")
 	}
 	if x.How == moveLink {
+		if f, ok := m.fs.(interface{ Mend(p, target string) }); ok { // 硬盘换了个地方接上来，入口跟着改过去
+			f.Mend(x.From, x.To)
+		}
 		switch m.fs.Kind(x.From) {
 		case linkDir:
 			if low(m.fs.Target(x.From)) != low(x.To) {
@@ -1397,7 +1447,25 @@ func (m *Mover) List() []MovedItem {
 		x.OK, x.Why = m.standing(x)
 		out = append(out, x)
 	}
+	for i := range out {
+		out[i].To = m.show(out[i].To)
+	}
 	return out
+}
+
+// 给界面用的写法。Windows 上原样就行；Mac 和 Linux 上换成现在真正的位置，字母是我们自己编的
+func (m *Mover) show(p string) string {
+	if f, ok := m.fs.(interface{ Shown(p string) string }); ok && len(p) > 2 {
+		return f.Shown(p)
+	}
+	return p
+}
+
+func (m *Mover) driveName(v string) string {
+	if f, ok := m.fs.(interface{ Named(v string) string }); ok {
+		return f.Named(v)
+	}
+	return v
 }
 
 // Forget 从列表里去掉一条，不动文件。东西已经不在、只剩个空入口的，顺手把入口去掉，软件才能重新建

@@ -383,7 +383,7 @@ func (g *Glance) on() {
 		}
 		return l
 	}
-	g.name = func(pid int) string { return whoIs(pid, procOf) }
+	g.name = pidName
 	g.open = func(pid int) (l []string) {
 		at := "/proc/" + strconv.Itoa(pid)
 		fds, _ := os.ReadDir(at + "/fd")
