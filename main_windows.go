@@ -397,7 +397,7 @@ func (a *App) remind(now time.Time) {
 		}
 		was := b.memo
 		b.memo.Off = a.memo.Off
-		n := b.memo.Next(b.eng.B, b.eng.B.Left(), totalBytes(b.v+`\`), now, present())
+		n := b.memo.Next(b.eng.B, b.eng.B.Left(), b.total, now, present()) // 用上次对账时的数，不为了提醒去碰安静的盘
 		if b.memo.Off = false; b.memo != was {
 			a.farMu.Lock()
 			a.keepNotes()

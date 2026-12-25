@@ -312,9 +312,11 @@ func utf16At(b []byte) string {
 
 type Journal struct {
 	vol, root syscall.Handle
+	v         string // 盘符。root 空着的，用到时再打开
 	id        uint64
 	next      int64
 	first     int64
+	end       int64 // 重新拿起来时，日志写到哪了
 	buf       []uint64
 }
 
@@ -325,32 +327,49 @@ func (noJournal) Error() string { return tr("这个盘没有启用变更日志")
 var errNoJournal error = noJournal{}
 
 func openJournal(drive string) (*Journal, error) {
-	vol, err := syscall.CreateFile(u16(`\\.\`+drive), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0, 0)
+	j, err := openVolume(drive)
 	if err != nil {
 		return nil, err
 	}
-	root, err := openDir(drive + `\`)
+	if err = j.openRoot(); err != nil {
+		j.close()
+		return nil, err
+	}
+	return j, nil
+}
+
+func (j *Journal) openRoot() (err error) {
+	if j.root, err = openDir(j.v + `\`); err != nil {
+		j.root = 0
+	}
+	return
+}
+
+// 只打开卷，问一下日志写到哪了。这一步不读盘上的任何东西
+func openVolume(drive string) (*Journal, error) {
+	vol, err := syscall.CreateFile(u16(`\\.\`+drive), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0, 0)
 	if err != nil {
-		syscall.CloseHandle(vol)
 		return nil, err
 	}
 	var q [7]uint64
 	var n uint32
 	if err := syscall.DeviceIoControl(vol, 0x900f4, nil, 0, (*byte)(unsafe.Pointer(&q[0])), 56, &n, nil); err != nil {
 		syscall.CloseHandle(vol)
-		syscall.CloseHandle(root)
 		if errors.Is(err, syscall.Errno(1179)) {
 			return nil, errNoJournal
 		}
 		return nil, fmt.Errorf(tr("%v（需要 NTFS 格式的盘）"), err)
 	}
-	return &Journal{vol: vol, root: root, id: q[0], first: int64(q[1]), next: int64(q[2]), buf: make([]uint64, 16384)}, nil
+	return &Journal{vol: vol, v: drive, id: q[0], first: int64(q[1]), next: int64(q[2])}, nil
 }
 
 func (j *Journal) Read() ([]Rec, error) { return j.read(1 << 30) }
 
 func (j *Journal) read(rounds int) ([]Rec, error) {
 	var out []Rec
+	if j.buf == nil {
+		j.buf = make([]uint64, 16384)
+	}
 	size := uint32(len(j.buf) * 8)
 	for ; rounds > 0; rounds-- {
 		in := struct {
@@ -425,6 +444,9 @@ func (j *Journal) Stat(frn uint64) (int64, bool, bool) {
 		size, typ uint32
 		id        [2]uint64
 	}{24, 0, [2]uint64{frn, 0}}
+	if j.root == 0 && j.openRoot() != nil {
+		return 0, true, false
+	}
 	r, _, e := pOpenByID.Call(uintptr(j.root), uintptr(unsafe.Pointer(&d)), 0x80, 7, 0, syscall.FILE_FLAG_BACKUP_SEMANTICS|syscall.FILE_FLAG_OPEN_REPARSE_POINT)
 	h := syscall.Handle(r)
 	if h == syscall.InvalidHandle {

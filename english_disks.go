@@ -29,10 +29,10 @@ func init() {
 		"苹果手机的备份": "iPhone backups", "华为手机的备份": "Huawei phone backups", "看完、装完的可以删": "Delete what you've read or installed",
 		"坚果云同步的文件": "Files synced by Nutstore", "百度网盘同步的文件": "Files synced by Baidu Netdisk",
 
-		"这是整个盘，不能删。":                                    "This is the whole drive and can't be deleted.",
-		"这是从 C 盘搬来的软件数据，软件还在用，删了就没了。":                   "This is app data moved here from C. The app still uses it; once deleted it's gone.",
-		"这里放着平台装的所有游戏，请在平台里一个个卸载。":                      "All games from this launcher live here. Uninstall them one by one in the launcher.",
-		"这是游戏的程序文件，但装它的平台已经不在了，多半是重装系统前留下的。":            "These are game files, but the launcher that installed them is gone. Probably left over from before Windows was reinstalled.",
-		"这是 %s 装的游戏，直接删会留下残余。请用卸载；软件列表里没有它的话，在 %s 里卸载。": "This game was installed by %s, and deleting its folder leaves things behind. Uninstall it instead; if it isn't in the app list, use %s.",
+		"这是整个盘，不能删。":                  "This is the whole drive and can't be deleted.",
+		"这是从 C 盘搬来的软件数据，软件还在用，删了就没了。": "This is app data moved here from C. The app still uses it; once deleted it's gone.",
+		"这里放着平台装的所有游戏，请在平台里一个个卸载。":    "All games from this launcher live here. Uninstall them one by one in the launcher.",
+		"这是游戏的程序文件，但没找到装它的平台，可能是重装系统前留下的。还在玩的话，请在那个平台里卸载。": "These are game files, but the launcher that installed them wasn't found. They may be left over from before Windows was reinstalled. If you still play it, uninstall it in its launcher.",
+		"这是 %s 装的游戏，直接删会留下残余。请用卸载；软件列表里没有它的话，在 %s 里卸载。":    "This game was installed by %s, and deleting its folder leaves things behind. Uninstall it instead; if it isn't in the app list, use %s.",
 	})
 }

@@ -393,15 +393,13 @@ func guardFar(p, home string) Guard {
 		at, who = len(parts), "Steam"
 	}
 	if at > 0 && who != "" {
-		k := farSofts.Load()
-		here := k == nil || k.have[who] || who == "Xbox" // 平台还装着
-		if here && at > len(parts)-1 {
+		if at > len(parts)-1 {
 			return never("这里放着平台装的所有游戏，请在平台里一个个卸载。")
 		}
-		if here {
+		if k := farSofts.Load(); k == nil || k.have[who] || who == "Xbox" {
 			return Guard{isAppDir, trf("这是 %s 装的游戏，直接删会留下残余。请用卸载；软件列表里没有它的话，在 %s 里卸载。", tr(who), tr(who))}
 		}
-		return Guard{mindful, tr("这是游戏的程序文件，但装它的平台已经不在了，多半是重装系统前留下的。")}
+		return Guard{mindful, tr("这是游戏的程序文件，但没找到装它的平台，可能是重装系统前留下的。还在玩的话，请在那个平台里卸载。")}
 	}
 	switch w, _ := lookFar(p); w.kind {
 	case "sys":

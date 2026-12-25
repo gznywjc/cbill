@@ -38,6 +38,7 @@ type book struct {
 	// 下面这些别的盘才用
 	id     string // 文件系统的编号，格式化以后会变
 	label  string
+	total  int64
 	busy   bool      // 正在打开或清点
 	quit   bool      // 用户不要了
 	again  time.Time // 没打开成的，过一会儿再试
@@ -115,6 +116,7 @@ func (b *book) check(now time.Time) int64 {
 	free, err := freeBytes(b.v + `\`)
 	if err == nil {
 		b.eng.B.Free(free, now)
+		b.total = totalBytes(b.v + `\`)
 	}
 	return free
 }
@@ -316,6 +318,10 @@ func (a *App) visit(b *book, now time.Time, n int) {
 	}
 	if err := b.j.hold(b); err != nil {
 		a.lose(b)
+		return
+	}
+	if b.idle >= calmAfter && b.j.end == b.j.next && len(b.eng.pend)+len(b.eng.moves)+len(b.eng.dead) == 0 { // 一条新记录都没有
+		b.j.close()
 		return
 	}
 	k, err := b.feed()
@@ -576,9 +582,13 @@ func openFarJournal(v string) (*Journal, error) {
 func (j *Journal) close() {
 	if j.vol != 0 {
 		syscall.CloseHandle(j.vol)
-		syscall.CloseHandle(j.root)
-		j.vol, j.root = 0, 0
+		j.vol = 0
 	}
+	if j.root != 0 {
+		syscall.CloseHandle(j.root)
+		j.root = 0
+	}
+	j.buf = nil
 }
 
 var errChanged = errors.New("volume changed")
@@ -586,11 +596,11 @@ var errChanged = errors.New("volume changed")
 // 要用的时候再拿起来：还得是同一个盘、同一份日志，盘符也没变
 func (j *Journal) hold(b *book) error {
 	if j.vol == 0 {
-		n, err := openJournal(b.v)
+		n, err := openVolume(b.v)
 		if err != nil {
 			return err
 		}
-		j.vol, j.root = n.vol, n.root
+		j.vol, j.end = n.vol, n.next
 		if n.id != j.id || n.first > j.next || n.next < j.next { // 日志重建过，或者中间的一段已经没了：要重新清点
 			return errChanged
 		}
