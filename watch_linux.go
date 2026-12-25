@@ -272,7 +272,7 @@ func (e *eyes) weigh(dir string) (n int64) {
 		}
 		n += l.Size
 		for _, s := range l.Dirs {
-			line = append(line, under(d, s))
+			line = append(line, under(d, s.Name))
 		}
 	}
 	return

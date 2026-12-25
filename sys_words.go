@@ -97,7 +97,7 @@ func useSystem(kind string) {
 		zh: strings.NewReplacer("Windows 电脑 C 盘", computer+" 硬盘", "改注册表，也不要让他去 Windows 设置里找", "改系统文件", "；把视频、剪映草稿、AI 模型这类大文件搬到别的盘", "", " C 盘", "硬盘",
 			"C 盘账本", "硬盘账本", "C盘账本", "硬盘账本", "Windows 系统", name, "C 盘", "硬盘", "回收站", bin, "搬到别的盘", "挪到移动硬盘", "挪到别的盘", "挪到移动硬盘", "右下角", "右上角"),
 		en: strings.NewReplacer("C Drive Ledger", "Disk Ledger", "the C: drive of their Windows PC", "the disk of their "+map[string]string{onMac: "Mac", onLinux: "Linux computer"}[kind], "commands, edit the registry or look through Windows Settings", "commands or edit system files",
-			"; move large things such as videos, CapCut drafts and AI models to another drive", "", "the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to an external drive", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
+			"; move large things such as videos, CapCut drafts and AI models to another drive", "", "the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to an external drive", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "On C:", "On disk", "on C:", "on your disk", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
 	}
 	cut = 100 // 归类方法和 Windows 版不一样，存档分开算
 }

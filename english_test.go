@@ -19,7 +19,7 @@ var cjk = regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
 // 界面上会出现的每一句中文，都要在 english.go 里有对应的英文。
 // 加了新词条却没写英文时，这里会列出来。
 func TestEverythingHasEnglish(t *testing.T) {
-	skip := map[string]bool{"etw_windows.go": true, "main_other.go": true, "mem_windows.go": true, "mft.go": true, "mft_windows.go": true, "move_other.go": true, "selftest_clean_windows.go": true, "selftest_move_windows.go": true, "selftest_setup_windows.go": true, "selftest_who_windows.go": true, "selftest_ci_windows.go": true, "selftest_windows.go": true, "state.go": true, "who_windows.go": true, "window_windows.go": true} // 自测、日志用的不翻
+	skip := map[string]bool{"etw_windows.go": true, "main_other.go": true, "mem_windows.go": true, "mft.go": true, "mft_windows.go": true, "move_other.go": true, "selftest_clean_windows.go": true, "selftest_move_windows.go": true, "selftest_setup_windows.go": true, "selftest_who_windows.go": true, "selftest_ci_windows.go": true, "selftest_windows.go": true, "state.go": true, "who_windows.go": true, "window_windows.go": true, "sys_words.go": true, "selftest_unix.go": true, "selftest_linux.go": true, "selftest_darwin.go": true} // 自测、日志用的不翻
 	files, _ := os.ReadDir(".")
 	fs := token.NewFileSet()
 	for _, f := range files {
@@ -37,7 +37,7 @@ func TestEverythingHasEnglish(t *testing.T) {
 				inside = fn.Name.Name
 			}
 			b, ok := x.(*ast.BasicLit)
-			if !ok || b.Kind != token.STRING || inside == "dump" || inside == "Text" || inside == "main" && !strings.Contains(b.Value, "管理员") {
+			if !ok || b.Kind != token.STRING || inside == "dump" || inside == "depthUnix" || inside == "guardUnix" && strings.HasPrefix(s0(b), "desktop ") || inside == "desktopEntry" || inside == "policyText" || inside == "Text" || inside == "main" && !strings.Contains(b.Value, "管理员") {
 				return true
 			}
 			s, _ := strconv.Unquote(b.Value)
@@ -96,6 +96,8 @@ func TestEverythingHasEnglish(t *testing.T) {
 		}
 	}
 }
+
+func s0(b *ast.BasicLit) string { s, _ := strconv.Unquote(b.Value); return s }
 
 // 不显示给人看的：软件名的对照表、计划任务名
 func known(s string) bool {

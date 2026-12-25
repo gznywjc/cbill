@@ -118,7 +118,7 @@ func learn(id, name string) {
 	learned.Unlock()
 }
 
-var teamID = regexp.MustCompile(`^[a-z0-9]{10}\.`)
+var teamID = regexp.MustCompile(`^(?i)[a-z0-9]{10}\.`)
 
 // 文件夹名 → 软件。known 为假时，只是把文件夹名整理得好看一点
 func whose(dir string) (s soft, known bool) {

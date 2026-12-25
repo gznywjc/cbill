@@ -375,6 +375,9 @@ func scanMFT(vol io.ReaderAt, drive string, tick func(files int)) (*Ledger, erro
 		case base == 0:
 			put(i, parent, utf16Text(name))
 		default:
+			if x, ok := late[at]; ok && x.up != parent && len(alts[at]) < 8 {
+				alts[at] = append(alts[at], x.up)
+			}
 			late[at] = named{parent, utf16Text(name)}
 		}
 	})
@@ -384,6 +387,8 @@ func scanMFT(vol io.ReaderAt, drive string, tick func(files int)) (*Ledger, erro
 	for i, x := range late {
 		if up[i]&live == 0 && (up[i]&folder != 0 || size[i] > 0) {
 			put(i, x.up, x.name)
+		} else if up[i]&folder == 0 && up[i]&^live != x.up { // 文件头里已经有名字了，这是它的另一个名字
+			alts[i] = append(alts[i], x.up)
 		}
 	}
 	if broken > seen/100 {

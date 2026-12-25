@@ -170,7 +170,7 @@ func treeSize(p string) (size int64, files int) {
 		size += l.Size
 		files += l.Files
 		for _, s := range l.Dirs {
-			line = append(line, under(d, s))
+			line = append(line, under(d, s.Name))
 		}
 	}
 	return

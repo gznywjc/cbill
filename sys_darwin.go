@@ -215,7 +215,7 @@ func unseal(b []byte) ([]byte, error) {
 		return nil, err
 	}
 	if len(b) < g.NonceSize() {
-		return nil, errors.New("坏了")
+		return nil, errors.New("broken")
 	}
 	return g.Open(nil, b[:g.NonceSize()], b[g.NonceSize():], nil)
 }

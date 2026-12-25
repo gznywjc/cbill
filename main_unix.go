@@ -682,9 +682,13 @@ func readDir(dir string) (Look, error) {
 		names, err := f.ReadDir(1024)
 		for _, e := range names {
 			if e.IsDir() {
-				if n := e.Name(); len(n) < 4000 {
-					l.Dirs = append(l.Dirs, n)
+				s := Sub{Name: e.Name()}
+				if fi, err := e.Info(); err == nil {
+					if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+						s.ID = uint32(st.Ino) ^ uint32(st.Ino>>32)
+					}
 				}
+				l.Dirs = append(l.Dirs, s)
 				continue
 			}
 			l.Files++

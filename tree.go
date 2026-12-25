@@ -25,8 +25,8 @@ import (
 
 type branch struct {
 	up, kid, next int32 // 上一层；里面的第一个文件夹；同一层的下一个
-	name          uint32
-	size          int64 // 直接放在里面的文件，不含下级
+	name, id      uint32 // id 是系统给它的编号：名字没变、编号变了，说明整个被换成了另一个
+	size          int64  // 直接放在里面的文件，不含下级
 }
 
 type Tree struct {
@@ -47,7 +47,12 @@ type Tree struct {
 type Look struct {
 	Size  int64
 	Files int
-	Dirs  []string
+	Dirs  []Sub
+}
+
+type Sub struct {
+	Name string
+	ID   uint32
 }
 
 var errGone = errors.New("已经不在了")
@@ -220,13 +225,14 @@ func (t *Tree) match(i int32, dir string, l Look, err error) (fresh []int32) {
 	}
 	t.put(i, dir, l.Size)
 	// 里面少了哪些文件夹、多了哪些。大多数时候一样多而且都对得上
-	have := map[string]bool{}
+	have := make(map[string]uint32, len(l.Dirs))
 	for _, s := range l.Dirs {
-		have[s] = true
+		have[s.Name] = s.ID
 	}
 	for k := t.n[i].kid; k >= 0; {
 		next, name := t.n[k].next, t.name(k)
-		if have[name] {
+		if id, ok := have[name]; ok && (id == t.n[k].id || t.n[k].id == 0) {
+			t.n[k].id = id
 			delete(have, name)
 		} else {
 			t.drop(k, under(dir, name))
@@ -234,9 +240,11 @@ func (t *Tree) match(i int32, dir string, l Look, err error) (fresh []int32) {
 		k = next
 	}
 	for _, s := range l.Dirs {
-		if have[s] {
-			delete(have, s)
-			fresh = append(fresh, t.add(i, s))
+		if _, ok := have[s.Name]; ok {
+			delete(have, s.Name)
+			k := t.add(i, s.Name)
+			t.n[k].id = s.ID
+			fresh = append(fresh, k)
 		}
 	}
 	return fresh
@@ -377,13 +385,14 @@ func SaveTree(path string, t *Tree, totals map[string]int64, b *Bill, mark strin
 		w.Write(p)
 	}
 	binary.Write(w, le, uint32(len(t.n)))
-	var x [24]byte
+	var x [28]byte
 	for _, b := range t.n {
 		le.PutUint32(x[0:], uint32(b.up))
 		le.PutUint32(x[4:], uint32(b.kid))
 		le.PutUint32(x[8:], uint32(b.next))
 		le.PutUint32(x[12:], b.name)
 		le.PutUint64(x[16:], uint64(b.size))
+		le.PutUint32(x[24:], b.id)
 		w.Write(x[:])
 	}
 	err = w.Flush()
@@ -420,7 +429,7 @@ func LoadTree(path string, read func(string) (Look, error)) (t *Tree, totals map
 	}
 	meta, names := take(), take()
 	var s treeSaved
-	if err != nil || json.Unmarshal(meta, &s) != nil || len(all) < 4 || len(all)-4 != int(le.Uint32(all))*24 {
+	if err != nil || json.Unmarshal(meta, &s) != nil || len(all) < 4 || len(all)-4 != int(le.Uint32(all))*28 {
 		return nil, nil, nil, "", broken
 	}
 	b = NewBill()
@@ -434,8 +443,8 @@ func LoadTree(path string, read func(string) (Look, error)) (t *Tree, totals map
 	n := int32(len(t.n))
 	fine := func(i int32) bool { return i >= -1 && i < n }
 	for i := range t.n {
-		x := all[i*24:]
-		t.n[i] = branch{int32(le.Uint32(x)), int32(le.Uint32(x[4:])), int32(le.Uint32(x[8:])), le.Uint32(x[12:]), int64(le.Uint64(x[16:]))}
+		x := all[i*28:]
+		t.n[i] = branch{int32(le.Uint32(x)), int32(le.Uint32(x[4:])), int32(le.Uint32(x[8:])), le.Uint32(x[12:]), le.Uint32(x[24:]), int64(le.Uint64(x[16:]))}
 		if c := t.n[i]; !fine(c.up) || !fine(c.kid) || !fine(c.next) || int(c.name)+2 > len(names) {
 			return nil, nil, b, "", broken
 		}
