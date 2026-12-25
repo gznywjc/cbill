@@ -41,6 +41,7 @@ type Tree struct {
 	book func(bucket string, delta int64, dir string)
 
 	fresh func(dir string) // 冒出来一个新文件夹，刚数完
+	halt  bool             // 要退出了，数到一半也停下
 }
 
 // 看一眼某个文件夹得到的结果
@@ -196,7 +197,10 @@ func (t *Tree) Count(dir string, workers int, progress *atomic.Int64, pause func
 			line = line[:len(line)-1]
 			busy++
 		case f := <-done:
-			busy--
+			if busy--; t.halt {
+				line = nil
+				continue
+			}
 			if progress != nil {
 				progress.Add(int64(f.look.Files))
 			}
@@ -207,7 +211,9 @@ func (t *Tree) Count(dir string, workers int, progress *atomic.Int64, pause func
 				}
 			}
 		case f := <-t.jobs:
-			f()
+			if f(); t.halt { // 存盘时重新排过号，手上记着的位置都作废了
+				line = nil
+			}
 		}
 	}
 	close(todo)
@@ -326,7 +332,7 @@ func (t *Tree) Tidy(always bool) {
 	if !always && t.gone < 2000 && t.gone < len(t.n)/8 {
 		return
 	}
-	to, n, names := make([]int32, len(t.n)), make([]branch, 0, t.Dirs()), make([]byte, 0, len(t.names))
+	to, n, names, seen := make([]int32, len(t.n)), make([]branch, 0, t.Dirs()), make([]byte, 0, len(t.names)/2), map[string]uint32{}
 	for i := range t.n {
 		if to[i] = -1; t.n[i].up == -2 {
 			continue
@@ -334,8 +340,14 @@ func (t *Tree) Tidy(always bool) {
 		to[i] = int32(len(n))
 		b, o := t.n[i], t.n[i].name
 		l := uint32(t.names[o]) | uint32(t.names[o+1])<<8
-		b.name = uint32(len(names))
-		names = append(names, t.names[o:o+2+l]...)
+		s := t.names[o : o+2+l]
+		at, ok := seen[string(s)] // 很多文件夹重名，Contents、Resources、src……只存一份
+		if !ok {
+			at = uint32(len(names))
+			seen[string(s)] = at
+			names = append(names, s...)
+		}
+		b.name = at
 		n = append(n, b)
 	}
 	move := func(i int32) int32 {
@@ -347,7 +359,7 @@ func (t *Tree) Tidy(always bool) {
 	for i := range n {
 		n[i].up, n[i].kid, n[i].next = move(n[i].up), move(n[i].kid), move(n[i].next)
 	}
-	t.n, t.names, t.gone, t.free = n, names, 0, -1
+	t.n, t.names, t.gone, t.free = n, bytes.Clone(names), 0, -1
 }
 
 // ---------- 存盘 ----------

@@ -46,6 +46,7 @@ type App struct {
 	changes chan change
 	seen    atomic.Int64 // 清点到多少个文件了
 	ready   atomic.Bool
+	steady  bool // 数完了，正常记着
 	fail    atomic.Value
 	style   atomic.Value
 	start   time.Time
@@ -251,7 +252,13 @@ func (a *App) Quit() {
 
 func (a *App) save() {
 	if a.ready.Load() {
-		a.do(func() { a.settle(time.Now(), true); a.store() })
+		a.do(func() {
+			if a.steady {
+				a.settle(time.Now(), true)
+			}
+			a.tree.halt = true
+			a.store()
+		})
 	}
 }
 
@@ -351,7 +358,10 @@ func (a *App) run() {
 		a.fail.Store(tr("读不了硬盘上的文件。"))
 		return
 	}
-	a.eng.counted, a.eng.offline = true, false
+	if t.halt {
+		return
+	}
+	a.eng.counted, a.eng.offline, a.steady = true, false, true
 	clear(a.eng.fresh)
 	a.eng.L.files = int(a.seen.Load())
 	a.check(time.Now())
