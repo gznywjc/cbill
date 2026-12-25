@@ -10,7 +10,34 @@ permissions:
   contents: read
 
 jobs:
+  talk:
+    # 在真窗口里和（假的）AI 聊一遍。平时窗口不许外面插手，这里临时编一个允许的，只在这台机器上用
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: 编译
+        shell: bash
+        run: |
+          grep -q 'os.Setenv("WEBVIEW2_"+v, "")' window_windows.go
+          sed -i 's/os.Setenv("WEBVIEW2_"+v, "")/_ = v/' window_windows.go
+          windres app.rc -O coff -o rsrc_windows_amd64.syso
+          mkdir -p /c/cbill-try
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o /c/cbill-try/cbill.exe .
+          pip install -q playwright
+      - name: 聊一遍
+        shell: pwsh
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
+          [IO.File]::WriteAllText("$env:LOCALAPPDATA\CBill\lang.txt", 'zh')
+          python .github/trial/talk.py
   run:
+    if: ${{ !contains(github.event.head_commit.message, '只对话') }}
     strategy:
       fail-fast: false
       matrix:
