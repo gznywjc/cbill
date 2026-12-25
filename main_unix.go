@@ -714,6 +714,8 @@ func (a *App) unseen(l []Place, used int64) []Place {
 	p := Place{What: tr("没权限看的地方"), Kind: "sys", Verdict: "ok", Advice: tr("只有管理员能看，里面多半是系统和后台服务的数据"), Size: used}
 	if sysKind == onMac {
 		p.What, p.Advice = tr("系统快照和没权限看的地方"), tr("macOS 会留一些快照，空间紧张时自己会删")
+	} else if a.part.Load() == "" { // 有帮手，没权限看的也量过了
+		p.What, p.Advice = tr("硬盘自己留着用的"), tr("用来记住每个文件放在哪，也可能是删掉了、但还有程序开着的文件")
 	}
 	i := 0
 	for i < len(l) && l[i].Size > p.Size {
@@ -744,7 +746,11 @@ func sizeOnDisk(fi os.FileInfo) int64 {
 	if !ok {
 		return fi.Size()
 	}
-	return int64(s.Blocks) * 512 / max(1, int64(s.Nlink))
+	n := int64(s.Blocks) * 512
+	if b := int64(s.Blksize); sysKind == onLinux && b > 0 { // XFS 会给正在变大的文件多占一些备着，过几分钟自己还回去，不算
+		n = min(n, (fi.Size()+b-1)/b*b)
+	}
+	return n / max(1, int64(s.Nlink))
 }
 
 func cpuTime() time.Duration {

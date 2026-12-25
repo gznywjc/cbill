@@ -6,6 +6,7 @@ func init() {
 	addEnglish(map[string]string{
 		// 界面、菜单、提示
 		"多半是 %s": "Probably %s", "打开": "Open", "打开 C 盘账本": "Open C Drive Ledger", "退出（不再记录）": "Quit (stop recording)", "隐藏窗口": "Hide window", "编辑": "Edit", "撤销": "Undo", "剪切": "Cut", "拷贝": "Copy", "粘贴": "Paste", "全选": "Select all", "窗口": "Window", "最小化": "Minimize", "关闭窗口（继续记录）": "Close window (keeps recording)",
+		"硬盘自己留着用的": "Kept by the disk itself", "用来记住每个文件放在哪，也可能是删掉了、但还有程序开着的文件": "It keeps track of where each file is; some may be deleted files that a program still has open",
 		"没权限看的地方": "Places that can't be read", "只有管理员能看，里面多半是系统和后台服务的数据": "Only an administrator can look inside; mostly data from the system and background services",
 		"系统快照和没权限看的地方": "System snapshots and places that can't be read", "macOS 会留一些快照，空间紧张时自己会删": "macOS keeps some snapshots and removes them itself when space runs low",
 		"现在只看得到你自己文件夹里的变化，也说不出是哪个程序写的。允许一次，就能看全。":  "Right now only changes in your own folders are visible, without knowing which program made them. Allow it once to see everything.",

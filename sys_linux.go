@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"io"
 	"net/http"
@@ -151,11 +152,13 @@ var ourVol struct {
 	at   []string // 每个分区看一处就够了
 }
 
+var homeAt string // 帮手才用：替谁看的，他的用户文件夹在哪
+
 func diskInit() {
 	b, _ := os.ReadFile("/proc/self/mountinfo")
 	ourVol.dev, ourVol.skip = map[uint64]bool{}, map[string]bool{"/proc": true, "/sys": true, "/dev": true, "/run": true}
 	src := map[string]bool{}
-	for _, m := range readMounts(string(b), homeDir()) {
+	for _, m := range readMounts(string(b), cmp.Or(homeAt, homeDir())) {
 		if m.bind {
 			ourVol.skip[m.at] = true
 			continue

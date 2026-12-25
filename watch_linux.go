@@ -127,6 +127,7 @@ func (e *eyes) start() error {
 	e.fan = int(fd)
 	e.gids = groupsOf(e.uid)
 	home := homeOf(e.uid)
+	homeAt = home // 哪些算“这块硬盘”，也按你的来，不按管理员的
 	b, _ := os.ReadFile("/proc/self/mountinfo")
 	all := readMounts(string(b), home)
 	mine := mountOf(all, home).dev
@@ -652,14 +653,15 @@ func watchMore(t *Tree) {
 	if w == nil {
 		return
 	}
+	// 名额有限，留四分之一给以后新建的文件夹：你刚下载、刚解压的，比系统里的要紧
 	for _, from := range []string{homeDir(), "/opt", "/var/log", "/var/cache", "/usr"} {
-		if !w.below(t, from, false) {
+		if !w.below(t, from, false, w.max/4) {
 			return
 		}
 	}
 }
 
-func (w *inot) below(t *Tree, from string, again bool) bool {
+func (w *inot) below(t *Tree, from string, again bool, spare int) bool { // spare 是要留出来的名额
 	at, _ := t.find(from)
 	if at < 0 {
 		return true
@@ -670,7 +672,10 @@ func (w *inot) below(t *Tree, from string, again bool) bool {
 	}
 	for line := []one{{at, from}}; len(line) > 0; line = line[1:] {
 		x := line[0]
-		if !w.watch(x.dir) {
+		w.mu.Lock()
+		full := len(w.has) >= w.max-spare
+		w.mu.Unlock()
+		if full || !w.watch(x.dir) {
 			return false
 		}
 		if again { // 开始看之前的那一瞬间可能又写了点什么
@@ -691,7 +696,7 @@ func watchNew(t *Tree, dir string) {
 	w := ears.ino
 	ears.mu.Unlock()
 	if w != nil && (strings.HasPrefix(dir, homeDir()+"/") || strings.HasPrefix(dir, "/opt/") || strings.HasPrefix(dir, "/usr/")) {
-		w.below(t, dir, true)
+		w.below(t, dir, true, 0)
 	}
 }
 
