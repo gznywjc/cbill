@@ -63,8 +63,8 @@ type App struct {
 	who     string // 正在看的这个文件夹，是谁动的
 	last    map[string]string
 	spent   map[string]time.Duration
-	part    string // 为什么只看得到一部分
-	shut    bool
+	part    atomic.Value // 为什么只看得到一部分
+	shut    atomic.Bool
 	booked  atomic.Int64
 	checks  int
 	quit    sync.Once
@@ -74,6 +74,9 @@ type App struct {
 func init() { runtime.LockOSThread() } // 窗口只能在最早的那个线程上开
 
 func main() {
+	if os.Getenv("PKEXEC_UID") != "" && (len(os.Args) != 2 || !hasArg("-watch") && !hasArg("-allow")) {
+		os.Exit(2) // 管理员身份只给帮手用。老的 polkit 只认程序、不看后面写的是什么，得自己拦
+	}
 	useSystem(thisSystem)
 	ownHome = strings.Split(inner(homeDir()), `\`)
 	switch {
@@ -105,7 +108,7 @@ func main() {
 		os.Exit(selfTest())
 	}
 	os.MkdirAll(dataDir(), 0o700)
-	if knock("open") { // 已经在运行：让它把窗口打开
+	if !firstOne() {
 		return
 	}
 	debug.SetGCPercent(30)
@@ -139,6 +142,7 @@ func hasArg(s string) bool {
 func newApp() *App {
 	a := &App{jobs: make(chan func()), changes: make(chan change, 4096), start: time.Now()}
 	a.style.Store(a.look())
+	a.part.Store("")
 	a.file = filepath.Join(dataDir(), "ledger.bin")
 	a.own = &unixSetup{a: a}
 	sh := newShell()
@@ -157,10 +161,41 @@ func newApp() *App {
 
 func sockPath() string { return filepath.Join(dataDir(), "sock") }
 
+var held *os.File // 一直开着，锁才一直在
+
+// 锁跟着进程走：断电、被强行关掉，都不会留下来挡路
+func lock() bool {
+	f, err := os.OpenFile(filepath.Join(dataDir(), "lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return true
+	}
+	if errors.Is(syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK) {
+		f.Close()
+		return false
+	}
+	held = f
+	return true
+}
+
+// 已经有一份在运行，就让它把窗口打开。它可能刚起来还没开始听，也可能正在存盘退出，所以多等一会儿；
+// 等不到也不能自己再开一份：两份一起记，账会互相盖掉
+func firstOne() bool {
+	for range 60 {
+		if lock() {
+			os.Remove(sockPath()) // 上次没来得及收拾的
+			return true
+		}
+		if knock("open") {
+			return false
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return false
+}
+
 func knock(word string) bool {
 	c, err := net.DialTimeout("unix", sockPath(), time.Second)
 	if err != nil {
-		os.Remove(sockPath())
 		return false
 	}
 	defer c.Close()
@@ -236,17 +271,17 @@ func (a *App) SetAuto(on bool) error {
 	if on && st.Can && !st.Installed {
 		return errInstallFirst
 	}
-	p := st.Path
-	if p == "" {
-		p, _ = os.Executable()
+	p, _ := os.Executable()
+	if st.Path != "" {
+		p = outer(st.Path)
 	}
 	return setAuto(on, p)
 }
 
 func (a *App) Quit() {
 	a.quit.Do(func() {
+		os.Remove(sockPath()) // 先不接话：这时再打开的那一份会等我们存完，不会以为还在运行就走了
 		a.save()
-		os.Remove(sockPath())
 		uiQuit()
 	})
 }
@@ -334,9 +369,9 @@ func (a *App) book(bucket string, delta int64, dir string) {
 
 func (a *App) run() {
 	a.memo = loadMemo(a.memoFile())
-	a.shut = !allowed()
+	a.shut.Store(!allowed())
 	go a.box.pump(a.changes)
-	a.part = startWatch(a.changes)
+	a.part.Store(startWatch(a.changes))
 	t, totals, bill, _, err := LoadTree(a.file, a.box.read)
 	resume := err == nil
 	if bill == nil {
@@ -473,11 +508,15 @@ func (b *inbox) take(now time.Time, all bool) (deep map[string]bool, dirs []stri
 // 把该看的文件夹都看一遍
 func (a *App) settle(now time.Time, all bool) {
 	deep, dirs, who, sized := a.box.take(now, all)
+	if all { // 要退出了，等不起；下次打开反正会整个数一遍
+		deep = nil
+	}
 	for p, n := range sized {
 		if at, _ := a.tree.find(p); at >= 0 {
 			a.who = a.last[p]
-			fresh := a.tree.n[at].size == 0 // 头一回量到，不是刚多出来的
+			fresh := a.tree.n[at].size == 0 || a.tree.n[at].kid >= 0 // 头一回量到，不是刚多出来的
 			a.eng.counted = a.eng.counted && !fresh
+			a.tree.bare(at, p) // 以前打得开、现在打不开了：量出来的已经包括里面，不能再算一遍
 			a.tree.put(at, p, n)
 			a.eng.counted = true
 		}
@@ -549,8 +588,8 @@ func (a *App) loop() {
 			a.tree.Tidy(false)
 			watchMore(a.tree)
 			a.cpuT, a.cpuV = [2]time.Time{a.cpuT[1], now}, [2]time.Duration{a.cpuV[1], cpuTime()}
-			if a.shut && allowed() { // 刚给了权限：原来看不到的地方补数一遍，这些不算“变化”
-				a.shut = false
+			if a.shut.Load() && allowed() { // 刚给了权限：原来看不到的地方补数一遍，这些不算“变化”
+				a.shut.Store(false)
 				a.eng.counted = false
 				a.tree.Count("/", 4, nil, nil)
 				a.eng.counted = true
@@ -633,7 +672,7 @@ func (a *App) self() Self {
 
 func (a *App) State(days int) State {
 	now := time.Now()
-	s := State{Phase: "scan", Files: int(a.seen.Load()), Now: now.Unix(), Auto: autoOn(), Ver: version, Look: a.style.Load().(string), Lang: langNow(), Shut: a.shut, Part: tr(a.part)}
+	s := State{Phase: "scan", Files: int(a.seen.Load()), Now: now.Unix(), Auto: autoOn(), Ver: version, Look: a.style.Load().(string), Lang: langNow(), Shut: a.shut.Load(), Part: tr(a.part.Load().(string))}
 	s.Free, s.Total, _ = diskSpace()
 	if e, ok := a.fail.Load().(string); ok {
 		s.Error = e
@@ -688,8 +727,8 @@ func (a *App) Allow() error {
 	}
 	if a.ready.Load() {
 		a.do(func() {
-			if a.part != "" && !watchPartly() {
-				a.part = ""
+			if !watchPartly() {
+				a.part.Store("")
 			}
 		})
 	}

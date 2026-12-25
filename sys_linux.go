@@ -132,6 +132,18 @@ func diskInit() {
 	}
 }
 
+// 现在接着的所有磁盘和网盘，各在哪。随时会变，每次都重新看
+var mountPoints = func() (out []string) {
+	b, _ := os.ReadFile("/proc/self/mountinfo")
+	r := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) > 4 {
+			out = append(out, r.Replace(f[4]))
+		}
+	}
+	return
+}
+
 func ourDisk(dev uint64) bool { ourVol.once.Do(diskInit); return ourVol.dev[dev] }
 
 func skipDir(p string) bool { ourVol.once.Do(diskInit); return ourVol.skip[p] }
@@ -171,7 +183,7 @@ func readDir(dir string) (Look, error) {
 	if skipDir(dir) {
 		return Look{}, nil
 	}
-	f, err := os.Open(dir)
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) // 刚被换成链接或管道的不跟过去，也不等
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 			return Look{}, errGone
@@ -302,7 +314,7 @@ func running(names []string) string {
 		if err != nil {
 			continue
 		}
-		x = strings.ToLower(filepath.Base(x))
+		x = strings.ToLower(filepath.Base(strings.TrimSuffix(x, " (deleted)"))) // 软件刚更新过、还没重开的，后面带着这个
 		for _, n := range names {
 			if x == n {
 				return n

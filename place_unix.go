@@ -298,10 +298,10 @@ func softWord(dir string, at byte) Word {
 // ~/Library/Caches 里，虽然叫缓存、但不该一起清的：系统自己的，以及重新弄很费时间的
 func cacheKeep(dir string) bool {
 	d := strings.ToLower(dir)
-	if strings.HasPrefix(d, "com.apple.") || strings.HasPrefix(d, "group.com.apple") {
+	if strings.HasPrefix(d, "com.apple.") || strings.HasPrefix(d, "group.com.apple") || strings.HasPrefix(d, "androidstudio") { // 后一个和 JetBrains 一样，改代码的本地历史也存在里面
 		return true
 	}
-	return has("cloudkit geoservices familycircle passkit askpermissiond familycontrolsagent knowledge-agent gamekit animoji ms-playwright ms-playwright-go jetbrains coursier bazel bazelisk huggingface torch whisper modelscope com.docker.docker electron electron-builder cypress puppeteer pypoetry metadata temporaryitems", d)
+	return has("llama.cpp org.r-project.r cloudkit geoservices familycircle passkit askpermissiond familycontrolsagent knowledge-agent gamekit animoji ms-playwright ms-playwright-go jetbrains coursier bazel bazelisk huggingface torch whisper modelscope com.docker.docker electron electron-builder cypress puppeteer pypoetry metadata temporaryitems", d)
 }
 
 // ---------- 能不能删 ----------
@@ -316,6 +316,9 @@ func guardUnix(p, home string) Guard {
 	seg := strings.Split(q, `\`)
 	if len(seg) < 2 {
 		return never("这是整块硬盘。")
+	}
+	if !strings.Contains(h, `\`) { // 不知道你的用户文件夹在哪，就分不清哪些是系统的，一样都不动
+		return never("位置不对")
 	}
 	for i, x := range seg[1:] {
 		seg[i+1] = strings.ToLower(x)
@@ -388,7 +391,7 @@ func guardUnix(p, home string) Guard {
 		return ""
 	}
 	own := "这个文件夹本身要留着，可以进去删里面的东西。"
-	if has(".ssh .gnupg .pki", r[0]) || in(0) == "library" && in(1) == "keychains" || in(0) == ".local" && in(2) == "keyrings" {
+	if has(".ssh .gnupg .pki .password-store", r[0]) || in(0) == "library" && in(1) == "keychains" || in(0) == ".local" && has("keyrings kwalletd", in(2)) {
 		return never("你的密码和登录密钥存在这里，删了找不回来。")
 	}
 	if sysKind == onMac {
@@ -462,6 +465,12 @@ func guardUnix(p, home string) Guard {
 		if ext(x) == ".photoslibrary" {
 			return careful("你的照片和视频都在里面，删了就没了。")
 		}
+		if has(".fcpbundle .imovielibrary .musiclibrary .tvlibrary .sparsebundle .pvm .utm .vmwarevm", ext(x)) { // 一删就是整个资源库、整台虚拟机
+			return Guard{mindful, tr(packed[ext(x)]) + strings.TrimSpace(tr("。"))}
+		}
+	}
+	if s := dearOnes(`~\` + strings.Join(r, `\`) + `\`); s != "" { // 虚拟机、网盘、和 AI 的对话这些，和 Windows 上一样
+		return Guard{mindful, tr(s) + strings.TrimSpace(tr("。"))}
 	}
 	if strings.HasPrefix(r[0], ".") {
 		return careful("这是开发工具或 AI 工具存的，再用时可能要重新下载或设置。")

@@ -104,11 +104,44 @@ func (s *unixShell) Real(path string) (Node, error) {
 	if !ok || !ourDisk(uint64(st.Dev)) || skipDir(p) {
 		return Node{}, errors.New(tr("它实际在别的地方，没有动"))
 	}
+	if fi.IsDir() && holdsMount(p) {
+		return Node{}, errors.New(tr("里面接着别的磁盘或网盘，先断开它再删"))
+	}
 	n := Node{Name: base(path), Dir: fi.IsDir(), Mod: fi.ModTime()}
 	if !n.Dir {
 		n.Size = sizeOnDisk(fi)
 	}
 	return n, nil
+}
+
+// p 或者它里面，是不是接着别的磁盘、网盘。整个删下去会一直删到那边去；挪进回收站也一样，等清空的时候再删过去
+func holdsMount(p string) bool {
+	for _, m := range mountPoints() {
+		if m == p || strings.HasPrefix(m, p+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// 清空回收站里的一个文件夹
+func emptyDir(d string, keep func(name string) bool) (c CleanResult) {
+	touch(d)
+	l, _ := os.ReadDir(d)
+	for _, e := range l {
+		p := under(d, e.Name())
+		if keep(e.Name()) {
+			continue
+		}
+		n, _ := treeSize(p)
+		if holdsMount(p) || os.RemoveAll(p) != nil {
+			c.Skipped++
+			continue
+		}
+		c.Freed += n
+		c.Files++
+	}
+	return
 }
 
 var verTail = regexp.MustCompile(`(?i)[\s_-]*(v?\d+([._]\d+)*|x86[_-]64|x64|amd64|arm64|aarch64|universal|intel|apple|silicon|mac(os)?|osx|darwin|linux|installer|setup|latest|stable|release|current|all|64|bit)\b`)

@@ -123,7 +123,7 @@ func openApps() map[string]bool { // 正开着的程序，按文件名
 	ds, _ := os.ReadDir("/proc")
 	for _, d := range ds {
 		if x, err := os.Readlink("/proc/" + d.Name() + "/exe"); err == nil {
-			out[strings.ToLower(filepath.Base(x))] = true
+			out[strings.ToLower(filepath.Base(strings.TrimSuffix(x, " (deleted)")))] = true
 		}
 	}
 	return out

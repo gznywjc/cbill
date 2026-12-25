@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/url"
@@ -92,6 +93,8 @@ func (s *unixShell) Browse(u string) error {
 
 func trashDir() string { return filepath.Join(xdg("XDG_DATA_HOME", ".local/share"), "Trash") }
 
+func cameFrom(p string) string { return "Path=" + (&url.URL{Path: p}).EscapedPath() }
+
 func (s *unixShell) Recycle(path string) (Moved, error) {
 	m := Moved{From: path}
 	p := outer(path)
@@ -113,7 +116,7 @@ func (s *unixShell) Recycle(path string) (Moved, error) {
 		if err != nil {
 			return m, errors.New(tr("回收站打不开，没有动"))
 		}
-		fmt.Fprintf(f, "[Trash Info]\nPath=%s\nDeletionDate=%s\n", (&url.URL{Path: p}).EscapedPath(), time.Now().Format("2006-01-02T15:04:05"))
+		fmt.Fprintf(f, "[Trash Info]\n%s\nDeletionDate=%s\n", cameFrom(p), time.Now().Format("2006-01-02T15:04:05"))
 		f.Close()
 		to := filepath.Join(files, name)
 		if _, err := os.Lstat(to); err == nil {
@@ -144,6 +147,10 @@ func (s *unixShell) Restore(m Moved) error {
 	if _, err := os.Lstat(from); err != nil {
 		return errors.New(tr("回收站里已经没有它了"))
 	}
+	note := filepath.Join(trashDir(), "info", filepath.Base(from)+".trashinfo")
+	if b, err := os.ReadFile(note); err == nil && !strings.Contains(string(b), "\n"+cameFrom(to)+"\n") { // 清空过又扔进来一个同名的，不是当时那个
+		return errors.New(tr("回收站里已经没有它了"))
+	}
 	if _, err := os.Lstat(to); err == nil {
 		return errors.New(tr("原来的位置已经有同名的东西了"))
 	}
@@ -153,7 +160,7 @@ func (s *unixShell) Restore(m Moved) error {
 	if os.Rename(from, to) != nil {
 		return errors.New(tr("放不回去"))
 	}
-	os.Remove(filepath.Join(trashDir(), "info", filepath.Base(from)+".trashinfo"))
+	os.Remove(note)
 	return nil
 }
 
@@ -334,9 +341,19 @@ func nativePkgs(l []entry) (out []Soft) {
 		how = "rpm"
 		for i := 0; i < len(files); i += 200 {
 			part := files[i:min(len(files), i+200)]
-			o, _ := ask(20*time.Second, "rpm", append([]string{"-qf", "--qf", "%{NAME}\t%{SIZE}\t%{VERSION}\n"}, part...)...)
-			for k, x := range strings.Split(strings.TrimSpace(o), "\n") {
-				if f := strings.Split(x, "\t"); len(f) == 3 && k < len(part) {
+			one := func(files ...string) []string {
+				o, _ := ask(20*time.Second, "rpm", append([]string{"-qf", "--qf", "%{NAME}\t%{SIZE}\t%{VERSION}\n"}, files...)...)
+				return strings.Split(strings.TrimSpace(o), "\n")
+			}
+			l := one(part...)
+			if len(l) != len(part) { // 有的文件归两个包管，会回两行，后面的就全对错位了：改成一个一个问
+				l = l[:0]
+				for _, p := range part {
+					l = append(l, one(p)[0])
+				}
+			}
+			for k, x := range l {
+				if f := strings.Split(x, "\t"); len(f) == 3 {
 					pkgOf[part[k]], ver[f[0]] = f[0], f[2]
 					size[f[0]], _ = strconv.ParseInt(f[1], 10, 64)
 				}
@@ -344,10 +361,10 @@ func nativePkgs(l []entry) (out []Soft) {
 		}
 	case onPath("pacman"):
 		how = "pacman"
-		o, _ := ask(20*time.Second, "pacman", append([]string{"-Qoq"}, files...)...)
-		for i, p := range strings.Split(strings.TrimSpace(o), "\n") {
-			if i < len(files) {
-				pkgOf[files[i]] = p
+		o, _ := ask(20*time.Second, "pacman", append([]string{"-Qo"}, files...)...)
+		for _, x := range strings.Split(o, "\n") { // /usr/… is owned by 包 版本
+			if f, p, ok := strings.Cut(x, " is owned by "); ok {
+				pkgOf[f], _, _ = strings.Cut(p, " ")
 			}
 		}
 		o, _ = ask(20*time.Second, "pacman", "-Qi")
@@ -377,7 +394,7 @@ func nativePkgs(l []entry) (out []Soft) {
 			continue
 		}
 		by[p] = len(out)
-		x := Soft{ID: how + ":" + p, key: p, Name: e.name, Version: ver[p], guess: size[p], icon: e.icon, Quiet: true, keys: []string{plainName(p), plainName(e.id)}}
+		x := Soft{ID: how + ":" + p, key: p, cmd: e.file, Name: e.name, Version: ver[p], guess: size[p], icon: e.icon, Quiet: true, keys: []string{plainName(p), plainName(e.id)}}
 		learn(p, e.name)
 		if run := execOf(e.exec); strings.HasPrefix(run, "/opt/") {
 			if q := strings.SplitN(run, "/", 5); len(q) > 3 {
@@ -399,13 +416,26 @@ func nativePkgs(l []entry) (out []Soft) {
 
 func onPath(n string) bool { _, err := exec.LookPath(n); return err == nil }
 
+// 只认系统自己的那一份。~/.local/bin 常常排在前面，谁都能往里放一个假的 apt-get，等着你输密码
+func sysTool(name string) string {
+	for _, d := range []string{"/usr/bin/", "/usr/sbin/", "/bin/", "/sbin/", "/run/wrappers/bin/", "/run/current-system/sw/bin/"} { // 后两个是 NixOS 的
+		if fi, err := os.Stat(d + name); err == nil && fi.Mode().IsRegular() {
+			return d + name
+		}
+	}
+	return ""
+}
+
 // 要输密码的那一步交给系统自己的密码框，这里碰不到密码
 func asRoot(args ...string) error {
+	if args[0] = sysTool(args[0]); args[0] == "" {
+		return errors.New(tr("没找到系统自带的工具，没有动"))
+	}
 	if os.Getuid() == 0 {
 		_, err := ask(30*time.Minute, args[0], args[1:]...)
 		return err
 	}
-	_, err := ask(30*time.Minute, "pkexec", args...)
+	_, err := ask(30*time.Minute, cmp.Or(sysTool("pkexec"), "pkexec"), args...)
 	var x *exec.ExitError
 	if errors.As(err, &x) && (x.ExitCode() == 126 || x.ExitCode() == 127) {
 		return errors.New(tr("没有输入密码，没有动"))
@@ -423,6 +453,9 @@ func (s *unixShell) Uninstall(x Soft) error {
 		return errors.New(tr("没找到这个软件，可能已经卸载了"))
 	}
 	var err error
+	if (how == "apt" || how == "rpm" || how == "pacman") && !ownsFile(how, x.key, x.cmd) {
+		return errors.New(tr("没找到这个软件，可能已经卸载了"))
+	}
 	switch how {
 	case "flatpak":
 		at := "--system"
@@ -458,6 +491,37 @@ func (s *unixShell) Uninstall(x Soft) error {
 		return errors.New(tr("没有卸载成：") + err.Error())
 	}
 	return nil
+}
+
+// 动手前再问一遍：你点的这个图标，真是这个包的
+func ownsFile(how, pkg, file string) bool {
+	var o string
+	switch how {
+	case "apt":
+		o, _ = ask(20*time.Second, "dpkg-query", "-S", file)
+	case "rpm":
+		o, _ = ask(20*time.Second, "rpm", "-qf", "--qf", "%{NAME}\n", file)
+	case "pacman":
+		o, _ = ask(20*time.Second, "pacman", "-Qoq", file)
+	}
+	return ownsSays(how, o, pkg, file)
+}
+
+func ownsSays(how, o, pkg, file string) bool {
+	for _, l := range strings.Split(o, "\n") {
+		if how == "apt" { // 包: 文件；几个包都有的，用逗号隔开
+			var ok bool
+			if l, ok = strings.CutSuffix(l, ": "+file); !ok {
+				continue
+			}
+		}
+		for _, p := range strings.Split(l, ", ") {
+			if p == pkg {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // 先让 apt 演一遍：除了它自己，还要连带卸掉别的，就不卸
@@ -566,18 +630,9 @@ func toolClean(r CleanRule) (c CleanResult) {
 	case "journal":
 		err = asRoot("journalctl", "--vacuum-size=200M")
 	case "trash":
-		for _, d := range []string{"files", "info"} {
-			d = filepath.Join(trashDir(), d)
-			touch(d)
-			l, _ := os.ReadDir(d)
-			for _, e := range l {
-				if os.RemoveAll(under(d, e.Name())) == nil {
-					c.Files++
-				} else {
-					c.Skipped++
-				}
-			}
-		}
+		files := filepath.Join(trashDir(), "files")
+		c = emptyDir(files, func(string) bool { return false })
+		emptyDir(filepath.Join(trashDir(), "info"), func(n string) bool { return there(under(files, strings.TrimSuffix(n, ".trashinfo"))) }) // 没删掉的，要留着它原来在哪
 	}
 	after, _ := toolSize(r)
 	c.Freed = max(0, before-after)

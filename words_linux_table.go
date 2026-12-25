@@ -83,7 +83,7 @@ var linuxRules = []CleanRule{
 	{ID: "uv", Name: "uv 留下的 Python 安装包", Note: "下次安装会重新下载", Dirs: []string{`%HOME%\.cache\uv`}, Dev: true, On: true},
 	{ID: "npm", Name: "npm 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%HOME%\.npm\_cacache`}, Dev: true, On: true},
 	{ID: "yarn", Name: "Yarn 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%HOME%\.cache\yarn`}, Dev: true, On: true},
-	{ID: "gobuild", Name: "Go 编译时的中间文件", Note: "下次编译会重新生成", Dirs: []string{`%HOME%\.cache\go-build`}, Dev: true, On: true},
+	{ID: "gobuild", Name: "Go 编译时的中间文件", Note: "下次编译会重新生成", Dirs: []string{`%HOME%\.cache\go-build`}, Keep: []string{"fuzz"}, Dev: true, On: true}, // fuzz 是一点点试出来的，要重新跑很久
 
 	{ID: "trash", Name: "回收站", Note: "里面是你删掉的文件，清空后找不回来", Tool: "trash", Say: "own"},
 }

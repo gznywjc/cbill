@@ -78,7 +78,7 @@ var macWords = []Word{
 	{`~\library\group containers\group.com.docker`, "Docker 的设置", "别手动删", "model", "ok", ""},
 	{`~\library\pnpm`, "pnpm 留下的依赖", "几个项目共用的，别手动删", "model", "ok", ""},
 	{`~\library\caches\ms-playwright`, "自动化工具用的浏览器", "不做网页自动化可以删，再用会重新下载", "model", "ask", ""},
-	{`~\library\caches\jetbrains`, "JetBrains 编辑器的索引", "可以删，下次打开项目会重新建，要等一会儿", "cache", "ask", ""},
+	{`~\library\caches\jetbrains`, "JetBrains 编辑器的索引", "索引会重新建，但改代码的本地历史也在里面，删了就没了", "cache", "ask", ""},
 }
 
 // 软件的编号 → 名字。装在电脑上的会自动认，这里写的是：中文名更好认的，和需要专门提醒的
@@ -137,7 +137,7 @@ var macRules = []CleanRule{
 	{ID: "npm", Name: "npm 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%HOME%\.npm\_cacache`}, Dev: true, On: true},
 	{ID: "yarn", Name: "Yarn 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%HOME%\Library\Caches\Yarn`}, Dev: true, On: true},
 	{ID: "pods", Name: "CocoaPods 留下的安装包", Note: "下次安装会重新下载", Dirs: []string{`%HOME%\Library\Caches\CocoaPods`}, Dev: true, On: true},
-	{ID: "gobuild", Name: "Go 编译时的中间文件", Note: "下次编译会重新生成", Dirs: []string{`%HOME%\Library\Caches\go-build`}, Dev: true, On: true},
+	{ID: "gobuild", Name: "Go 编译时的中间文件", Note: "下次编译会重新生成", Dirs: []string{`%HOME%\Library\Caches\go-build`}, Keep: []string{"fuzz"}, Dev: true, On: true}, // fuzz 是一点点试出来的，要重新跑很久
 
 	{ID: "trash", Name: "废纸篓", Note: "里面是你删掉的文件，清空后找不回来", Tool: "trash", Say: "own"},
 }

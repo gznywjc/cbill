@@ -121,8 +121,10 @@ char *mac_from(const char *path) {
 }
 
 void mac_reveal(const char *path) {
-	NSString *p = str(path);
-	dispatch_async(dispatch_get_main_queue(), ^{ [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:p] ]]; });
+	@autoreleasepool {
+		NSString *p = str(path);
+		dispatch_async(dispatch_get_main_queue(), ^{ [NSWorkspace.sharedWorkspace activateFileViewerSelectingURLs:@[ [NSURL fileURLWithPath:p] ]]; });
+	}
 }
 
 int mac_open(const char *url) {
@@ -255,6 +257,10 @@ int mac_look(const char *path, const int *devs, long long *size, int *files, cha
 	}
 	free(buf);
 	close(fd);
+	if (err) { // 出错时那边不会来拿，自己收走
+		free(out);
+		out = NULL, *len = 0;
+	}
 	*dirs = out;
 	return err;
 }
@@ -469,42 +475,52 @@ void mac_stop(void) {
 	});
 }
 
+// 下面几个是 Go 的线程来调的，那边没有人替它收拾临时对象，所以每个都要自己带上 @autoreleasepool
+
 void mac_words(const char *s) {
-	NSDictionary *d = [NSJSONSerialization JSONObjectWithData:[str(s) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
-	on_main(^{
-		if (!me)
-			me = [CBill new];
-		me.words = d;
-		if (me.bar)
-			[me name];
-	});
+	@autoreleasepool {
+		NSDictionary *d = [NSJSONSerialization JSONObjectWithData:[str(s) dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil];
+		on_main(^{
+			if (!me)
+				me = [CBill new];
+			me.words = d;
+			if (me.bar)
+				[me name];
+		});
+	}
 }
 
 void mac_window(const char *url, int dark) {
-	NSString *u = str(url);
-	on_main(^{ [me openAt:u dark:dark]; });
+	@autoreleasepool {
+		NSString *u = str(url);
+		on_main(^{ [me openAt:u dark:dark]; });
+	}
 }
 
 void mac_tip(const char *text) {
-	NSString *t = str(text);
-	on_main(^{
-		if ([t isEqualToString:me.tip])
-			return;
-		me.tip = t;
-		if (me.bar)
-			[me hint];
-	});
+	@autoreleasepool {
+		NSString *t = str(text);
+		on_main(^{
+			if ([t isEqualToString:me.tip])
+				return;
+			me.tip = t;
+			if (me.bar)
+				[me hint];
+		});
+	}
 }
 
 void mac_notify(const char *title, const char *text) {
-	if (!NSBundle.mainBundle.bundleIdentifier)
-		return;
-	UNMutableNotificationContent *c = [UNMutableNotificationContent new];
-	c.title = str(title);
-	c.body = str(text);
-	UNUserNotificationCenter *n = UNUserNotificationCenter.currentNotificationCenter;
-	[n requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL ok, NSError *e) {
-		if (ok)
-			[n addNotificationRequest:[UNNotificationRequest requestWithIdentifier:@"cbill" content:c trigger:nil] withCompletionHandler:nil];
-	}];
+	@autoreleasepool {
+		if (!NSBundle.mainBundle.bundleIdentifier)
+			return;
+		UNMutableNotificationContent *c = [UNMutableNotificationContent new];
+		c.title = str(title);
+		c.body = str(text);
+		UNUserNotificationCenter *n = UNUserNotificationCenter.currentNotificationCenter;
+		[n requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL ok, NSError *e) {
+			if (ok)
+				[n addNotificationRequest:[UNNotificationRequest requestWithIdentifier:@"cbill" content:c trigger:nil] withCompletionHandler:nil];
+		}];
+	}
 }
