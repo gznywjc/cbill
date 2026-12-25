@@ -26,6 +26,12 @@ if [ "$1" = window ]; then
 	}
 	win() { for _ in $(seq "$1"); do w=$(xdotool search --onlyvisible --class cbill 2>/dev/null | tail -1); [ -n "$w" ] && return; sleep 1; done; echo "坏  窗口没有出来"; return 1; }
 	press() { xdotool windowactivate --sync "$w"; xdotool key "$@"; } # 要当成真的按键送进去，直接塞给窗口的它不认
+	where() { # 窗口进程卡住了：它在等谁
+		for p in $(pgrep -u $me -f 'cbill -window$'); do
+			ps -o pid,ppid,stat,wchan:32,args --ppid "$p" -p "$p"; ls -l /proc/"$p"/fd | awk '{print $9, $10, $11}'
+			command -v gdb > /dev/null && t 60 gdb -p "$p" -batch -ex 'thread apply all bt 25' 2>/dev/null | grep -E '^(Thread|#)' | cut -c1-170
+		done
+	}
 	same() { cmp -s "$out/$(printf %02d $((i - 1)))-"*.png "$out/$(printf %02d $((i - 2)))-"*.png && echo "坏  点了没反应：$1"; }
 	at() { xdotool mousemove --window "$w" "$1" "$2" click 1; sleep "${3:-2}"; }
 	mem() { ps -u $me -o rss,args | grep -E 'cbill|WebKit' | grep -v 'grep\|linux.sh' | cut -c1-110; }
@@ -65,7 +71,7 @@ if [ "$1" = window ]; then
 	echo "—— 关掉窗口以后"; mem
 	pgrep -u $me -f WebKit > /dev/null && echo "坏  窗口关了，WebKit 还在" || echo "好  窗口关了，WebKit 也没了"
 	for k in 1 2 3; do
-		"$exe" & sleep 6; win 20 && echo "好  再打开，窗口又来了（第 $k 次）" || { pkill -u $me -QUIT -f "^$exe\$"; sleep 1; break; } # 看它卡在哪
+		"$exe" & sleep 6; win 20 && echo "好  再打开，窗口又来了（第 $k 次）" || { where; pkill -u $me -QUIT -f "^$exe\$"; sleep 1; break; }
 		[ $k = 1 ] && shot 再打开; [ $k = 3 ] || { press alt+F4; sleep $((k * 9)); }
 	done
 	pkill -u $me -TERM -f "^$exe\$"; for _ in $(seq 20); do sleep 1; pgrep -u $me -x cbill > /dev/null || break; done
@@ -157,8 +163,8 @@ apt)
 	export DEBIAN_FRONTEND=noninteractive; sudo apt-get update -qq
 	sudo apt-get install -y "$dist"/cbill_*_"$(dpkg --print-architecture)".deb > "$out/install.txt" 2>&1 || { tail -20 "$out/install.txt"; exit 1; }
 	dpkg -s libwebkit2gtk-4.1-0 2>/dev/null | grep -E '^(Status|Version)' || echo "没有连带装上 WebKit（这台机器关了“推荐的包”）"
-	sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim dunst libwebkit2gtk-4.1-0 pkexec > "$out/tools.txt" 2>&1 ||
-		sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim dunst libwebkit2gtk-4.1-0 policykit-1 >> "$out/tools.txt" 2>&1
+	sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim dunst gdb libwebkit2gtk-4.1-0 pkexec > "$out/tools.txt" 2>&1 ||
+		sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim dunst gdb libwebkit2gtk-4.1-0 policykit-1 >> "$out/tools.txt" 2>&1
 	sudo sed -i 's/^# *\(zh_CN\|en_US\).UTF-8/\1.UTF-8/' /etc/locale.gen; sudo locale-gen zh_CN.UTF-8 en_US.UTF-8 > /dev/null
 	exe=/usr/bin/cbill helper=/usr/lib/cbill/cbill
 	dpkg -c "$dist"/cbill_*_"$(dpkg --print-architecture)".deb | awk '{print $1, $2, $3, $6, $7, $8}'
@@ -196,6 +202,8 @@ fi
 echo; echo "== 自测（没有帮手，退路 inotify）"
 as bash -c "cd; timeout 1500 $exe -selftest" > "$out/selftest-没有帮手.txt" 2>&1; bad=$?
 cat "$out/selftest-没有帮手.txt"
+
+sudo sysctl -q kernel.yama.ptrace_scope=0 2>/dev/null # 窗口万一卡住，好看它卡在哪
 
 # 摆几样常见的东西，图上好看出来认没认对
 cat > /tmp/things.sh <<X
