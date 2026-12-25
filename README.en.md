@@ -3,6 +3,8 @@
 <p align="center">Drive C suddenly fuller than yesterday? This keeps a running record in the background and tells you <b>which program wrote it, what it is, and whether you should care</b>.<br>Then you can deal with it in the same window.</p>
 <p align="center"><a href="README.md">中文</a>　|　<a href="https://github.com/gznywjc/cbill/releases">Download</a>　|　<a href="#how-deleting-stays-safe">Safety</a>　|　<a href="#contributing">Contributing</a>　|　Windows 10 / 11　|　MIT</p>
 
+**C Drive Ledger** (C盘账本) is a free, open-source, ad-free Windows tool that shows what is filling up drive C and lets you clean it up in the same place. If your C drive is full, or space keeps disappearing, it tells you which app wrote the data and whether it is safe to delete.
+
 ![Overview: all of drive C as a map of colored blocks](docs/en/overview.png)
 
 - **Records as it happens.** Normally it's just a tray icon using ten to twenty MB of memory. No repeated scans, no snapshots, and changes made while the PC was off are picked up too.
@@ -39,6 +41,23 @@ To keep it around, choose "Install and start with Windows": it goes into `C:\Pro
 - To update, double-click the new version. It asks the old one to save and quit, replaces the installed copy if there is one, and carries on
 - Requires 64-bit Windows 10 or 11 with an NTFS drive C
 - To remove it, uninstall from its own Settings page or from Installed apps in Windows. If you never installed it, quit, then delete `cbill.exe` and `%LOCALAPPDATA%\CBill`
+
+## Common questions
+
+**My C drive is full. What should I clear first?**
+Open the Clean up page. It lists the caches and temporary files that are safe to clear, how much each one frees and what happens afterwards. Tick what you want and click once.
+
+**Free space suddenly dropped. Which app did it?**
+Look at the Changes page. It records in the background and shows the day, the program, the place and the amount. Recording starts when you first run it, so earlier changes can't be recovered.
+
+**Windows says apps use 200 GB, but the ones I can uninstall add up to far less. Where is the rest?**
+Mostly in app data, caches, developer tools and AI models, which the Windows list leaves out. The Apps page lists them one by one.
+
+**Can I delete a folder I don't recognize?**
+Don't rush. Click it to see what it is and whether you should care. If the app can't tell, ask your own AI and keep asking until it's clear. System files and program files can't be deleted from here.
+
+**How do I move CapCut (JianyingPro) drafts to another drive?**
+Select the drafts and choose to move them to another drive. The app keeps working, new drafts go straight to that drive, and you can move everything back. Back up important drafts yourself before the first move.
 
 ## How it works
 
