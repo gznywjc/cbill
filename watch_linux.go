@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -38,24 +39,34 @@ const (
 	fanAdd, fanFilesystem                                    = 1, 0x100
 	fanModify, fanCloseWrite, fanFrom, fanTo, fanCreate      = 0x2, 0x8, 0x40, 0x80, 0x100
 	fanDelete, fanOverflow, fanOnDir                         = 0x200, 0x4000, 0x40000000
-	atFdcwd                                                  = -100
+	openPath, atEmptyPath                                    = 0x200000, 0x1000
 )
 
-// 标准库里没写这个编号：amd64 是 304，arm64 是 265
-var openByHandle = map[string]uintptr{"amd64": 304, "arm64": 265}[runtime.GOARCH]
+// 标准库里没写这两个编号
+var (
+	nameToHandle = map[string]uintptr{"amd64": 303, "arm64": 264}[runtime.GOARCH]
+	openByHandle = map[string]uintptr{"amd64": 304, "arm64": 265}[runtime.GOARCH]
+)
 
 // ---------- 帮手：以管理员身份运行 ----------
 
 type eyes struct {
-	fan    int
-	mounts map[uint64]int // 哪个分区 → 打开着的一个文件夹
-	uid    int
-	gids   []uint32
-	seen   map[string]view // 刚看过的文件夹：你看不看得到
-	who    map[int32]named
-	mu     sync.Mutex
-	out    *bufio.Writer
-	last   map[string]said
+	fan  int
+	vols map[uint64]volume // 哪个分区
+	uid  int
+	gids []uint32
+	seen map[string]view // 刚看过的文件夹：你看不看得到
+	who  map[int32]named
+	mu   sync.Mutex
+	out  *bufio.Writer
+	last map[string]said
+}
+
+// 一个分区：从最外层打开着，和它的各处分别挂在哪
+type volume struct {
+	fd  int
+	top string // 打开着的这个最外层，系统报出来的位置里叫什么
+	at  []mount
 }
 
 type view struct {
@@ -74,7 +85,7 @@ type said struct {
 }
 
 func watchHelper() {
-	e := &eyes{mounts: map[uint64]int{}, seen: map[string]view{}, who: map[int32]named{}, last: map[string]said{}, out: bufio.NewWriter(os.Stdout)}
+	e := &eyes{vols: map[uint64]volume{}, seen: map[string]view{}, who: map[int32]named{}, last: map[string]said{}, out: bufio.NewWriter(os.Stdout)}
 	for _, k := range []string{"PKEXEC_UID", "SUDO_UID"} {
 		if n, err := strconv.Atoi(os.Getenv(k)); err == nil && n > 0 {
 			e.uid = n
@@ -116,39 +127,127 @@ func (e *eyes) start() error {
 	e.fan = int(fd)
 	e.gids = groupsOf(e.uid)
 	home := homeOf(e.uid)
+	homeAt = home // 哪些算“这块硬盘”，也按你的来，不按管理员的
 	b, _ := os.ReadFile("/proc/self/mountinfo")
-	n := 0
+	all := readMounts(string(b), home)
+	mine := mountOf(all, home).dev
+	done := map[uint64]bool{}
 	var last error
-	for _, m := range readMounts(string(b), home) {
-		if m.bind {
+	for _, m := range all {
+		if done[m.dev] {
 			continue
 		}
-		p, _ := syscall.BytePtrFromString(m.at)
-		if no := markFS(e.fan, fanModify|fanCloseWrite|fanFrom|fanTo|fanCreate|fanDelete|fanOnDir, p); no != 0 {
-			last = no
-			continue
-		}
-		n++
-		if d, err := syscall.Open(m.at, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0); err == nil {
-			var s syscall.Statfs_t
-			if syscall.Fstatfs(d, &s) == nil {
-				e.mounts[*(*uint64)(unsafe.Pointer(&s.Fsid))] = d
+		done[m.dev] = true
+		if err := e.hear(m, all); err != nil {
+			last = err
+			if m.dev == mine { // 连你自己的文件都听不到，不如用退路
+				return err
 			}
 		}
 	}
-	if n == 0 {
-		return errors.New("fanotify_mark: " + last.Error())
+	if len(e.vols) == 0 && last == nil {
+		last = syscall.ENODEV
 	}
+	if len(e.vols) > 0 {
+		last = nil
+	}
+	return last
+}
+
+// 开始听一个分区
+func (e *eyes) hear(m mount, all []mount) error {
+	v := volume{fd: -1}
+	for _, x := range all {
+		if x.dev != m.dev {
+			continue
+		}
+		if !x.bind {
+			v.at = append(v.at, x)
+		}
+		if x.root == "/" && v.fd < 0 {
+			if d, err := syscall.Open(x.at, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0); err == nil {
+				v.fd, v.top = d, x.at
+			}
+		}
+	}
+	if v.fd < 0 {
+		d, err := openTop(m)
+		if err != nil {
+			return errors.New("top: " + err.Error())
+		}
+		v.fd, v.top = d, "/"
+	}
+	if err := canReopen(v.fd); err != nil {
+		return errors.New("open_by_handle_at: " + err.Error())
+	}
+	if _, _, no := syscall.Syscall6(syscall.SYS_FANOTIFY_MARK, uintptr(e.fan), fanAdd|fanFilesystem, fanModify|fanCloseWrite|fanFrom|fanTo|fanCreate|fanDelete|fanOnDir, uintptr(v.fd), 0, 0); no != 0 {
+		return errors.New("fanotify_mark: " + no.Error())
+	}
+	var s syscall.Statfs_t
+	if err := syscall.Fstatfs(v.fd, &s); err != nil {
+		return err
+	}
+	e.vols[*(*uint64)(unsafe.Pointer(&s.Fsid))] = v
 	return nil
 }
 
-func markFS(fan int, mask uint64, p *byte) syscall.Errno {
-	at := atFdcwd
-	if unsafe.Sizeof(uintptr(0)) == 8 {
-		_, _, no := syscall.Syscall6(syscall.SYS_FANOTIFY_MARK, uintptr(fan), fanAdd|fanFilesystem, uintptr(mask), uintptr(at), uintptr(unsafe.Pointer(p)), 0)
+// btrfs 的 / 和 /home 多半是两个子卷，内核只肯从最外层开始听，而那一层平时没有挂出来。
+// 就在单独的一份挂载表里把它挂上，拿到手就撤掉，别的程序看不到
+func openTop(m mount) (fd int, err error) {
+	if m.fs != "btrfs" {
+		return -1, syscall.EXDEV
+	}
+	done := make(chan bool)
+	go func() {
+		defer close(done)
+		runtime.LockOSThread() // 不解锁：这个线程的挂载表和别人的不一样了，用完就扔
+		if err = syscall.Unshare(syscall.CLONE_NEWNS); err != nil {
+			return
+		}
+		if err = syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, ""); err != nil {
+			return
+		}
+		if err = syscall.Mount(m.from, "/run", "btrfs", syscall.MS_RDONLY|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_NOEXEC, "subvolid=5"); err != nil {
+			return
+		}
+		fd, err = syscall.Open("/run", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0)
+		syscall.Unmount("/run", 2) // MNT_DETACH
+	}()
+	<-done
+	return
+}
+
+// 系统报的是文件夹的编号，得能换回位置。有的文件系统（比如试用光盘的 overlay）肯报编号，却换不回来
+func canReopen(d int) error {
+	h, id := make([]byte, 8+128), int32(0)
+	binary.NativeEndian.PutUint32(h, 128)
+	none := []byte{0}
+	if _, _, no := syscall.Syscall6(nameToHandle, uintptr(d), uintptr(unsafe.Pointer(&none[0])), uintptr(unsafe.Pointer(&h[0])), uintptr(unsafe.Pointer(&id)), atEmptyPath, 0); no != 0 {
 		return no
 	}
-	return syscall.ENOSYS
+	fd, _, no := syscall.Syscall(openByHandle, uintptr(d), uintptr(unsafe.Pointer(&h[0])), openPath|syscall.O_CLOEXEC)
+	if no != 0 {
+		return no
+	}
+	return syscall.Close(int(fd))
+}
+
+// 分区里的位置，换成平时看到的位置。没挂出来的（比如旧快照）不说
+func (v *volume) show(p string) string {
+	if !inDir(p, v.top) {
+		return ""
+	}
+	p = moveTo(p, v.top, "/")
+	var m mount
+	for _, x := range v.at {
+		if inDir(p, x.root) && len(x.root) >= len(m.root) {
+			m = x
+		}
+	}
+	if m.at == "" {
+		return ""
+	}
+	return moveTo(p, m.root, m.at)
 }
 
 func (e *eyes) listen() {
@@ -205,7 +304,7 @@ func (e *eyes) dirOf(info []byte) string {
 			return ""
 		}
 		if kind == 2 || kind == 3 { // DFID_NAME DFID
-			mfd, ok := e.mounts[binary.NativeEndian.Uint64(info[4:])]
+			v, ok := e.vols[binary.NativeEndian.Uint64(info[4:])]
 			if !ok {
 				return ""
 			}
@@ -215,7 +314,7 @@ func (e *eyes) dirOf(info []byte) string {
 			}
 			h := make([]byte, 8+n)
 			copy(h, info[12:20+n])
-			fd, _, no := syscall.Syscall(openByHandle, uintptr(mfd), uintptr(unsafe.Pointer(&h[0])), 0x200000|syscall.O_CLOEXEC) // O_PATH
+			fd, _, no := syscall.Syscall(openByHandle, uintptr(v.fd), uintptr(unsafe.Pointer(&h[0])), openPath|syscall.O_CLOEXEC)
 			if no != 0 {
 				return "" // 文件夹自己也没了，它的上级会另外报一条
 			}
@@ -224,7 +323,7 @@ func (e *eyes) dirOf(info []byte) string {
 			if err != nil || !strings.HasPrefix(p, "/") || strings.HasSuffix(p, " (deleted)") {
 				return ""
 			}
-			return p
+			return v.show(p)
 		}
 		info = info[size:]
 	}
@@ -233,7 +332,11 @@ func (e *eyes) dirOf(info []byte) string {
 
 func (e *eyes) tell(dir string, pid int32, now time.Time) {
 	w, ok := e.who[pid]
-	if !ok || now.Sub(w.at) > 20*time.Second {
+	keep := 20 * time.Second
+	if strings.HasPrefix(w.name, "bash.exe") { // 命令行常常先把文件建好，再原地换成真正干活的程序，编号还是那个
+		keep = 0
+	}
+	if !ok || now.Sub(w.at) > keep {
 		w = named{whoIs(int(pid), procOf), now}
 		if w.name == "" && ok {
 			w.name = e.who[pid].name // 已经退出了，刚才还认得
@@ -346,61 +449,84 @@ func helperExe() string {
 	return ""
 }
 
-func startWatch(out chan<- change) string {
+func startWatch(out chan<- change) string { return watchFor(out, 20*time.Second) }
+
+// wait 是最多等多久：平时用不着人点，请人输密码的那一次要多等一会儿
+func watchFor(out chan<- change, wait time.Duration) string {
 	ears.mu.Lock()
-	defer ears.mu.Unlock()
 	ears.out = out
 	if ears.stop != nil {
 		ears.stop()
 		ears.stop = nil
 	}
-	if ears.ino != nil { // 每个文件夹都占着系统的名额，别的软件也要用
-		ears.ino.f.Close()
-		ears.ino = nil
+	ears.mu.Unlock()
+	why := partWhy
+	if oldKernel() {
+		why = partOld
 	}
 	var c *exec.Cmd
-	switch {
-	case os.Getuid() == 0:
+	if os.Getuid() == 0 {
 		me, _ := os.Executable()
 		c = exec.Command(me, "-watch")
-	case helperExe() != "":
-		c = exec.Command(cmp.Or(sysTool("pkexec"), "pkexec"), helperExe(), "-watch")
+	} else if h := helperExe(); h != "" {
+		c = exec.Command(cmp.Or(sysTool("pkexec"), "pkexec"), "--disable-internal-agent", h, "-watch") // 从终端里打开时，不在终端里问密码
 	}
-	if c != nil && listenTo(c, out) {
-		ears.ino = nil
-		return ""
+	if c != nil {
+		ok, said := listenTo(c, out, wait)
+		if ok {
+			return ""
+		}
+		if strings.HasPrefix(said, "sorry ") { // 有权限也听不了，再允许一次也没用
+			why = partOld
+		}
 	}
-	ears.ino = newInot(out)
-	return partWhy
+	ears.mu.Lock()
+	if ears.ask = nil; ears.ino == nil {
+		ears.ino = newInot(out)
+	}
+	ears.mu.Unlock()
+	return why
 }
 
-func listenTo(c *exec.Cmd, out chan<- change) bool {
+// fanotify 从 5.9 起才说得出是哪个文件夹
+func oldKernel() bool {
+	b, _ := os.ReadFile("/proc/sys/kernel/osrelease")
+	var x, y int
+	n, _ := fmt.Sscanf(string(b), "%d.%d", &x, &y)
+	return n == 2 && (x < 5 || x == 5 && y < 9)
+}
+
+func listenTo(c *exec.Cmd, out chan<- change, wait time.Duration) (ok bool, said string) {
 	c.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=C.UTF-8"}
 	in, e1 := c.StdinPipe()
 	rd, e2 := c.StdoutPipe()
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if e1 != nil || e2 != nil || c.Start() != nil {
-		return false
+		return
 	}
 	r := bufio.NewReaderSize(rd, 64<<10)
-	hello := make(chan bool, 1)
+	hello := make(chan string, 1)
 	go func() {
-		l, err := r.ReadString('\n')
-		hello <- err == nil && strings.TrimSpace(l) == helperHello
+		l, _ := r.ReadString('\n')
+		hello <- strings.TrimSpace(l)
 	}()
-	ok := false
 	select {
-	case ok = <-hello:
-	case <-time.After(20 * time.Second):
+	case said = <-hello:
+	case <-time.After(wait):
 	}
-	if !ok {
+	if said != helperHello {
 		in.Close()
 		go func() { time.Sleep(time.Second); c.Process.Kill(); c.Wait() }()
-		return false
+		return
 	}
 	var mine atomic.Bool
+	ears.mu.Lock()
 	ears.stop = func() { mine.Store(true); in.Close() }
-	ears.ask = in
+	if ears.ino != nil { // 用不着退路了。每个文件夹都占着系统的名额，别的软件也要用
+		ears.ino.f.Close()
+	}
+	ears.ask, ears.ino = in, nil
+	ears.mu.Unlock()
 	go func() {
 		for {
 			who, err := r.ReadString(0)
@@ -426,7 +552,7 @@ func listenTo(c *exec.Cmd, out chan<- change) bool {
 			out <- change{dir: "/", deep: true}
 		}
 	}()
-	return true
+	return true, said
 }
 
 // 打不开的文件夹，请帮手量一下一共多大。量好了从 changes 里回来
@@ -531,14 +657,15 @@ func watchMore(t *Tree) {
 	if w == nil {
 		return
 	}
+	// 名额有限，留四分之一给以后新建的文件夹：你刚下载、刚解压的，比系统里的要紧
 	for _, from := range []string{homeDir(), "/opt", "/var/log", "/var/cache", "/usr"} {
-		if !w.below(t, from, false) {
+		if !w.below(t, from, false, w.max/4) {
 			return
 		}
 	}
 }
 
-func (w *inot) below(t *Tree, from string, again bool) bool {
+func (w *inot) below(t *Tree, from string, again bool, spare int) bool { // spare 是要留出来的名额
 	at, _ := t.find(from)
 	if at < 0 {
 		return true
@@ -549,7 +676,10 @@ func (w *inot) below(t *Tree, from string, again bool) bool {
 	}
 	for line := []one{{at, from}}; len(line) > 0; line = line[1:] {
 		x := line[0]
-		if !w.watch(x.dir) {
+		w.mu.Lock()
+		full := len(w.has) >= w.max-spare
+		w.mu.Unlock()
+		if full || !w.watch(x.dir) {
 			return false
 		}
 		if again { // 开始看之前的那一瞬间可能又写了点什么
@@ -570,7 +700,7 @@ func watchNew(t *Tree, dir string) {
 	w := ears.ino
 	ears.mu.Unlock()
 	if w != nil && (strings.HasPrefix(dir, homeDir()+"/") || strings.HasPrefix(dir, "/opt/") || strings.HasPrefix(dir, "/usr/")) {
-		w.below(t, dir, true)
+		w.below(t, dir, true, 0)
 	}
 }
 
@@ -590,6 +720,9 @@ func askAccess() error {
 		if errors.As(err, &x) && (x.ExitCode() == 126 || x.ExitCode() == 127) {
 			return errors.New(tr("没有允许，还是只看一部分"))
 		}
+		if errors.Is(err, exec.ErrNotFound) {
+			return errors.New(tr("这台电脑上没有 pkexec，弹不出密码框。装上它再试"))
+		}
 		return errors.New(tr("没弄成：") + tr(lastLine(cmp.Or(strings.TrimSpace(string(out)), err.Error()))))
 	}
 	ears.mu.Lock()
@@ -598,7 +731,10 @@ func askAccess() error {
 	if ch == nil {
 		return nil
 	}
-	if startWatch(ch) != "" {
+	switch watchFor(ch, 2*time.Minute) {
+	case partWhy:
+		return errors.New(tr("没有允许，还是只看一部分"))
+	case partOld:
 		return errors.New(tr("这个 Linux 版本太旧，只能看一部分"))
 	}
 	ch <- change{dir: "/", deep: true}

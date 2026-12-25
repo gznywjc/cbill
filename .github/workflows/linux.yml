@@ -1,0 +1,101 @@
+name: Linux 真机试跑
+
+on:
+  push:
+    branches: [unix-linux]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: pip install -q --break-system-packages ziglang
+      - run: go vet . && GOOS=windows go vet .
+      - run: pack/linux.sh dist && ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  ubuntu:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, lang: zh_CN }
+          - { os: ubuntu-24.04, lang: zh_CN }
+          - { os: ubuntu-24.04-arm, lang: en_US }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: /tmp/dist
+      - run: cp .github/trial/linux.sh /tmp/ && /tmp/linux.sh all /tmp/dist /tmp/out ${{ matrix.lang }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: /tmp/out/
+
+  vm: # Fedora、openSUSE、Arch 的官方镜像都是 btrfs，GitHub 没有现成的机器，自己开虚拟机
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [fedora, suse, arch]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: /tmp/dist
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils cloud-image-utils > /dev/null
+      - run: .github/trial/linux.sh vm ${{ matrix.os }} /tmp/dist /tmp/out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: vm-${{ matrix.os }}
+          path: /tmp/out/
+
+  docker:
+    needs: pack
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['debian:12', 'fedora:latest', 'archlinux:latest', 'opensuse/tumbleweed', 'ubuntu:20.04', 'debian:10']
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: /tmp/dist
+      - run: .github/trial/linux.sh docker ${{ matrix.image }} /tmp/dist /tmp/out
+      - run: echo "name=box-$(echo '${{ matrix.image }}' | tr '/:' '--')" >> "$GITHUB_OUTPUT"
+        if: always()
+        id: n
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ steps.n.outputs.name }}
+          path: /tmp/out/

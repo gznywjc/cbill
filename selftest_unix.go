@@ -57,7 +57,8 @@ func selfTest() int {
 		n = a.tree.Dirs()
 	})
 	used := st.Total - st.Free
-	x.check(sum > used/4 && sum < used*3/2, "清点整块硬盘：%d 个文件、%d 个文件夹，用了 %.1f 秒；数出来 %s，系统说已用 %s", st.Files, n, took.Seconds(), Plain(sum), Plain(used))
+	x.check(sum > used/4 && sum < used*5/2, // btrfs 会压缩，数出来的是压缩以前的
+		"清点整块硬盘：%d 个文件、%d 个文件夹，用了 %.1f 秒；数出来 %s，系统说已用 %s", st.Files, n, took.Seconds(), Plain(sum), Plain(used))
 	fmt.Printf("    权限齐全：%v；只看得到一部分的原因：%q\n", !st.Shut, st.Part)
 	for i, p := range st.Places {
 		if i < 14 {

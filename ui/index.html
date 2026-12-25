@@ -616,7 +616,7 @@ function homeSide(){
 /* Mac 和 Linux：没有权限看全的时候，说清楚少了什么，给个按钮 */
 function limited(){
   const why=!S?'':S.shut?T('有些地方没权限看，还没算进来，比如微信、邮件、照片。'):S.part||'';
-  return why?el('div','tip',why,el('div','line',btn(T('去允许'),()=>call('/api/allow',{}).then(poll).catch(e=>toast(e.message,null,12000))))):'';
+  return why?el('div','tip',why,S.stuck?'':el('div','line',btn(T('去允许'),()=>call('/api/allow',{}).then(poll).catch(e=>toast(e.message,null,12000))))):'';
 }
 
 /* ---- 体检：能清的、能看的、能搬的 ---- */

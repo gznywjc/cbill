@@ -73,6 +73,7 @@ func useSystem(kind string) {
 		wholeEn: map[string]string{
 			"装好以后从开始菜单就能打开，把下载的这个文件删了也不影响。不想要了，在设置里就能卸载。": laterE,
 			"C 盘":    "Disk",
+			"命令行":    "Command line",
 			"打开所在位置": open,
 			"会放到 C 盘的 Program Files 里，开始菜单和桌面上各放一个图标。装好以后窗口会重新打开一次。":               putE,
 			"会停止记账，删掉程序、开始菜单和桌面上的图标。你的文件一个都不动。":                                    goneE,

@@ -130,16 +130,18 @@ int cbill_window(const char *url, const char *zh, const char *en, int english, i
 	g.app(names[english]);
 	if (!g.init(NULL, NULL))
 		return 3;
-	void (*from_file)(const char *, p) = dlsym(a, "gtk_window_set_default_icon_from_file");
-	if (from_file && icon[0])
-		from_file(icon, NULL);
-	else
+	int (*from_file)(const char *, p) = dlsym(a, "gtk_window_set_default_icon_from_file");
+	if (!from_file || !icon[0] || !from_file(icon, NULL))
 		g.icon("cbill");
 	g.set(g.settings(), "gtk-application-prefer-dark-theme", dark, NULL);
 	win = g.window(0);
 	g.title(win, names[english]);
 	g.size(win, 1200, 800);
-	web = g.view(g.context());
+	p ctx = g.context();
+	void (*proxy)(p, int, p) = dlsym(b, "webkit_web_context_set_network_proxy_settings");
+	if (proxy) // 只连自己这台电脑，不走代理。不然给系统设了代理的人，窗口里只有一句“连不上代理”
+		proxy(ctx, 1, NULL);
+	web = g.view(ctx);
 	double shade[4] = {dark ? .085 : .965, dark ? .085 : .96, dark ? .09 : .95, 1}; // 页面出来以前先垫个底色，不闪白
 	g.background(web, shade);
 	g.request(web, 900, 600);

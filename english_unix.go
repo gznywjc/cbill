@@ -6,12 +6,15 @@ func init() {
 	addEnglish(map[string]string{
 		// 界面、菜单、提示
 		"多半是 %s": "Probably %s", "打开": "Open", "打开 C 盘账本": "Open C Drive Ledger", "退出（不再记录）": "Quit (stop recording)", "隐藏窗口": "Hide window", "编辑": "Edit", "撤销": "Undo", "剪切": "Cut", "拷贝": "Copy", "粘贴": "Paste", "全选": "Select all", "窗口": "Window", "最小化": "Minimize", "关闭窗口（继续记录）": "Close window (keeps recording)",
+		"硬盘自己留着用的": "Kept by the disk itself", "用来记住每个文件放在哪，也可能是删掉了、但还有程序开着的文件": "It keeps track of where each file is; some may be deleted files that a program still has open",
 		"没权限看的地方": "Places that can't be read", "只有管理员能看，里面多半是系统和后台服务的数据": "Only an administrator can look inside; mostly data from the system and background services",
 		"系统快照和没权限看的地方": "System snapshots and places that can't be read", "macOS 会留一些快照，空间紧张时自己会删": "macOS keeps some snapshots and removes them itself when space runs low",
 		"现在只看得到你自己文件夹里的变化，也说不出是哪个程序写的。允许一次，就能看全。":  "Right now only changes in your own folders are visible, without knowing which program made them. Allow it once to see everything.",
 		"系统没有让我们看文件夹的变化，只能每次打开时重新数一遍。":             "The system isn't reporting folder changes, so everything is counted again each time it opens.",
 		"在打开的那一页里，把“硬盘账本”打开。macOS 可能会说要重新打开它，照做就行": "On the page that opened, turn on Disk Ledger. If macOS asks to reopen it, go ahead.",
 		"/usr/local 普通程序也能改，把帮手放在那里不安全":            "Ordinary programs can change /usr/local on this computer, so it isn't safe to put the helper there",
+		"这个 Linux 版本太旧，只看得到你自己文件夹里的变化，说不出是哪个程序写的。": "This version of Linux is too old: only changes in your own folders are visible, without knowing which program made them.",
+		"这台电脑上没有 pkexec，弹不出密码框。装上它再试":              "This computer doesn't have pkexec, so it can't ask for a password. Install it and try again.", "这里没有桌面，窗口开不了。账还在后台记着。": "There is no desktop here, so the window can't open. Recording goes on in the background.",
 		"没有允许，还是只看一部分": "Not allowed, so it still sees only part of the disk", "没弄成：": "That didn't work: ", "这个 Linux 版本太旧，只能看一部分": "This Linux version is too old to show everything",
 		"读不了硬盘上的文件。": "Can't read the files on this disk.", "存档损坏": "The saved record is damaged", "归类方法变了，要重新数": "The way things are grouped has changed; counting again", "没有权限": "No permission",
 		"钥匙串打不开，密钥没有存": "Couldn't open the keychain, so the key was not saved", "钥匙串里没有找到钥匙，请重新填一次密钥": "The key is missing from the keychain. Please enter your API key again.",
