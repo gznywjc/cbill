@@ -66,6 +66,7 @@ var farSystem = []struct{ dir, what, advice string }{
 
 // 别的盘最外层常见的。结尾的 * 表示后面还可以跟别的字；what 空着就用文件夹自己的名字
 var farWords = []Word{
+	{`steamlibrary*`, "Steam 游戏", "不玩了可以直接卸载", "app", "ask", ""},
 	{`ollama*`, "Ollama 的本地模型", "不用的模型可以删，再用会重新下载", "model", "ask", ""},
 	{`huggingface*`, "Hugging Face 的模型和数据集", "不用的可以删，再用会重新下载", "model", "ask", ""},
 	{`modelscope*`, "魔搭的模型和数据集", "不用的可以删，再用会重新下载", "model", "ask", ""},

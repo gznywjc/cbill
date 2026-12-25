@@ -79,13 +79,13 @@ func main() {
 	if os.Getenv("PKEXEC_UID") != "" && (len(os.Args) != 2 || !hasArg("-watch") && !hasArg("-allow")) {
 		os.Exit(2) // 管理员身份只给帮手用。老的 polkit 只认程序、不看后面写的是什么，得自己拦
 	}
+	if hasArg("-demo") { // 用编造的 Windows 数据看界面，要赶在换成本机的词典之前
+		runDemo()
+		return
+	}
 	useSystem(thisSystem)
 	ownHome = strings.Split(inner(homeDir()), `\`)
 	switch {
-	case hasArg("-demo"): // 用编造的 Windows 数据看界面
-		sysKind, say, ownHome = onWindows, nil, nil
-		runDemo()
-		return
 	case hasArg("-watch"):
 		watchHelper()
 		return

@@ -112,6 +112,9 @@ func TestFarWords(t *testing.T) {
 	}
 	english.Store(true)
 	defer english.Store(false)
+	if g := Explain(`D:\WeChat\`).what; g != "WeChat app files" {
+		t.Error(g)
+	}
 	for _, x := range farWords {
 		if w := Explain(`D:\` + strings.TrimSuffix(x.match, "*") + `\`); hanzi.MatchString(w.advice) || x.what != "" && hanzi.MatchString(w.what) {
 			t.Errorf("还有中文：%+v", w)

@@ -573,8 +573,10 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 		}
 	}
 	if exact && isFar(p) {
-		if exact = w.match != "" || w.kind != "mine"; w.match == "game" && w.what == n.Name { // 名字已经写在那了，说点别的
-			w.what = tr("一个游戏")
+		if exact = w.match != "" || w.kind != "mine"; exact && w.what == n.Name { // 名字已经写在那了，说点别的
+			if w.what, w.advice = w.advice, ""; w.match == "game" {
+				w.what = tr("一个游戏")
+			}
 		}
 	}
 	a.Soft = softSpot(strings.ToLower(s) + `\`)

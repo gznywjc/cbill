@@ -222,7 +222,19 @@ func gameTitle(b, dir string) string {
 }
 
 // 和 look 一样：whole 表示说的正好就是这个文件夹。w.match 空着表示只是照着名字说的
-func lookFar(place string) (w Word, whole bool) {
+func lookFar(place string) (Word, bool) {
+	w, whole := farWord(place)
+	for _, x := range farAdvice { // 词典里“建议搬到别的盘”是对 C 盘说的
+		if w.advice == tr(x[0]) {
+			w.advice = tr(x[1])
+		}
+	}
+	return w, whole
+}
+
+var farAdvice = [][2]string{{"看完、装完的可以删，想留的建议搬到别的盘", "看完、装完的可以删"}, {"你自己决定，大文件建议搬到别的盘", "你自己决定"}, {"不用的可以删，常用的建议搬到别的盘", "不用的可以删，再用会重新下载"}}
+
+func farWord(place string) (w Word, whole bool) {
 	place = strings.TrimSuffix(place, `\`)
 	p := strings.Split(place, `\`)
 	b := strings.ToLower(place) + `\`
@@ -276,6 +288,10 @@ func lookFar(place string) (w Word, whole bool) {
 	if n, end := softHere(b); n != "" {
 		if chat := chatIn(b); chat > end { // 软件的文件夹里放着聊天记录
 			return look(`C:` + place[2:])
+		}
+		const pf = `c:\program files\`
+		if x, e, _ := nameOf(pf + b[3:]); x != nil && e-len(pf)+3 == end && english.Load() { // 登记的是中文名，词典里有英文的
+			n = strings.TrimSpace(x.en)
 		}
 		return Word{"soft", spaced(n, "的程序"), tr("不用了可以直接卸载"), "app", "ok", ""}, end == len(b)-1
 	}
