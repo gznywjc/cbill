@@ -392,6 +392,7 @@ func (a *App) run() {
 	if resume { // 上次的账先拿出来看，这段时间的变化在后面慢慢补
 		a.check(time.Now())
 		a.ready.Store(true)
+		go a.warm()
 		workers, rest = 2, func() { time.Sleep(100 * time.Microsecond) }
 	}
 	if resume {
@@ -411,6 +412,7 @@ func (a *App) run() {
 	a.eng.L.files = int(a.seen.Load())
 	a.check(time.Now())
 	a.ready.Store(true)
+	go a.warm()
 	a.cpuT, a.cpuV = [2]time.Time{time.Now(), time.Now()}, [2]time.Duration{cpuTime(), cpuTime()}
 	watchMore(t)
 	a.store()
@@ -667,7 +669,14 @@ func (a *App) open() {
 		return
 	}
 	uiOpen(u, a.web.Closed)
-	a.web.desk.Softs() // 软件名单先备好，点到“文件”“应用”时不用等
+	a.warm()
+}
+
+// 软件名单先备好，点到“文件”“应用”时不用等。没数完之前不做，那时大小还要一个个去量
+func (a *App) warm() {
+	if a.ready.Load() && a.serving() {
+		a.web.desk.Softs()
+	}
 }
 
 func (a *App) self() Self {
