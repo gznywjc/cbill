@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -75,7 +76,7 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	put(`V:\资料\手册.pdf`, 8)
 	put(`V:\资料\手册(1).pdf`, 8)
 	put(`V:\BaiduNetdiskDownload\软件\setup.exe`, 20)
-	for i := 0; i < 20000; i++ {
+	for i := 0; i < 150000; i++ {
 		if i%200 == 0 {
 			os.MkdirAll(fmt.Sprintf(`V:\素材\小图\%03d`, i/200), 0o755)
 		}
@@ -89,7 +90,19 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 		say("     %+v\n", l)
 		return
 	}
-	mem0, _ := memUse()
+	time.Sleep(20 * time.Second)
+	c0 := cpuTime()
+	time.Sleep(60 * time.Second)
+	cpu0 := cpuTime() - c0
+	heap := func() int64 { // 这么问不受“把用不到的内存还回去”的影响
+		var m runtime.MemStats
+		a.do(func() { a.eng.L.Tidy() })
+		runtime.GC()
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	mem0 := heap()
 	t := time.Now()
 	err := a.Track("V:")
 	until(90*time.Second, func() bool { b := a.bookOf("V:"); return b == nil || b.ready.Load() })
@@ -124,9 +137,9 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	}
 	near := func(x int64, mb int64) bool { return abs(x-mb<<20) < 1<<20 }
 	m := totals()
-	mem1, _ := memUse()
+	mem1 := heap()
 	mark(near(m[`V:\照片\2023\`], 50) && near(m[`V:\SteamLibrary\steamapps\common\Test Game\`], 80) && near(m[`V:\`], 10) && near(m[`V:\资料\`], 316) && near(m[`V:\BaiduNetdiskDownload\软件\`], 20),
-		fmt.Sprintf("别的盘：清点对得上，用时 %s，%d 个文件，%s；内存从 %s 到 %s", used, b.eng.L.files, b.how, Plain(mem0), Plain(mem1)))
+		fmt.Sprintf("别的盘：清点对得上，用时 %s，%d 个文件、%d 个文件夹，%s；多记它，内存里多放 %s", used, b.eng.L.files, b.eng.L.DirCount(), b.how, Plain(mem1-mem0)))
 
 	put(`V:\照片\新的.bin`, 100)
 	w := until(20*time.Second, func() bool { return near(bill(`V:\照片\`, "fsutil.exe"), 100) })
@@ -164,13 +177,13 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	mark(k.Count == 0 && len(k.Fail) == 7 && there(filepath.Join(keep, "keep.txt")) && there(`V:\Windows\System32`), fmt.Sprintf("别的盘：入口、系统的、整个游戏库都不让删 %v", k.Fail))
 	hidden("cmd.exe", "/c", "rd", `V:\入口`)
 	os.RemoveAll(`V:\Windows`)
-	c0 := recycleSize(`C:\`)
+	bin0 := recycleSize(`C:\`)
 	del(`V:\照片\2023\a.bin`)
 	items := a.web.listOn("V:")
 	r := *ruleByID("recycle")
 	r.At = "V:"
 	res := winCleaner{}.Clean(r)
-	mark(len(items) == 1 && near(items[0].Size, 50) && near(res.Freed, 50) && recycleSize(`V:\`) == 0 && recycleSize(`C:\`) == c0, fmt.Sprintf("别的盘：只清它自己的回收站，C 盘的不动（%s）", Plain(res.Freed)))
+	mark(len(items) == 1 && near(items[0].Size, 50) && near(res.Freed, 50) && recycleSize(`V:\`) == 0 && recycleSize(`C:\`) == bin0, fmt.Sprintf("别的盘：只清它自己的回收站，C 盘的不动（%s）", Plain(res.Freed)))
 	var fs []Find
 	until(100*time.Second, func() bool { busy := false; fs, busy = d.FindsOn("V:", false); return !busy })
 	got := map[string]int{}
@@ -181,10 +194,20 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	ls := d.List(`V:\`, false)
 	mark(ls.Err == "" && ls.Name == "V 盘" && len(ls.Items) >= 6, fmt.Sprintf("别的盘：文件页看得到（%d 项）%s", len(ls.Items), ls.Err))
 
-	// 安静下来以后松手：不碰硬盘，也不占着它
-	w = until(150*time.Second, func() bool { h := true; a.do(func() { h = b.j != nil && b.j.vol != 0 }); return !h })
+	// 安静下来以后自己松手，别的程序能独占这个盘；这时候一次都不去读硬盘
+	held := func() (h bool) { a.do(func() { h = b.j != nil && b.j.vol != 0 }); return }
+	w = until(4*time.Minute, func() bool { return !held() })
+	free := !held()
+	h, err := syscall.CreateFile(u16(`\\.\V:`), syscall.GENERIC_READ|syscall.GENERIC_WRITE, 3, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err == nil {
+		var x uint32
+		err = syscall.DeviceIoControl(h, 0x90018, nil, 0, nil, 0, &x, nil)
+		syscall.DeviceIoControl(h, 0x9001c, nil, 0, nil, 0, &x, nil)
+		syscall.CloseHandle(h)
+	}
+	mark(free && err == nil, fmt.Sprintf("别的盘：没动静以后 %s 自己松手，不妨碍格式化和弹出 %v", w, err))
 	n0, ok0 := diskReads("V:")
-	for i := 0; i < 100; i++ { // 每次都像平时那样：打开、问有没有新记录、放手
+	for i := 0; i < 100; i++ { // 和平时那一眼一样：打开、问有没有新记录、放手
 		a.do(func() {
 			if b.j.hold(b) == nil {
 				b.j.Read()
@@ -195,18 +218,15 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	freeBytes(`V:\`)
 	listVols()
 	n1, ok1 := diskReads("V:")
-	mark(ok0 && ok1 && n1 == n0, fmt.Sprintf("别的盘：安静 %s 后松手；再看 100 次变更日志，真正读盘 %d 次", w, n1-n0))
-	h, err := syscall.CreateFile(u16(`\\.\V:`), syscall.GENERIC_READ|syscall.GENERIC_WRITE, 3, nil, syscall.OPEN_EXISTING, 0, 0)
-	if err == nil {
-		var x uint32
-		err = syscall.DeviceIoControl(h, 0x90018, nil, 0, nil, 0, &x, nil)
-		syscall.DeviceIoControl(h, 0x9001c, nil, 0, nil, 0, &x, nil)
+	if h, err := syscall.CreateFile(u16(`\\.\V:`), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0x20000000, 0); err == nil { // 对照：真读一次，计数要会动
+		volume(h).ReadAt(aligned()[:4096], 1<<30)
 		syscall.CloseHandle(h)
 	}
-	mark(err == nil, fmt.Sprintf("别的盘：没动静时别的程序能独占它，不妨碍格式化和弹出 %v", err))
+	n2, _ := diskReads("V:")
+	mark(ok0 && ok1 && n1 == n0 && n2 > n1, fmt.Sprintf("别的盘：看 100 次变更日志，真正读盘 %d 次（对照：真读一次，计数从 %d 到 %d）", n1-n0, n1, n2))
 	c1, t1 := cpuTime(), time.Now()
 	time.Sleep(60 * time.Second)
-	say("     多记一个安静的盘，一分钟用处理器 %.0f 毫秒（占整台电脑 %.3f%%），内存 %s\n", float64((cpuTime() - c1).Milliseconds()), 100*(cpuTime()-c1).Seconds()/time.Since(t1).Seconds()/float64(numCPU), memText())
+	say("     处理器：没记别的盘时一分钟 %.0f 毫秒，多记一个安静的盘 %.0f 毫秒（占整台电脑 %.3f%%）\n", float64(cpu0.Milliseconds()), float64((cpuTime() - c1).Milliseconds()), 100*(cpuTime()-c1).Seconds()/time.Since(t1).Seconds()/float64(numCPU))
 
 	// 程序没开着的时候改的，再打开时补上
 	a.do(func() { a.saveFar(b); b.again = time.Now().Add(time.Hour); a.lose(b) })

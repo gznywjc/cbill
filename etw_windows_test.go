@@ -92,6 +92,10 @@ func TestTraceToOwner(t *testing.T) {
 	if w := a.Find([]string{`D:\照片\a.jpg`}, false); w != "python.exe" || !tr.touched("D:") || tr.touched("D:") || tr.touched("C:") {
 		t.Fatal("别的盘的写入", w)
 	}
+	fire(tr, guidFile.Data1, 16, 77, cat(u64(0), u64(1), u64(799), u64(3), u32(1), u32(4096))) // 不知道是哪个文件
+	if tr.touched("D:") || tr.touched("C:") {
+		t.Fatal("认不出的写入不该惊动别的盘")
+	}
 	tr.leave("D:")
 	fire(tr, guidFile.Data1, 30, 77, mk(701, `\Device\HarddiskVolume4\照片\b.jpg`))
 	if w := a.Find([]string{`D:\照片\b.jpg`}, false); w != "" || tr.touched("D:") {

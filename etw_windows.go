@@ -475,15 +475,10 @@ func (t *Trace) swap(drive string, v *ntVol) { // 事件在另一个线程里来
 // 有动静没有；问过就清掉
 func (t *Trace) touched(drive string) bool { return t.stir[drive[0]-'A'].Swap(false) }
 
+// 认不出是哪个文件的写入不算数：C 盘上一直有，算进来别的盘就永远安静不了。漏掉的，一分钟那一眼会补上
 func (t *Trace) touch(p string) {
 	if s := &t.stir[(p[0]|0x20-'a')%26]; !s.Load() {
 		s.Store(true)
-	}
-}
-
-func (t *Trace) touchAll() {
-	for _, v := range *t.vols.Load() {
-		t.touch(v.drive)
 	}
 }
 
@@ -644,13 +639,12 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 	case 16: // 写入：同一次打开只登记一次
 		if f, ok := t.obj(obj); !ok {
 			t.noPath.Add(1)
-			t.touchAll()
-		} else if f.rel {
-			t.touchAll()
-		} else if t.touch(f.path); !f.done {
-			f.done = true
-			t.opened(obj, f)
-			t.attr.Wrote(f.path, t.who(pid), prWrite, now)
+		} else if !f.rel {
+			if t.touch(f.path); !f.done {
+				f.done = true
+				t.opened(obj, f)
+				t.attr.Wrote(f.path, t.who(pid), prWrite, now)
+			}
 		}
 	case 17: // 只改了大小（19 预留空间，20 文件末尾），没有写入事件：有些程序先占好地方，或者直接在内存里改文件
 		if f, ok := t.obj(obj); ok && !f.done && !f.rel && (info == 19 || info == 20) {
@@ -665,7 +659,7 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 		} else if f, ok := t.obj(obj); ok && !f.rel {
 			t.touch(f.path)
 			t.attr.Deleted(f.path, t.who(pid), now)
-		} else if t.touchAll(); ok {
+		} else if ok {
 			t.attr.DeletedName(f.path, t.who(pid), now)
 		} else if s != "" && s[0] != '\\' {
 			t.attr.DeletedName(s, t.who(pid), now)
