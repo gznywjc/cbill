@@ -150,7 +150,7 @@ type Desk struct {
 	ai      *AI
 	who     func(path string) []string // 账本里记的：是哪些程序在往这里写
 
-	quick func(path string) (int64, bool) // 账本里现成的大小，不用再量。Mac 和 Linux 才有
+	quick func(path string) (size int64, dirs int, ok bool) // 账本里现成的大小，和里面有多少个文件夹，不用再量。Mac 和 Linux 才有
 }
 
 func NewDesk(sh Shell) *Desk {
@@ -619,7 +619,7 @@ func (d *Desk) List(p string, fresh bool) Listing {
 	case <-time.After(400 * time.Millisecond):
 		l.Busy = true // 页面过一会儿会再来要一次
 	}
-	have := map[string]int64{}
+	have, vast := map[string]int64{}, map[string]bool{}
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].Size > nodes[j].Size })
 	beside := make(map[string]Node, len(nodes))
 	for _, n := range nodes {
@@ -627,8 +627,10 @@ func (d *Desk) List(p string, fresh bool) Listing {
 			if c := d.cached(join(p, n.Name)); c != nil {
 				n.Size = c.size
 			} else if d.quick != nil && !n.Link {
-				if n.Size, _ = d.quick(join(p, n.Name)); n.Size > 0 {
+				var dirs int
+				if n.Size, dirs, _ = d.quick(join(p, n.Name)); n.Size > 0 {
 					have[n.Name] = n.Size
+					vast[n.Name] = dirs > 20000
 				}
 			}
 		}
@@ -648,7 +650,7 @@ func (d *Desk) List(p string, fresh bool) Listing {
 		it := d.item(p, n, beside, now, shown <= 200)
 		if s, ok := have[n.Name]; ok && it.Size < 0 { // 大小先给出来；说得清是什么的，就不用再进去看了
 			it.Size = s
-			if it.Desc == "" || it.Unsure {
+			if (it.Desc == "" || it.Unsure) && !vast[n.Name] { // 里面东西太多的，不为了说得细一点把硬盘翻个遍
 				missing = append(missing, it.Path)
 			}
 		}
@@ -1007,7 +1009,7 @@ func (d *Desk) weigh() {
 			return n
 		}
 		if d.quick != nil {
-			if n, ok := d.quick(p); ok {
+			if n, _, ok := d.quick(p); ok {
 				full[k] = n
 				return n
 			}

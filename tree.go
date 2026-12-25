@@ -326,20 +326,26 @@ func (t *Tree) Check(dir string) {
 
 // Sum 这个文件夹连同里面，记着的一共多大
 func (t *Tree) Sum(dir string) (n int64, ok bool) {
+	n, _, ok = t.Total(dir)
+	return
+}
+
+func (t *Tree) Total(dir string) (n int64, dirs int, ok bool) {
 	i, _ := t.find(dir)
 	if i < 0 {
-		return 0, false
+		return 0, 0, false
 	}
 	stack := []int32{i}
 	for len(stack) > 0 {
 		x := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
 		n += t.n[x].size
+		dirs++
 		for k := t.n[x].kid; k >= 0; k = t.n[k].next {
 			stack = append(stack, k)
 		}
 	}
-	return n, true
+	return n, dirs, true
 }
 
 // Tidy 删掉的多了，重新排一遍，名字里的空洞也挤掉

@@ -199,7 +199,16 @@ func selfTest() int {
 
 	x.more()
 
-	// 占用
+	// 占用。等刚才点开的那些页面都算完，量的才是平时
+	for i := 0; i < 600; i++ {
+		desk.mu.Lock()
+		still := desk.busy != "" || desk.softB || desk.findB
+		desk.mu.Unlock()
+		if !still {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 	runtime.GC()
 	t0 = time.Now()
 	a.do(func() { a.store() })

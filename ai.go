@@ -481,11 +481,11 @@ func (d *Desk) about(p string, full bool) string {
 	kind := tr("文件")
 	if n.Dir {
 		kind = tr("文件夹")
-		known := false
+		known, dirs := false, 0
 		if d.quick != nil {
-			n.Size, known = d.quick(p)
+			n.Size, dirs, known = d.quick(p)
 		}
-		if !known || n.Size < 3<<30 { // 已经知道大小、又特别大的，不为了说得细一点再翻一遍
+		if !known || dirs < 20000 { // 已经知道大小、里面东西又特别多的，不为了说得细一点再翻一遍
 			if c, ok := d.sizeOf(p, func() bool { return true }); ok {
 				n.Size = c.size
 			}
@@ -538,7 +538,7 @@ func biggest(d *Desk, p string, l []Node, n int) []string {
 			if c := d.cached(join(p, x.Name)); c != nil {
 				o.size = c.size
 			} else if d.quick != nil && !x.Link {
-				o.size, _ = d.quick(join(p, x.Name))
+				o.size, _, _ = d.quick(join(p, x.Name))
 			}
 		}
 		all = append(all, o)
