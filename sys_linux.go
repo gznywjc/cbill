@@ -349,7 +349,59 @@ func procOf(pid int) (p unixProc, ok bool) {
 	return p, true
 }
 
-func holderOf(string) string { return "" }
+// 没有帮手的时候，看自己名下的每个程序一共写了多少
+func (g *Glance) on() {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	me, self := os.Getuid(), os.Getpid()
+	num := func(b []byte, key string) uint64 {
+		_, s, _ := strings.Cut(string(b), key)
+		s, _, _ = strings.Cut(s, "\n")
+		n, _ := strconv.ParseUint(strings.TrimSpace(s), 10, 64)
+		return n
+	}
+	g.read = func(l []tally) []tally {
+		d, err := os.Open("/proc")
+		if err != nil {
+			return l
+		}
+		defer d.Close()
+		names, _ := d.Readdirnames(-1)
+		for _, n := range names {
+			pid, err := strconv.Atoi(n)
+			var st syscall.Stat_t
+			if err != nil || pid == self || syscall.Stat("/proc/"+n, &st) != nil || int(st.Uid) != me {
+				continue
+			}
+			b, err := os.ReadFile("/proc/" + n + "/io")
+			if err != nil {
+				continue
+			}
+			w := num(b, "\nwrite_bytes:")
+			w -= min(w, num(b, "cancelled_write_bytes:"))
+			l = append(l, tally{pid, uint64(st.Ctim.Nano()), w})
+		}
+		return l
+	}
+	g.name = func(pid int) string { return whoIs(pid, procOf) }
+	g.open = func(pid int) (l []string) {
+		at := "/proc/" + strconv.Itoa(pid)
+		fds, _ := os.ReadDir(at + "/fd")
+		for _, f := range fds {
+			p, err := os.Readlink(at + "/fd/" + f.Name())
+			if err != nil || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "/dev/") {
+				continue
+			}
+			b, _ := os.ReadFile(at + "/fdinfo/" + f.Name())
+			if n := num(b, "flags:"); n%10 != 0 { // 写的是八进制，最后一位是 0 就只是读
+				l = append(l, filepath.Dir(strings.TrimSuffix(p, " (deleted)")))
+			}
+		}
+		return
+	}
+}
+
+func downloader(string) (string, time.Time) { return "", time.Time{} }
 
 func running(names []string) string {
 	ds, _ := os.ReadDir("/proc")

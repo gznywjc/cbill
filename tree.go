@@ -493,6 +493,7 @@ func LoadTree(path string, read func(string) (Look, error)) (t *Tree, totals map
 // Dirty 一个文件夹连着变的时候，等它消停一下再看，不然下载一个大文件要看几千次
 type Dirty struct {
 	at   map[string]*lull
+	from map[string]time.Time // 刚取走的这一批，各是从什么时候开始变的
 	hold map[string]time.Time // 里面东西特别多、看一次很久的，隔久一点再看
 }
 
@@ -522,10 +523,10 @@ func (d *Dirty) Add(dir, who string, now time.Time) {
 
 // Due 该看的。上级先看，免得刚数完的新文件夹又数一遍
 func (d *Dirty) Due(now time.Time, all bool) (dirs []string, who map[string]string) {
-	who = map[string]string{}
+	who, d.from = map[string]string{}, map[string]time.Time{}
 	for p, w := range d.at {
 		if all || now.After(d.hold[p]) && (now.Sub(w.last) >= settle || now.Sub(w.first) >= longest) {
-			dirs, who[p] = append(dirs, p), w.who
+			dirs, who[p], d.from[p] = append(dirs, p), w.who, w.first
 			delete(d.at, p)
 		}
 	}

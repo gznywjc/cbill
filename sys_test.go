@@ -508,7 +508,7 @@ func TestWhoIsOnUnix(t *testing.T) {
 				t.Errorf("%d → %q，想要 %q", pid, g, want)
 			}
 		}
-		for in, want := range map[string]string{"dockerd": "Docker", "@com.tinyspeck.slackmacgap": "多半是 Slack", "nautilus": "文件管理器", "some-tool": "some-tool", whoUnknown: whoUnknown} {
+		for in, want := range map[string]string{"dockerd": "Docker", "@com.tinyspeck.slackmacgap": "多半是 Slack", "nautilus": "文件管理器", "some-tool": "some-tool", whoUnknown: "说不准是谁", "?cp": "多半是命令行里的复制", "?Safari": "多半是 Safari 浏览器", "+Slack": "装或更新 Slack 的程序", "-微信": "卸载微信的程序"} {
 			if g := Program(in); g != want {
 				t.Errorf("%s → %q，想要 %q", in, g, want)
 			}

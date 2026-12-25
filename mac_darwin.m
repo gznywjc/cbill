@@ -7,11 +7,14 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <UserNotifications/UserNotifications.h>
 #import <WebKit/WebKit.h>
+#include <dlfcn.h>
 #include <libproc.h>
 #include <mach/mach.h>
 #include <sys/attr.h>
+#include <sys/fcntl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/sysctl.h>
 #include <sys/vnode.h>
 #include <sys/xattr.h>
 
@@ -164,9 +167,69 @@ int mac_watch(void) {
 	}
 }
 
-int mac_pids(const char *path, int *pids, int max) {
-	int n = proc_listpidspath(PROC_ALL_PIDS, 0, path, PROC_LISTPIDSPATH_EXCLUDE_EVTONLY, pids, max * (int)sizeof(int));
-	return n > 0 ? n / (int)sizeof(int) : 0;
+int mac_tally(struct mac_io *out, int max) {
+	int pids[4096], n = proc_listpids(PROC_UID_ONLY, getuid(), pids, sizeof pids) / (int)sizeof(int), k = 0;
+	for (int i = 0; i < n && k < max; i++) {
+		struct rusage_info_v4 r;
+		if (pids[i] > 0 && proc_pid_rusage(pids[i], RUSAGE_INFO_V4, (rusage_info_t *)&r) == 0)
+			out[k++] = (struct mac_io){pids[i], 0, r.ri_proc_start_abstime, r.ri_logical_writes > r.ri_diskio_byteswritten ? r.ri_logical_writes : r.ri_diskio_byteswritten};
+	}
+	return k;
+}
+
+char *mac_writing(int pid) {
+	struct proc_fdinfo f[1024];
+	char *out = NULL;
+	size_t len = 0;
+	int n = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, f, sizeof f) / (int)sizeof *f;
+	for (int i = 0; i < n && len < 16 << 10; i++) {
+		struct vnode_fdinfowithpath v;
+		if (f[i].proc_fdtype != PROX_FDTYPE_VNODE || proc_pidfdinfo(pid, f[i].proc_fd, PROC_PIDFDVNODEPATHINFO, &v, sizeof v) < (int)sizeof v || !(v.pfi.fi_openflags & FWRITE) || (v.pvip.vip_vi.vi_stat.vst_mode & S_IFMT) != S_IFREG)
+			continue;
+		size_t l = strlen(v.pvip.vip_path);
+		out = realloc(out, len + l + 2);
+		memcpy(out + len, v.pvip.vip_path, l), len += l;
+		out[len++] = '\n', out[len] = 0;
+	}
+	return out;
+}
+
+char *mac_args(int pid, int *up) {
+	struct proc_bsdshortinfo b;
+	*up = proc_pidinfo(pid, PROC_PIDT_SHORTBSDINFO, 0, &b, sizeof b) == sizeof b ? (int)b.pbsi_ppid : 0;
+	int q[3] = {CTL_KERN, KERN_PROCARGS2, pid}, count = 0;
+	size_t n = 256 << 10;
+	char *a = malloc(n), *out = NULL;
+	if (sysctl(q, 3, a, &n, NULL, 0) == 0 && n > sizeof count) {
+		memcpy(&count, a, sizeof count);
+		char *p = a + sizeof count, *e = a + n;
+		p += strnlen(p, e - p); // 程序的位置，后面补了些 0
+		while (p < e && !*p)
+			p++;
+		char *s = p;
+		for (int i = 0; i < count && i < 16 && p < e; i++) { // 后面跟着的是环境变量，不看
+			p += strnlen(p, e - p);
+			if (p < e)
+				*p++ = '\n';
+		}
+		out = strndup(s, p - s);
+	}
+	free(a);
+	return out;
+}
+
+int mac_behind(int pid) {
+	static int (*f)(int);
+	static dispatch_once_t once;
+	dispatch_once(&once, ^{ f = dlsym(RTLD_DEFAULT, "responsibility_get_pid_responsible_for_pid"); });
+	return f ? f(pid) : 0;
+}
+
+// 浏览器下载完会在文件上记一笔：时间、是哪个软件下载的
+char *mac_tag(const char *path) {
+	char b[512];
+	ssize_t n = getxattr(path, "com.apple.quarantine", b, sizeof b - 1, 0, XATTR_NOFOLLOW);
+	return n > 0 ? strndup(b, n) : NULL;
 }
 
 char *mac_pidpath(int pid) {

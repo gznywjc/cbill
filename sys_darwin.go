@@ -224,8 +224,6 @@ func hidden(p string) bool {
 	return false
 }
 
-var homeDirOnce = sync.OnceValue(homeDir)
-
 func askAccess() error {
 	exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").Run()
 	return errors.New(tr("在打开的那一页里，把“硬盘账本”打开。macOS 可能会说要重新打开它，照做就行"))
@@ -398,44 +396,69 @@ func running(names []string) string {
 	return ""
 }
 
-// 程序的位置 → 软件的名字：/Applications/Slack.app/Contents/… → Slack
-func appOf(exe string) string {
-	if i := strings.Index(exe, ".app/"); i > 0 {
-		return filepath.Base(exe[:i])
+func pidPath(pid int) string { return take(C.mac_pidpath(C.int(pid))) }
+
+func procOf(pid int) (p unixProc, ok bool) {
+	x := pidPath(pid)
+	if x == "" {
+		return
 	}
-	return filepath.Base(exe)
+	var up C.int
+	args := take(C.mac_args(C.int(pid), &up))
+	p.exe, p.up = appOf(x), int(up)
+	if shellName(p.exe) != "" {
+		p.args = strings.Split(strings.TrimRight(args, "\n"), "\n")
+	}
+	return p, true
 }
 
-// macOS 不告诉普通软件是谁写的。退一步：看刚改过的那个文件，现在是谁开着
-func holderOf(dir string) string {
-	d, err := os.Open(dir)
-	if err != nil {
-		return ""
-	}
-	l, _ := d.ReadDir(3000)
-	d.Close()
-	file, last := "", time.Now().Add(-90*time.Second)
-	for _, e := range l {
-		if fi, err := e.Info(); err == nil && fi.Mode().IsRegular() && fi.ModTime().After(last) {
-			file, last = e.Name(), fi.ModTime()
+// 一个进程，写成账本里的样子
+func pidName(pid int) string {
+	x := pidPath(pid)
+	if !strings.Contains(x, ".app/") && strings.HasPrefix(x, "/System/") { // 系统部件，比如替软件上网的那个：算到用它的软件头上
+		if b := int(C.mac_behind(C.int(pid))); b > 1 && b != pid {
+			if y := pidPath(b); strings.Contains(y, ".app/") {
+				return cutName(appOf(y))
+			}
 		}
 	}
-	if file == "" {
-		return ""
+	return whoIs(pid, procOf)
+}
+
+func (g *Glance) on() {
+	raw := make([]C.struct_mac_io, 4096)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.read = func(l []tally) []tally {
+		n := int(C.mac_tally(&raw[0], C.int(len(raw))))
+		for _, x := range raw[:n] {
+			if int(x.pid) != os.Getpid() {
+				l = append(l, tally{int(x.pid), uint64(x.born), uint64(x.wrote)})
+			}
+		}
+		return l
 	}
-	p, free := give(under(dir, file))
+	g.name = pidName
+	g.open = func(pid int) (l []string) {
+		for _, p := range strings.Split(take(C.mac_writing(C.int(pid))), "\n") {
+			if p = strings.TrimPrefix(p, "/System/Volumes/Data"); len(p) > 1 {
+				l = append(l, filepath.Dir(p))
+			}
+		}
+		return
+	}
+}
+
+// 0083;65a1b2c3;Google Chrome;一串编号
+func downloader(path string) (string, time.Time) {
+	p, free := give(path)
 	defer free()
-	var pids [64]C.int
-	n := int(C.mac_pids(p, &pids[0], 64))
-	for _, pid := range pids[:n] {
-		if int(pid) == os.Getpid() {
-			continue
-		}
-		if x := cutName(appOf(take(C.mac_pidpath(pid)))); x != "" && x != "." && !has("mds mds_stores mdworker_shared mdworker fseventsd QuickLookUIService quicklookd", x) { // 这些是来看的，不是来写的
-			return x
-		}
+	f := strings.Split(take(C.mac_tag(p)), ";")
+	if len(f) < 3 {
+		return "", time.Time{}
 	}
-	return ""
+	at, _ := strconv.ParseInt(f[1], 16, 64)
+	return cutName(f[2]), time.Unix(at, 0)
 }
 
 func watchMore(*Tree)        {}

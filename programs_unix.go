@@ -13,7 +13,9 @@ var unixPrograms = map[string]string{
 	"diagnosticd": "macOS 日志", "reportcrash": "崩溃记录", "spindump": "崩溃记录", "oahd": "macOS", "oahd-helper": "macOS", "com.apple.mobilesoftwareupdate.updatebrainservice": "macOS 更新", "softwareupdate_notify_agent": "macOS 更新", "appinstalld": "macOS 安装软件", "installcoordinationd": "macOS 安装软件",
 	"simdiskimaged": "Xcode 的模拟器", "simulator": "Xcode 的模拟器", "com.apple.coresimulator.coresimulatorservice": "Xcode 的模拟器", "xcodebuild": "Xcode 编译软件", "clang": "编译软件", "swift-frontend": "编译软件", "swift-build": "编译软件", "ld": "编译软件", "gcc": "编译软件", "cc1": "编译软件", "cc1plus": "编译软件", "rustc": "编译软件", "ninja": "编译软件", "make": "编译软件",
 	"googlesoftwareupdateagent": "Chrome 更新", "googleupdater": "Chrome 更新", "microsoft autoupdate": "Office 更新", "microsoft update assistant": "Office 更新", "com.docker.virtualization": "Docker", "com.docker.backend": "Docker", "com.docker.build": "Docker", "orbstack helper": "OrbStack", "prl_vm_app": "Parallels 虚拟机", "prl_client_app": "Parallels 虚拟机", "bztransmit": "Backblaze 备份", "bzfilelist": "Backblaze 备份",
-	"cp": "复制、移动、删除文件", "mv": "复制、移动、删除文件", "rm": "复制、移动、删除文件", "dd": "复制、移动、删除文件", "ditto": "复制、移动、删除文件", "rsync": "复制、移动、删除文件", "tar": "压缩和解压", "zip": "压缩和解压", "unzip": "压缩和解压", "7z": "压缩和解压", "xz": "压缩和解压", "zstd": "压缩和解压", "gzip": "压缩和解压", "bzip2": "压缩和解压",
+	"cp": "命令行里的复制", "dd": "命令行里的复制", "ditto": "命令行里的复制", "rsync": "命令行里的复制", "install": "命令行里的复制", "mv": "命令行里的移动", "rm": "命令行里的删除", "tar": "命令行里的压缩和解压", "bsdtar": "命令行里的压缩和解压", "zip": "命令行里的压缩和解压", "unzip": "命令行里的压缩和解压", "7z": "命令行里的压缩和解压", "7za": "命令行里的压缩和解压", "xz": "命令行里的压缩和解压", "zstd": "命令行里的压缩和解压", "gzip": "命令行里的压缩和解压", "gunzip": "命令行里的压缩和解压", "bzip2": "命令行里的压缩和解压",
+	"curl": "命令行里的下载", "wget": "命令行里的下载", "wget2": "命令行里的下载", "cat": "命令行", "head": "命令行", "tail": "命令行", "tee": "命令行", "split": "命令行", "sed": "命令行", "awk": "命令行", "touch": "命令行", "mkfile": "命令行", "bash": "命令行", "zsh": "命令行", "fish": "命令行", "terminal": "命令行（终端）", "iterm2": "iTerm2",
+	"git": "Git", "git-remote-https": "Git", "go": "Go 开发工具", "npm": "npm", "pnpm": "pnpm", "homebrew": "Homebrew", "archive utility": "归档实用工具（解压）", "archiveservice": "归档实用工具（解压）", "auhelperservice": "归档实用工具（解压）", "imovie": "iMovie", "garageband": "库乐队", "logic pro": "Logic Pro", "capture one": "Capture One", "photo booth": "Photo Booth", "quicktime player": "QuickTime 播放器", "photos": "“照片”", "mail": "“邮件”", "messages": "“信息”", "music": "“音乐”", "tv": "“视频”", "app store": "App Store", "preview": "预览", "safari": "Safari 浏览器", "airdrop": "隔空投送", "desktopserviceshelper": "访达",
 	// Linux
 	"apt": "系统更新和装软件", "apt-get": "系统更新和装软件", "dpkg": "系统更新和装软件", "dpkg-deb": "系统更新和装软件", "unattended-upgrade": "系统自动更新", "packagekitd": "系统更新和装软件", "dnf": "系统更新和装软件", "dnf5": "系统更新和装软件", "rpm": "系统更新和装软件", "pacman": "系统更新和装软件", "zypper": "系统更新和装软件",
 	"snapd": "Snap 装软件", "flatpak": "Flatpak 装软件", "flatpak-system-helper": "Flatpak 装软件", "systemd-journald": "系统日志", "rsyslogd": "系统日志", "systemd-coredump": "崩溃记录", "dockerd": "Docker", "containerd": "Docker", "tracker-miner-fs-3": "文件搜索的索引", "localsearch-3": "文件搜索的索引", "baloo_file": "文件搜索的索引", "nautilus": "文件管理器", "dolphin": "文件管理器", "nemo": "文件管理器", "thunar": "文件管理器", "systemd": "Linux 系统",
@@ -26,11 +28,10 @@ var unixPrograms = map[string]string{
 	"wineserver": "Wine", "wine64-preloader": "Wine", "wine-preloader": "Wine", "steam_osx": "Steam", "transmission-gtk": "Transmission 下载器", "aria2c": "aria2 下载器", "ffmpeg": "ffmpeg 转换视频", "handbrakecli": "HandBrake 转换视频",
 }
 
-// @ 开头的，是看不到谁在写、按“这个文件夹是谁的”推出来的
+// 推出来的前面带个记号，见 owner_unix.go
 func programUnix(who string) string {
-	if n, ok := strings.CutPrefix(who, "@"); ok {
-		s, _ := whose(n)
-		return trf("多半是 %s", s.name())
+	if len(who) > 1 && strings.IndexByte("@?+-", who[0]) >= 0 {
+		return likely(who)
 	}
 	l := strings.ToLower(who)
 	if n, ok := unixPrograms[l]; ok {
@@ -58,7 +59,8 @@ func bareID(n string) string {
 // ---------- 是哪个程序在写（Linux） ----------
 
 // 从窗口、桌面、登录程序里启动的，不算“哪个软件启动的”
-var unixOpeners = map[string]bool{"systemd": true, "init": true, "gnome-shell": true, "plasmashell": true, "gnome-terminal-server": true, "gnome-terminal-": true, "konsole": true, "xterm": true, "kitty": true, "alacritty": true, "ptyxis": true, "ptyxis-agent": true, "kgx": true, "tmux": true, "screen": true, "login": true, "sshd": true, "sudo": true, "su": true, "pkexec": true, "gdm-session-worker": true, "sddm-helper": true, "dbus-daemon": true, "xfce4-terminal": true, "zsh": true, "fish": true, "dash": true, "bash": true, "sh": true}
+var unixOpeners = map[string]bool{"systemd": true, "init": true, "gnome-shell": true, "plasmashell": true, "gnome-terminal-server": true, "gnome-terminal-": true, "konsole": true, "xterm": true, "kitty": true, "alacritty": true, "ptyxis": true, "ptyxis-agent": true, "kgx": true, "tmux": true, "screen": true, "login": true, "sshd": true, "sudo": true, "su": true, "pkexec": true, "gdm-session-worker": true, "sddm-helper": true, "dbus-daemon": true, "xfce4-terminal": true, "zsh": true, "fish": true, "dash": true, "bash": true, "sh": true,
+	"launchd": true, "finder": true, "terminal": true, "iterm2": true, "iterm": true, "ghostty": true, "warp": true, "wezterm": true, "wezterm-gui": true, "hyper": true, "loginwindow": true, "script": true, "sshd-session": true}
 
 // 脚本用的壳，换成 who.go 里认得的名字：python3.12 → python.exe
 func shellName(exe string) string {
@@ -76,7 +78,7 @@ func shellName(exe string) string {
 	return ""
 }
 
-const smallTools = "cp mv rm dd mkdir rmdir ln install touch cat tee tar gzip gunzip bzip2 xz zstd unzip zip 7z 7za cpio rsync ditto sed awk head tail split mktemp"
+const smallTools = "curl wget cp mv rm dd mkdir rmdir ln install touch cat tee tar gzip gunzip bzip2 xz zstd unzip zip 7z 7za cpio rsync ditto sed awk head tail split mktemp"
 
 type unixProc struct {
 	exe  string // 程序的文件名

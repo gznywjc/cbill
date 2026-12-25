@@ -101,6 +101,7 @@ func useSystem(kind string) {
 		en: strings.NewReplacer("C Drive Ledger", "Disk Ledger", "the C: drive of their Windows PC", "the disk of their "+map[string]string{onMac: "Mac", onLinux: "Linux computer"}[kind], "commands, edit the registry or look through Windows Settings", "commands or edit system files",
 			"; move large things such as videos, CapCut drafts and AI models to another drive", "", "the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to an external drive", "this PC", "this computer", "your PC", "your computer", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "On C:", "On disk", "on C:", "on your disk", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
 	}
+	say.wholeZh[whoUnknown], say.wholeEn[whoUnknown] = "说不准是谁", "something we couldn't identify"
 	if kind == onLinux { // 各家的密钥环不统一，没有加密，照实说
 		k := "密钥是一长串字母和数字，相当于密码，不要发给别人。它会加密存在你的电脑上。"
 		say.wholeZh[k] = "密钥是一长串字母和数字，相当于密码，不要发给别人。它存在你的电脑上，只有你自己的账号能读。"

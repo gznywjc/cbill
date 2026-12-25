@@ -14,8 +14,13 @@ int mac_dark(void);
 char *mac_proxy(void);
 
 int mac_watch(void);
-int mac_pids(const char *path, int *pids, int max);
+struct mac_io { int pid, up; unsigned long long born, wrote; };
+int mac_tally(struct mac_io *out, int max); // 自己名下的每个程序，从启动到现在写了多少
+char *mac_writing(int pid);                 // 它正开着在写的文件，一行一个
 char *mac_pidpath(int pid);
+char *mac_args(int pid, int *up); // 命令行，一行一项
+int mac_behind(int pid);          // 系统部件是替哪个软件干活的
+char *mac_tag(const char *path);
 long long mac_footprint(void);
 void mac_quiet(int thread);
 // 看一个文件夹：直接放在里面的文件一共占多少、几个，里面有哪些文件夹（编号 4 字节，长度 2 字节，名字）
