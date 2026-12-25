@@ -475,7 +475,9 @@ func (a *App) state(k *book, days int) State {
 			k.places, k.placeT, k.week = Places(k.eng.L.totals), now, k.eng.B.Week(s.Free, now)
 		}
 		b := k.eng.B
-		b.Free(s.Free, now)
+		if s.Total > 0 { // 盘刚好在这一下没了，就问不到
+			b.Free(s.Free, now)
+		}
 		s.Phase, s.Files, s.Since = "run", k.eng.L.files, b.Since
 		s.Sheet, s.Events, s.Places = b.Sum(days, now), LiveEvents(b.Events), k.places
 		s.Week, s.New = k.week, k == a.book && a.memo.Met == 0

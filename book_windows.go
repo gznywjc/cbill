@@ -240,7 +240,10 @@ func (a *App) attach(b *book, v string) {
 		if err == nil {
 			yield()
 		}
-		a.jobs <- func() { // 到这里才交给账本那个循环
+		done := make(chan struct{})
+		defer func() { <-done }() // 收拾完了才轮到下一个：可能是同一个盘停掉又马上开始
+		a.jobs <- func() {        // 到这里才交给账本那个循环
+			defer close(done)
 			a.farMu.Lock()
 			defer a.farMu.Unlock()
 			b.busy = false
