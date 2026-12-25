@@ -72,6 +72,7 @@ func useSystem(kind string) {
 		},
 		wholeEn: map[string]string{
 			"装好以后从开始菜单就能打开，把下载的这个文件删了也不影响。不想要了，在设置里就能卸载。": laterE,
+			"C 盘":    "Disk",
 			"打开所在位置": open,
 			"会放到 C 盘的 Program Files 里，开始菜单和桌面上各放一个图标。装好以后窗口会重新打开一次。":               putE,
 			"会停止记账，删掉程序、开始菜单和桌面上的图标。你的文件一个都不动。":                                    goneE,
@@ -97,7 +98,12 @@ func useSystem(kind string) {
 		zh: strings.NewReplacer("Windows 电脑 C 盘", computer+" 硬盘", "改注册表，也不要让他去 Windows 设置里找", "改系统文件", "；把视频、剪映草稿、AI 模型这类大文件搬到别的盘", "", " C 盘", "硬盘",
 			"C 盘账本", "硬盘账本", "C盘账本", "硬盘账本", "Windows 系统", name, "C 盘", "硬盘", "回收站", bin, "搬到别的盘", "挪到移动硬盘", "挪到别的盘", "挪到移动硬盘", "右下角", "右上角"),
 		en: strings.NewReplacer("C Drive Ledger", "Disk Ledger", "the C: drive of their Windows PC", "the disk of their "+map[string]string{onMac: "Mac", onLinux: "Linux computer"}[kind], "commands, edit the registry or look through Windows Settings", "commands or edit system files",
-			"; move large things such as videos, CapCut drafts and AI models to another drive", "", "the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to an external drive", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "On C:", "On disk", "on C:", "on your disk", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
+			"; move large things such as videos, CapCut drafts and AI models to another drive", "", "the Recycle Bin", "the Trash", "Recycle Bin", "Trash", "to another drive", "to an external drive", "this PC", "this computer", "your PC", "your computer", "one harmless record in Windows", "one harmless record in the system", "once the bin is emptied", "once the Trash is emptied", "On C:", "On disk", "on C:", "on your disk", "drive C:", "your disk", "drive C", "your disk", "Drive C", "Your disk"),
+	}
+	if kind == onLinux { // 各家的密钥环不统一，没有加密，照实说
+		k := "密钥是一长串字母和数字，相当于密码，不要发给别人。它会加密存在你的电脑上。"
+		say.wholeZh[k] = "密钥是一长串字母和数字，相当于密码，不要发给别人。它存在你的电脑上，只有你自己的账号能读。"
+		say.wholeEn[k] = "The key is a long string of letters and numbers. Treat it like a password. It is stored on this computer, readable only by your account."
 	}
 	cut = 100 // 归类方法和 Windows 版不一样，存档分开算
 }

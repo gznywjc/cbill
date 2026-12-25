@@ -140,6 +140,9 @@ var kinds = []struct{ ID, Name string }{
 
 // 英文名后面接中文时空一格
 func spaced(name, tail string) string {
+	if tail == "" {
+		return name
+	}
 	if tail = tr(tail); len(name) > 0 && name[len(name)-1] < 0x80 || english.Load() {
 		return name + " " + tail
 	}

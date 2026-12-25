@@ -86,7 +86,7 @@ func TestPlacesOnMacAndLinux(t *testing.T) {
 			english.Store(true)
 			defer english.Store(false)
 			for _, x := range l {
-				if w := Explain(Bucket(inner(x[0]))); cjk.MatchString(strings.ReplaceAll(w.what, "下载", "")+w.advice) {
+				if w := Explain(Bucket(inner(x[0]))); cjk.MatchString(strings.ReplaceAll(w.what, "下载", "") + w.advice) {
 					t.Errorf("%s 的英文里有中文：%+v", x[0], w)
 				}
 			}
