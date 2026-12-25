@@ -332,7 +332,11 @@ func (e *eyes) dirOf(info []byte) string {
 
 func (e *eyes) tell(dir string, pid int32, now time.Time) {
 	w, ok := e.who[pid]
-	if !ok || now.Sub(w.at) > 20*time.Second {
+	keep := 20 * time.Second
+	if strings.HasPrefix(w.name, "bash.exe") { // 命令行常常先把文件建好，再原地换成真正干活的程序，编号还是那个
+		keep = 0
+	}
+	if !ok || now.Sub(w.at) > keep {
 		w = named{whoIs(int(pid), procOf), now}
 		if w.name == "" && ok {
 			w.name = e.who[pid].name // 已经退出了，刚才还认得
