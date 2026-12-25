@@ -45,18 +45,17 @@ def shot(pg, name):
 
 def window(p):
     subprocess.Popen([EXE], env={**os.environ, 'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS': '--remote-debugging-port=9333'})
-    for _ in range(90):
+    tabs = []
+    for _ in range(100): # 先等主界面出来，再连上去
         time.sleep(2)
-        try:
-            urllib.request.urlopen('http://127.0.0.1:9333/json/version', timeout=2).read(); break
-        except OSError: pass
+        try: tabs = [x['url'] for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json', timeout=2))]
+        except OSError: continue
+        if any(x.startswith('http://127.0.0.1') for x in tabs): break
     else:
-        print(subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cbill|webview' } | ForEach-Object { $_.Name + ' ' + $_.CommandLine }; Get-ChildItem C:\\cbill-try, $env:LOCALAPPDATA\\CBill | Format-Table Name, Length; Get-Content -Encoding UTF8 $env:LOCALAPPDATA\\CBill\\*.log, $env:LOCALAPPDATA\\CBill\\*.txt"], capture_output=True).stdout.decode('utf-8', 'replace')[:9000])
+        print('窗口里没有主界面：', [x[:60] for x in tabs])
+    time.sleep(3)
     b = p.chromium.connect_over_cdp('http://127.0.0.1:9333')
-    for _ in range(60):
-        l = [x for x in b.contexts[0].pages if x.url.startswith('http://127.0.0.1')]
-        if l: break
-        time.sleep(1)
+    l = [x for x in b.contexts[0].pages if x.url.startswith('http://127.0.0.1')]
     l[0].on('pageerror', lambda e: ok(False, f'页面报错：{e}'))
     l[0].wait_for_function("typeof S!=='undefined'&&S&&S.phase==='run'", timeout=300000)
     return b, l[0]
