@@ -245,6 +245,7 @@ func runTests(a *App) {
 	}
 	os.Remove(f)
 	mark(same && err == nil, fmt.Sprintf("存盘再读回来完全一致（%s，用时 %s）", Plain(n), time.Since(t0).Round(time.Millisecond)))
+	diskTests(a, dir, mark, say)
 	moveTests(filepath.Join(dir, "move"), mark) // 每一步都要等数据真正写到盘上，慢一些
 	say("\n通过 %d / %d\n%s\n自己占用：CPU 最近 %.3f%%，内存 %s\n\n测试结束，继续正常记录。\n", pass, total, a.tr.Sources(), a.self().CPU, memText())
 }
