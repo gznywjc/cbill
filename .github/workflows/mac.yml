@@ -1,4 +1,4 @@
-name: Mac 和 Linux 真机试跑
+name: Mac 真机试跑
 
 on:
   push:
@@ -7,6 +7,10 @@ on:
 
 permissions:
   contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   mac:

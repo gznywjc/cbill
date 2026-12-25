@@ -2,7 +2,7 @@ name: Linux 真机试跑
 
 on:
   push:
-    branches: [unix-linux]
+    branches: [unix]
   workflow_dispatch:
 
 permissions:
