@@ -28,3 +28,27 @@ func sweepTest() { // 自测丢进废纸篓的，自己收走
 		}
 	}
 }
+
+// 没有“完全磁盘访问权限”时：会弹窗来问的地方一概不碰，别的照常看；密钥能存进钥匙串再读出来
+func (x *exam) more() {
+	was := full.ok.Load()
+	full.ok.Store(false)
+	testShut = true
+	h := homeDir()
+	sh := newShell()
+	a, e1 := readDir(h + "/Downloads")
+	b, _ := readDir(h + "/Library")
+	_, e2 := sh.Read(inner(h + "/Documents"))
+	x.check(!allowed() && hidden(h+"/Downloads") && hidden(h+"/Library/Containers/x") && !hidden(h+"/Movies") && e1 == nil && a.Files+len(a.Dirs) == 0 && len(b.Dirs) > 3 && e2 != nil, "没有权限时：受保护的地方不碰，别的照常")
+	testShut = false
+	full.ok.Store(was)
+
+	k, err := seal([]byte("sk-test"))
+	keychain.key = nil // 装作重新打开了一次
+	p, err2 := unseal(k)
+	x.check(err == nil && err2 == nil && string(p) == "sk-test" && !strings.Contains(string(k), "sk-test"), "AI 密钥：加密存、读得回来 %v %v", err, err2)
+	forgetKey()
+	keychain.key = nil
+	_, err = unseal(k)
+	x.check(err != nil, "钥匙删了以后就读不出来了")
+}

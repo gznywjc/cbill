@@ -196,6 +196,8 @@ func selfTest() int {
 	}
 	x.app(desk, job)
 
+	x.more()
+
 	// 占用
 	runtime.GC()
 	t0 = time.Now()

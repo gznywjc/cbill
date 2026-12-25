@@ -191,6 +191,9 @@ func allowed() bool {
 	if full.ok.Load() {
 		return true
 	}
+	if testShut {
+		return false
+	}
 	if now := time.Now().Unix(); now-full.at.Load() >= 3 {
 		full.at.Store(now)
 		if f, err := os.Open("/Library/Application Support/com.apple.TCC/TCC.db"); err == nil {
@@ -200,6 +203,8 @@ func allowed() bool {
 	}
 	return full.ok.Load()
 }
+
+var testShut bool // 自测：装作没有允许
 
 var guarded = []string{"/Desktop", "/Documents", "/Downloads", "/.Trash", "/Library/Mobile Documents", "/Library/CloudStorage", "/Library/Containers", "/Library/Group Containers", "/Library/Mail", "/Library/Messages", "/Library/Safari", "/Library/Calendars", "/Library/Reminders", "/Library/Accounts",
 	"/Library/Application Support/AddressBook", "/Library/Application Support/CallHistoryDB", "/Library/Application Support/com.apple.TCC", "/Library/Application Support/MobileSync", "/Library/Application Support/Knowledge", "/Library/Metadata/CoreSpotlight", "/Library/Suggestions", "/Library/IdentityServices", "/Library/HomeKit", "/Library/Biome",

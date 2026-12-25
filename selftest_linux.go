@@ -33,3 +33,5 @@ func sweepTest() { // 自测丢进回收站的，自己收走
 		}
 	}
 }
+
+func (x *exam) more() {}
