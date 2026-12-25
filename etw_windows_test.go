@@ -38,7 +38,7 @@ func fire(t *Trace, data1 uint32, id uint16, pid uint32, data []byte) {
 func TestTraceToOwner(t *testing.T) {
 	a := NewAttr()
 	open := []field{{"Irp", 16}, {"FileObject", 16}, {"IssuingThreadId", 8}, {"CreateOptions", 8}, {"CreateAttributes", 8}, {"ShareAccess", 8}, {"FileName", 1}}
-	tr := &Trace{attr: a, ntRoot: `\Device\HarddiskVolume3`, drive: "C:", self: 99, procs: map[uint32]proc{}, ended: map[uint32]time.Time{}, objs: [2]map[uint64]fobj{{}, {}},
+	tr := &Trace{attr: a, self: 99, procs: map[uint32]proc{}, ended: map[uint32]time.Time{}, objs: [2]map[uint64]fobj{{}, {}},
 		longs: map[string]string{`C:\Users\ADMINI~1\AppData\Local\Temp`: `C:\Users\Administrator\AppData\Local\Temp`},
 		schemas: map[schemaKey][]field{
 			{true, 1, 0}:   {{"ProcessID", 8}, {"CreateTime", 17}, {"ParentProcessID", 8}, {"MandatoryLabel", 19}, {"ImageName", 1}, {"Extra", 1}},
@@ -46,6 +46,7 @@ func TestTraceToOwner(t *testing.T) {
 			{false, 16, 0}: {{"ByteOffset", 10}, {"Irp", 16}, {"FileObject", 16}, {"FileKey", 16}, {"IssuingThreadId", 8}, {"IOSize", 8}},
 			{false, 26, 0}: {{"Irp", 16}, {"FileObject", 16}, {"FileKey", 16}, {"ExtraInformation", 16}, {"IssuingThreadId", 8}, {"InfoClass", 8}, {"FilePath", 1}},
 		}}
+	tr.vols.Store(&[]ntVol{{`\Device\HarddiskVolume3`, "C:"}, {`\Device\HarddiskVolume4`, "D:"}})
 	a.Name = tr.name
 	sid := []byte{1, 1, 0, 0, 0, 0, 0, 16, 0, 32, 0, 0}
 	fire(tr, guidProc.Data1, 1, 4, cat(u32(77), u64(0), u32(5), sid, w16(`\Device\HarddiskVolume3\py\python.exe`), w16("x")))
@@ -77,6 +78,24 @@ func TestTraceToOwner(t *testing.T) {
 	fire(tr, guidFile.Data1, 30, 99, mk(502, `\Device\HarddiskVolume3\self.txt`))
 	if len(a.writers) != 1 || tr.badSch.Load() != 0 {
 		t.Fatal(a.writers, tr.badSch.Load())
+	}
+	// 在记的别的盘：算到它的盘符上，并且知道它有动静；只是打开来读不算
+	tr.touched("C:")
+	if tr.touched("D:") {
+		t.Fatal("D 盘没人动过")
+	}
+	fire(tr, guidFile.Data1, 12, 77, cat(u64(1), u64(700), u32(1), u32(1<<24), u32(0), u32(0), w16(`\Device\HarddiskVolume4\照片\a.jpg`)))
+	if tr.touched("D:") {
+		t.Fatal("读一下也算动静了")
+	}
+	fire(tr, guidFile.Data1, 16, 77, cat(u64(0), u64(1), u64(700), u64(3), u32(1), u32(4096)))
+	if w := a.Find([]string{`D:\照片\a.jpg`}, false); w != "python.exe" || !tr.touched("D:") || tr.touched("D:") || tr.touched("C:") {
+		t.Fatal("别的盘的写入", w)
+	}
+	tr.leave("D:")
+	fire(tr, guidFile.Data1, 30, 77, mk(701, `\Device\HarddiskVolume4\照片\b.jpg`))
+	if w := a.Find([]string{`D:\照片\b.jpg`}, false); w != "" || tr.touched("D:") {
+		t.Fatal("停了还在记", w)
 	}
 }
 

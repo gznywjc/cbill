@@ -33,6 +33,7 @@ type saved struct {
 	Since  int64
 	Days   []savedDay
 	Cut    int
+	Wait   []waiting `json:",omitempty"`
 }
 
 type savedDay struct {
@@ -55,8 +56,18 @@ const (
 // 位置的归类方法（Bucket）改了就加一：旧总账的分类对不上新的，要重新扫一遍，流水照样留着
 var cut = 1
 
+// 别的盘归类的办法另外写（words_far.go），改了只重新清点它们，C 盘不动
+var cutFar = 1
+
+func cutOf(drive string) int {
+	if isFar(drive) {
+		return cutFar
+	}
+	return cut
+}
+
 func Save(path string, l *Ledger, b *Bill, m Mark) error {
-	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since, Cut: cut}
+	s := saved{Drive: l.drive, Root: l.root, Files: l.files, Mark: m, Totals: l.totals, Big: l.big, Series: b.Series, Events: b.Events, Since: b.Since, Cut: cutOf(l.drive), Wait: l.wait}
 	s.Days = b.saved()
 	meta, err := json.Marshal(s)
 	if err != nil {
@@ -212,7 +223,8 @@ func Load(path string) (*Ledger, *Bill, Mark, error) {
 	b := NewBill()
 	b.Series, b.Events, b.Since = s.Series, s.Events, s.Since
 	b.restore(s.Days)
-	if s.Cut != cut {
+	l.wait = s.Wait
+	if s.Cut != cutOf(s.Drive) {
 		return nil, b, Mark{}, errors.New("归类方法变了，要重新扫描")
 	}
 	return l, b, s.Mark, nil
@@ -273,5 +285,8 @@ func relabel(l *Ledger, b *Bill, to string) {
 	}
 	for i := range b.Events {
 		b.Events[i].Bucket = fix(b.Events[i].Bucket)
+	}
+	for i := range l.wait {
+		l.wait[i].P = fix(l.wait[i].P)
 	}
 }

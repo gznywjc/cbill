@@ -36,7 +36,24 @@ func (s *winShell) Apps() []Soft {
 		return out
 	}
 	used, ran := lastUsed(), prefetch()
-	var out []Soft
+	out := append(softsHere(), storeApps()...)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	clear(s.soft)
+	for i := range out {
+		x := &out[i]
+		x.Icon = "a:" + x.ID
+		if x.icon == "" {
+			x.Icon = "a:"
+		}
+		x.Used = max(used(x.Dir, x.Name), ran(*x))
+		s.soft[x.ID] = *x
+	}
+	return out
+}
+
+// 登记在册的，不含应用商店的。只读注册表，很快
+func softsHere() (out []Soft) {
 	seen := map[string]bool{}
 	for _, h := range hives {
 		top := regOpen(h.root, uninstallKey, h.flag)
@@ -56,19 +73,6 @@ func (s *winShell) Apps() []Soft {
 			out = append(out, x)
 		}
 		top.close()
-	}
-	out = append(out, storeApps()...)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	clear(s.soft)
-	for i := range out {
-		x := &out[i]
-		x.Icon = "a:" + x.ID
-		if x.icon == "" {
-			x.Icon = "a:"
-		}
-		x.Used = max(used(x.Dir, x.Name), ran(*x))
-		s.soft[x.ID] = *x
 	}
 	return out
 }

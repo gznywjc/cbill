@@ -25,7 +25,7 @@ type Moved struct {
 
 type Shell interface {
 	Home() string
-	Folders() []Folder                  // 下载、桌面、文档……只算 C 盘上的
+	Folders() []Folder                  // 下载、桌面、文档……有的可能被搬到了别的盘
 	DataRoots() []string                // 软件放数据的几个文件夹
 	ChatDirs() []string                 // 聊天软件存记录的文件夹，可能在别的盘
 	Read(dir string) ([]Node, error)    // 只看一层
@@ -150,6 +150,9 @@ type Desk struct {
 	ai      *AI
 	who     func(path string) []string // 账本里记的：是哪些程序在往这里写
 
+	far     func(drive string) bool // 这个别的盘归不归我们管；空着就只管 C 盘
+	farFind map[string]*findSet     // 别的盘上可以考虑删的
+
 	quick func(path string) (size int64, dirs int, ok bool) // 账本里现成的大小，和里面有多少个文件夹，不用再量。Mac 和 Linux 才有
 }
 
@@ -163,13 +166,13 @@ func (d *Desk) Reset() {
 	defer d.mu.Unlock()
 	d.gen++
 	d.sizes, d.notes = map[string]*sized{}, map[string]string{}
-	d.softs, d.finds, d.softT, d.findT, d.busy = nil, nil, time.Time{}, time.Time{}, ""
+	d.softs, d.finds, d.softT, d.findT, d.busy, d.farFind = nil, nil, time.Time{}, time.Time{}, "", nil
 }
 
 // Again 换了语言，写好的说明作废；量过的大小还留着
 func (d *Desk) Again() {
 	d.mu.Lock()
-	d.finds, d.findT = nil, time.Time{}
+	d.finds, d.findT, d.farFind = nil, time.Time{}, nil
 	d.mu.Unlock()
 }
 
@@ -205,6 +208,11 @@ func validPath(p string) bool {
 	return validLocal(p) && strings.EqualFold(p[:2], "c:")
 }
 
+// 归我们管的盘上的完整路径：C 盘，和电脑里装着的别的盘
+func (d *Desk) okPath(p string) bool {
+	return validPath(p) || d.far != nil && isFar(p) && validLocal(p) && d.far(driveOf(p))
+}
+
 // 任何一个盘上的完整路径
 func validLocal(p string) bool {
 	if posix() { // Mac 和 Linux 的文件名里什么符号都能有
@@ -224,6 +232,9 @@ func (d *Desk) installed(p string) bool {
 		if s.Dir != "" && !s.Broken && (q == low(s.Dir) || strings.HasPrefix(low(s.Dir), q+`\`)) { // 就是它，或者是包着它的那层
 			return true
 		}
+		if s.Dir != "" && !s.Broken && isFar(q) && insideSoft(q, low(s.Dir)) && !tooWide(low(s.Dir)) {
+			return true
+		}
 	}
 	return false
 }
@@ -233,7 +244,7 @@ func (d *Desk) guard(p string) Guard {
 	if g.Level == noDelete {
 		return g
 	}
-	for _, f := range d.places() { // 下载、桌面这些文件夹搬过家，也一样要留着
+	for _, f := range d.allPlaces() { // 下载、桌面这些文件夹搬过家，也一样要留着
 		if q := low(p); q == low(f.Path) || strings.HasPrefix(low(f.Path), q+`\`) {
 			return Guard{noDelete, tr("这个文件夹本身要留着，可以进去删里面的东西。")}
 		}
@@ -241,13 +252,24 @@ func (d *Desk) guard(p string) Guard {
 	return g
 }
 
-func (d *Desk) places() []Folder {
+func (d *Desk) allPlaces() []Folder {
 	d.once.Do(func() { d.known = d.sh.Folders() })
 	l := append([]Folder(nil), d.known...)
 	for i := range l {
 		l[i].Name = trMany(l[i].Name)
 	}
 	return l
+}
+
+func (d *Desk) places() []Folder { return d.placesOn("C:") } // 搬到别的盘的不算
+
+func (d *Desk) placesOn(v string) (l []Folder) {
+	for _, f := range d.allPlaces() {
+		if driveOf(f.Path) == v {
+			l = append(l, f)
+		}
+	}
+	return
 }
 
 // ---------- 大小 ----------
@@ -394,7 +416,9 @@ func (d *Desk) forget(p string) {
 			delete(d.sizes, k)
 		}
 	}
-	d.findT = time.Time{}
+	if d.findT = (time.Time{}); isFar(p) && d.farFind[driveOf(p)] != nil {
+		d.farFind[driveOf(p)].at = time.Time{}
+	}
 }
 
 // ---------- 说明 ----------
@@ -531,14 +555,26 @@ func (d *Desk) item(dir string, n Node, beside map[string]Node, now time.Time, d
 	if n.Link {
 		it.Size = 0
 	}
-	if f, ok := fixedDirs[strings.ToLower(s)]; ok {
+	key := strings.ToLower(s)
+	if isFar(key) {
+		key = "c:" + key[2:]
+	}
+	if f, ok := fixedDirs[key]; ok {
 		it.Note = Note{Desc: tr(f.Desc)}
+		if key == "c:" {
+			it.Desc = sayDrive(it.Desc, driveOf(p))
+		}
 		return it
 	}
 	exact := low(strings.Replace(bk, "~", strings.TrimRight(d.sh.Home(), `\`), 1)) == low(p) // 这个文件夹正好是词典里的一条
 	if !exact {
 		if x, ok := explainHere(s); ok { // 比账本分得更细的地方，词典里也可能有
 			w, exact = x, true
+		}
+	}
+	if exact && isFar(p) {
+		if exact = w.match != "" || w.kind != "mine"; w.match == "game" && w.what == n.Name { // 名字已经写在那了，说点别的
+			w.what = tr("一个游戏")
 		}
 	}
 	a.Soft = softSpot(strings.ToLower(s) + `\`)
@@ -577,8 +613,8 @@ func (d *Desk) List(p string, fresh bool) Listing {
 	if len(p) == 2 {
 		p += `\`
 	}
-	if !validPath(p) {
-		return Listing{Err: tr("只能看 C 盘里的文件夹。")}
+	if !d.okPath(p) {
+		return Listing{Err: tr("只能看电脑里装着的硬盘。")}
 	}
 	if len(p) > 3 {
 		p = strings.TrimRight(p, `\`)
@@ -592,12 +628,12 @@ func (d *Desk) List(p string, fresh bool) Listing {
 	l.Path = p
 	l.Up = parent(p)
 	if len(p) == 3 {
-		l.Up, l.Name = "", tr("C 盘")
+		l.Up, l.Name = "", sayDrive(tr("C 盘"), driveOf(p))
 	}
 	for q := p; ; q = parent(q) {
 		name := base(q)
 		if len(q) == 3 {
-			name = tr("C 盘")
+			name = sayDrive(tr("C 盘"), driveOf(p))
 		} else if low(q) == low(d.sh.Home()) {
 			name = tr("我的文件")
 		}
@@ -707,9 +743,12 @@ func (d *Desk) Delete(paths []string, forever bool) error {
 			name := base(p)
 			d.step(func(t *Task) { t.Name = name })
 			fail := func(s string) { d.step(func(t *Task) { t.Fail = append(t.Fail, name+tr("：")+s) }) }
-			if !validPath(p) {
+			if !d.okPath(p) {
 				fail(tr("位置不对"))
 				continue
+			}
+			if isFar(p) { // 别的盘上哪些是软件，全靠这份名单
+				d.Softs()
 			}
 			n, err := d.sh.Real(p)
 			if err != nil {
@@ -979,6 +1018,7 @@ func (d *Desk) Softs() ([]Soft, bool) {
 				l := d.sh.Apps()
 				d.mu.Lock()
 				d.softs = l
+				setFarSofts(l)
 			}
 			d.naming.Unlock()
 		}
@@ -1002,6 +1042,7 @@ func (d *Desk) weigh() {
 	}
 	put := func() { d.mu.Lock(); d.softs = append([]Soft(nil), l...); d.mu.Unlock() }
 	put()
+	setFarSofts(l)
 	full := map[string]int64{}
 	size := func(p string) int64 {
 		k := low(p)
@@ -1114,6 +1155,7 @@ func (d *Desk) Uninstall(id string) error {
 				}
 				d.softs = rest
 				d.mu.Unlock()
+				setFarSofts(rest)
 				for i, p := range append([]string{s.Dir}, s.DataDirs...) {
 					if p == "" {
 						continue
@@ -1173,12 +1215,12 @@ type chatSub struct{ path, name string }
 
 var monthDir = regexp.MustCompile(`^(20\d\d)-(0[1-9]|1[0-2])$`)
 
-func (d *Desk) oldChats(now time.Time) (out []Item) {
+func (d *Desk) oldChats(now time.Time, v string) (out []Item) {
 	limit := now.AddDate(-1, 0, 0)
 	roots := append(d.sh.ChatDirs(), join(d.sh.Home(), "xwechat_files"))
 	seen := map[string]bool{}
 	for _, root := range roots {
-		if !validPath(root) || seen[low(root)] { // 搬到别的盘的不占 C 盘，不管
+		if !validLocal(root) || driveOf(root) != v || seen[low(root)] { // 一次只看一个盘
 			continue
 		}
 		seen[low(root)] = true
@@ -1270,12 +1312,84 @@ func (d *Desk) Finds(fresh bool) ([]Find, bool) {
 	return d.finds, d.findB
 }
 
+// 别的盘上找到的；还没找完也先给看
+type findSet struct {
+	list []Find
+	at   time.Time
+	busy bool
+}
+
+func (d *Desk) FindsOn(v string, fresh bool) ([]Find, bool) {
+	if v == "C:" {
+		return d.Finds(fresh)
+	}
+	if d.far == nil || !d.far(v) {
+		return []Find{}, false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.farFind == nil {
+		d.farFind = map[string]*findSet{}
+	}
+	f := d.farFind[v]
+	if f == nil {
+		f = &findSet{list: []Find{}}
+		d.farFind[v] = f
+	}
+	if !f.busy && (fresh || time.Since(f.at) > keepFor) {
+		f.busy = true
+		go d.searchOn(v, f)
+	}
+	return f.list, f.busy
+}
+
+const farLook = 90 * time.Second // 别的盘可能有几百万个文件，又是机械硬盘：翻到点就停，翻到多少算多少
+
+func (d *Desk) searchOn(v string, f *findSet) {
+	stop, told := time.Now().Add(farLook), time.Now()
+	put := func(by map[string][]Item, busy bool) {
+		l := findsOf(by)
+		d.mu.Lock()
+		if f.list, f.busy = l, busy; !busy {
+			f.at = time.Now()
+		}
+		d.mu.Unlock()
+	}
+	put(d.gather([]string{v + `\`}, v, func(by map[string][]Item) bool {
+		if time.Since(told) > 2*time.Second {
+			told = time.Now()
+			put(by, true)
+		}
+		return time.Now().Before(stop)
+	}), false)
+}
+
 func (d *Desk) search() {
+	var l []string
+	for _, f := range d.places() {
+		l = append(l, f.Path)
+	}
+	out := findsOf(d.gather(l, "C:", func(map[string][]Item) bool { return true }))
+	d.mu.Lock()
+	d.finds, d.findT, d.findB = out, time.Now(), false
+	d.mu.Unlock()
+}
+
+// 别的盘上，软件、游戏、系统、聊天记录这些不翻：里面的东西不是一个一个删的
+func skipFar(p string) bool {
+	w, _ := lookFar(p)
+	return w.kind != "mine"
+}
+
+func (d *Desk) gather(roots []string, v string, more func(map[string][]Item) bool) map[string][]Item {
 	d.Softs()
 	now := time.Now()
 	by := map[string][]Item{}
 	var walk func(p string, depth int)
 	walk = func(p string, depth int) {
+		if !more(by) {
+			return
+		}
 		nodes, _ := d.sh.Read(p)
 		beside := make(map[string]Node, len(nodes))
 		for _, n := range nodes {
@@ -1286,7 +1400,7 @@ func (d *Desk) search() {
 				continue
 			}
 			if n.Dir {
-				if k := strings.ToLower(n.Name); depth < 8 && delicate[k] == "" && !notYours[k] && !strings.HasPrefix(k, ".") && packed[ext(k)] == "" {
+				if k := strings.ToLower(n.Name); depth < 8 && delicate[k] == "" && !notYours[k] && !strings.HasPrefix(k, ".") && packed[ext(k)] == "" && !(v != "C:" && (k[0] == '$' || depth < 4 && skipFar(join(p, n.Name)))) {
 					walk(join(p, n.Name), depth+1)
 				}
 				continue
@@ -1311,13 +1425,21 @@ func (d *Desk) search() {
 			}
 		}
 	}
-	for _, f := range d.places() {
-		walk(f.Path, 0)
+	for _, r := range roots {
+		if v == "C:" {
+			walk(r, 0)
+		} else {
+			walk(r, -1) // 从盘的最外层开始，多一层
+		}
 	}
-	by["chat"] = d.oldChats(now)
+	by["chat"] = d.oldChats(now, v)
+	return by
+}
+
+func findsOf(by map[string][]Item) []Find {
 	out := []Find{}
 	for _, k := range findKinds {
-		k.Items, k.Name, k.Why = by[k.ID], trMany(k.Name), tr(k.Why)
+		k.Items, k.Name, k.Why = append([]Item(nil), by[k.ID]...), trMany(k.Name), tr(k.Why)
 		for _, x := range k.Items {
 			k.Size += x.Size
 		}
@@ -1330,9 +1452,7 @@ func (d *Desk) search() {
 		}
 		out = append(out, k)
 	}
-	d.mu.Lock()
-	d.finds, d.findT, d.findB = out, time.Now(), false
-	d.mu.Unlock()
+	return out
 }
 
 func sortBy[T any](l []T, less func(a, b T) bool) {

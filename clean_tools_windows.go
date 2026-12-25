@@ -199,12 +199,12 @@ func (c winCleaner) useTool(r CleanRule, res *CleanResult) {
 	gained := func() int64 { n, _ := freeBytes(`C:\`); return max(0, n-free0) }
 	switch r.Tool {
 	case "recycle":
-		n := recycleSize()
-		if e, _, _ := pRecycleDel.Call(0, uintptr(unsafe.Pointer(u16(`C:\`))), 7); e != 0 { // 不弹窗、无进度、无声音
+		n := recycleSize(r.root())
+		if e, _, _ := pRecycleDel.Call(0, uintptr(unsafe.Pointer(u16(r.root()))), 7); e != 0 { // 不弹窗、无进度、无声音
 			res.Note = tr("没能清空")
 			return
 		}
-		res.Freed = n - recycleSize()
+		res.Freed = n - recycleSize(r.root())
 	case "update":
 		if res.Note = updating(); res.Note != "" {
 			return

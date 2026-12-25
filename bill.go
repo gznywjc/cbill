@@ -96,6 +96,14 @@ func (b *Bill) Note(ev []Event) {
 	}
 }
 
+// 最近一次看到还剩多少
+func (b *Bill) Left() int64 {
+	if d := b.lastDay(1 << 30); d != nil {
+		return d.Free1
+	}
+	return 0
+}
+
 // 哪些程序往某个位置写过东西
 func (b *Bill) Writers(bucket string) map[string]int64 {
 	m := map[string]int64{}

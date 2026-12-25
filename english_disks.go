@@ -3,6 +3,11 @@ package main
 // 别的盘（D 盘、E 盘……）用到的英文
 func init() {
 	addEnglish(map[string]string{
+		"读不了 %s 盘的变更日志：%v": "Can't read the change journal of drive %s: %v", "这个盘刚刚换过，请再试一次": "This drive was just swapped; please try again", "这个盘已经不在了": "This drive is gone",
+		"C 盘还没清点完，等一下再来":                      "Drive C is still being counted; try again in a moment",
+		"这个盘用 BitLocker 锁着，先在文件资源管理器里双击它解锁":   "Locked by BitLocker. Double-click it in File Explorer to unlock it first",
+		"这个盘的格式是 %s，Windows 不会记下它上面的变化，所以记不了": "This drive uses %s, and Windows keeps no record of changes on it, so it can't be tracked",
+
 		"从 C 盘搬来的":            "Moved from C",
 		"在“清理”页能搬回去":          "You can move it back on the Clean up page",
 		"从 C 盘搬来的，在“清理”页能搬回去": "Moved here from C; you can move it back on the Clean up page",
@@ -14,6 +19,7 @@ func init() {
 		"放在 %s 盘最外面的文件": "Files at the top of drive %s", "你自己的文件夹，删不删由你定": "Your own folder; keep or delete as you like", "里面是装好的软件，不用了可以直接卸载": "Installed apps live here; uninstall the ones you don't use",
 
 		"不玩了可以直接卸载": "Uninstall it when you're done playing", "%s 的游戏": "%s games", "%s 游戏平台": "%s launcher",
+		"一个游戏":   "A game",
 		"米哈游启动器": "miHoYo Launcher", "网易游戏": "NetEase Games", "暴雪战网": "Battle.net", "腾讯游戏": "Tencent Games", "暴雪游戏": "Blizzard games",
 
 		"Hugging Face 的模型和数据集": "Hugging Face models and datasets", "不用的可以删，再用会重新下载": "Delete what you don't use; it can be downloaded again",

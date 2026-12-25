@@ -454,7 +454,7 @@ func (d *Desk) material(paths []string, id string) (keys, texts []string, err er
 		paths = paths[:askMax]
 	}
 	for _, p := range paths {
-		if !validPath(p) {
+		if !d.okPath(p) {
 			continue
 		}
 		if t := d.about(p, len(paths) == 1); t != "" {
@@ -473,7 +473,7 @@ func (d *Desk) about(p string, full bool) string {
 		return ""
 	}
 	if n.Name = base(p); len(p) <= 3 {
-		if n.Name = "C:"; posix() {
+		if n.Name = driveOf(p); posix() {
 			n.Name = tr("你的整块硬盘")
 		}
 	}

@@ -279,7 +279,7 @@ var inEnglish = map[string]string{
 	"软件存在这台电脑上的数据和缓存": "App data and caches kept on this PC", "软件存的数据，多半是游戏和浏览器插件的": "App data, mostly from games and browser add-ons", "软件存的设置和数据": "App settings and data",
 	"开发工具和 AI 工具下载的东西": "Things downloaded by developer and AI tools", "装在你自己名下的软件": "Apps installed just for you", "游戏存档": "Game saves", "Windows 自带的 3D 模型文件夹": "Windows' built-in 3D models folder",
 	"老浏览器的收藏夹": "Favorites from old browsers", "Windows 自带的联系人文件夹": "Windows' built-in contacts folder", "文件资源管理器用的快捷方式": "Shortcuts used by File Explorer", "保存过的搜索": "Saved searches",
-	"只能看 C 盘里的文件夹。": "Only folders on drive C: can be shown.", "C 盘": "C:", "我的文件": "My files", "打不开这个文件夹，可能已经不在了。": "Can't open this folder. It may be gone.",
+	"只能看电脑里装着的硬盘。": "Only drives inside this computer can be shown.", "C 盘": "C:", "我的文件": "My files", "打不开这个文件夹，可能已经不在了。": "Can't open this folder. It may be gone.",
 	"位置不对，没有打开": "That location isn't valid", "没有选中东西": "Nothing is selected", "上一件事还没做完": "The previous task is still running", "位置不对": "invalid location", "软件的数据只能先进回收站": "app data can only go to the Recycle Bin",
 	"有文件正在用，没有删干净": "some files are in use and were left", "没有可以撤销的": "Nothing to undo", "没找到这个软件，可能已经卸载了": "App not found. It may already be uninstalled", "：": ": ",
 	"软件装好以后就用不上了，要用可以重新下载": "Not needed once the app is installed; can be downloaded again", "已经解压过的压缩包": "Archives already extracted", "旁边就有解压出来的同名文件夹": "The extracted folder is right next to it",

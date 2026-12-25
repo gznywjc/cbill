@@ -23,26 +23,16 @@ const (
 )
 
 type App struct {
+	*book  // C 盘的账，一直开着
 	tray   *Tray
 	web    *Web
-	eng    *Engine
-	j      *Journal
 	tr     *Trace
-	st     scanStat
-	ready  atomic.Bool
-	fail   atomic.Value // 出错信息
 	auto   atomic.Bool
 	style  atomic.Value // 外观
 	jobs   chan func()
-	file   string // 存盘位置
 	start  time.Time
 	cpuT   [2]time.Time // 最近一两分钟的处理器占用，从这里算起
 	cpuV   [2]time.Duration
-	places []Place
-	week   Week
-	placeT time.Time
-	memo   Memo   // 提醒说到哪了；只在账本那个循环里动
-	how    string // 第一次是怎么清点的
 	hint   string // 最近一次提醒说的是哪一页
 	next   string // 点了提醒，窗口打开后要去的那一页
 	shown  bool   // 窗口刚才开着
@@ -53,6 +43,15 @@ type App struct {
 	opened time.Time // 窗口进程是什么时候启动的；空着表示没开
 	winPid uint32    // 窗口进程的编号
 	openMu sync.Mutex
+
+	far      []*book    // 用户让记的别的盘，见 book_windows.go
+	farMu    sync.Mutex // 管 far 这个名单，和里面 busy、quit、v 这几项
+	oneByOne sync.Mutex
+	letters  uint32 // 上次找盘的时候有哪些盘符
+	volMu    sync.Mutex
+	volL     []vol
+	volT     time.Time
+	volMask  uint32
 }
 
 func main() {
@@ -97,7 +96,7 @@ func main() {
 	}
 	debug.SetGCPercent(30)                       // 多花一点点处理器，换更小的内存
 	runtime.GOMAXPROCS(min(4, runtime.NumCPU())) // 核多的电脑上，Go 会给每个核都备一份零钱；记账用不着那么多
-	a := &App{jobs: make(chan func()), start: time.Now()}
+	a := &App{book: &book{v: drive}, jobs: make(chan func()), start: time.Now()}
 	if strings.Contains(strings.ToLower(filepath.Base(exe)), "test") {
 		a.test = filepath.Dir(exe)
 	}
@@ -108,7 +107,7 @@ func main() {
 	a.web = NewWeb(a, winCleaner{}, sh, NewAI(dataDir(), seal, unseal, systemProxy))
 	a.rest = sh.far.quit
 	a.web.mover = newMover(a.web.desk)
-	a.web.desk.canMove = true
+	a.web.desk.canMove, a.web.desk.far = true, a.mine
 	a.tray = &Tray{tip: trf("%s：正在启动", tr("C 盘账本")), onOpen: a.open, onNote: a.follow, onEnd: a.save, isAuto: a.auto.Load,
 		onAuto: a.flipAuto}
 	a.own = newWinSetup()
@@ -213,8 +212,12 @@ func (a *App) Quit() { a.tray.Quit() }
 
 func (a *App) Who(path string) []string {
 	at, sum := strings.ToLower(Bucket(path+`\x`)), map[string]int64{}
-	if a.ready.Load() {
-		a.do(func() { sum = a.eng.B.Writers(at) })
+	if b := a.bookOf(driveOf(path)); b != nil && a.ready.Load() {
+		a.do(func() {
+			if b.ready.Load() {
+				sum = b.eng.B.Writers(at)
+			}
+		})
 	}
 	return topNames(sum, 3)
 }
@@ -236,26 +239,6 @@ func (a *App) do(f func()) bool {
 	}
 }
 
-func (a *App) feed() {
-	recs, err := a.j.Read()
-	if err != nil {
-		a.eng.noRead++
-	}
-	now := time.Now()
-	for _, r := range recs {
-		a.eng.Feed(r, now)
-	}
-}
-
-func (a *App) check(now time.Time) int64 {
-	a.eng.System(a.j.SystemFiles(drive), now)
-	free, err := freeBytes(drive + `\`)
-	if err == nil {
-		a.eng.B.Free(free, now)
-	}
-	return free
-}
-
 func (a *App) run() {
 	dir := dataDir()
 	os.MkdirAll(dir, 0o700)
@@ -267,43 +250,17 @@ func (a *App) run() {
 		a.die(trf("读不了 C 盘的变更日志：%v", err))
 		return
 	}
-	still := a.j.StillOpen()
-	attr := NewAttr()
-	if a.tr, err = startTrace(drive, attr); err != nil {
+	if a.tr, err = startTrace(drive, NewAttr()); err != nil {
 		a.die(trf("系统跟踪启动失败：%v", err))
 		return
 	}
-	led, bill, m, err := Load(a.file)
-	resume := err == nil && led.drive == drive && m.ID == a.j.id && m.Usn >= a.j.first && m.Usn <= a.j.next
-	if bill == nil {
-		bill = NewBill()
-	}
-	if resume {
-		a.j.next = m.Usn // 接着上次记，关着的时候发生的也补上
-	} else if led, err = a.count(); err != nil {
-		a.die(trf("扫描失败：%v", err))
+	if err := a.begin(a); err != nil {
+		a.die(err.Error())
 		return
 	}
-	a.eng = NewEngine(led, attr, bill, a.j.Stat)
-	a.eng.Holder = newHolder(a.tr)
-	a.eng.Walk = walkSizes
-	a.eng.Own = longName(dir) + `\`
-	a.eng.counted, a.eng.offline = resume, resume
-	a.feed()
-	a.eng.Settle(time.Now(), true)
-	a.eng.System(a.j.SystemFiles(drive), time.Now())
-	a.eng.counted, a.eng.offline = true, false
-	clear(a.eng.fresh)
-	for _, r := range still {
-		a.eng.WatchOpen(r, time.Now())
-	}
-	a.check(time.Now())
 	a.ready.Store(true)
-	if !resume {
-		a.store()
-	}
-	still = nil
 	yield()
+	a.loadNotes()
 	a.cpuT = [2]time.Time{time.Now(), time.Now()}
 	a.cpuV = [2]time.Duration{cpuTime(), cpuTime()}
 	a.tip()
@@ -327,6 +284,14 @@ func (a *App) loop() {
 		a.feed()
 		a.eng.Settle(now, false)
 		a.eng.Live(now, minLive)
+		for _, b := range a.books() {
+			if b.ready.Load() {
+				a.visit(b, now, n)
+			}
+		}
+		if n%5 == 1 {
+			a.seek(now, n%30 == 1)
+		}
 		if n%10 == 0 {
 			a.check(now)
 			a.tip()
@@ -341,6 +306,9 @@ func (a *App) loop() {
 			if a.shown = on; !on {
 				a.rest()
 				a.places, a.placeT = nil, time.Time{}
+				for _, b := range a.books() {
+					b.places, b.placeT = nil, time.Time{}
+				}
 				a.eng.L.Tidy()
 				yield()
 			}
@@ -348,6 +316,11 @@ func (a *App) loop() {
 		if n%5400 == 0 { // 每 3 小时存一次；正常退出和关机时也会存
 			a.eng.L.Tidy()
 			a.store()
+			for _, b := range a.books() {
+				if b.ready.Load() {
+					a.saveFar(b)
+				}
+			}
 			yield()
 		} else if n%60 == 0 {
 			if !a.shown {
@@ -366,14 +339,16 @@ func (a *App) serving() bool {
 	return a.web.ln != nil
 }
 
-func (a *App) store() error {
-	a.eng.Settle(time.Now(), true)
-	return Save(a.file, a.eng.L, a.eng.B, Mark{a.j.next, a.j.id})
-}
-
 func (a *App) save() {
 	if a.ready.Load() {
 		a.do(func() { a.feed(); a.check(time.Now()); a.store() })
+		for _, b := range a.books() {
+			a.do(func() {
+				if b.ready.Load() {
+					a.saveFar(b)
+				}
+			})
+		}
 	}
 }
 
@@ -388,6 +363,15 @@ func (a *App) tip() {
 		t += trf("今天多出 %s", Plain(-used))
 	default:
 		t += tr("今天没什么变化")
+	}
+	var more []string
+	for _, b := range a.books() {
+		if b.ready.Load() {
+			more = append(more, sayDrive(trf("C 盘还剩 %s", Plain(b.eng.B.Left())), b.v))
+		}
+	}
+	if len(more) > 0 {
+		t += "\n" + strings.Join(more, tr("，"))
 	}
 	a.tray.Tip(t)
 }
@@ -405,6 +389,25 @@ func (a *App) remind(now time.Time) {
 	if n != nil {
 		a.hint = n.Go
 		a.tray.Balloon(n.Title, n.Text)
+		return
+	}
+	for _, b := range a.books() { // 别的盘也管，一次只说一件
+		if !b.ready.Load() {
+			continue
+		}
+		was := b.memo
+		b.memo.Off = a.memo.Off
+		n := b.memo.Next(b.eng.B, b.eng.B.Left(), totalBytes(b.v+`\`), now, present())
+		if b.memo.Off = false; b.memo != was {
+			a.farMu.Lock()
+			a.keepNotes()
+			a.farMu.Unlock()
+		}
+		if n != nil {
+			a.hint = b.v[:1] + "/" + n.Go
+			a.tray.Balloon(sayDrive(n.Title, b.v), n.Text)
+			return
+		}
 	}
 }
 
@@ -442,25 +445,40 @@ func (a *App) self() Self {
 	return s
 }
 
-func (a *App) State(days int) State {
+func (a *App) State(days int) State { return a.state(a.book, days) }
+
+// 不管看哪个盘都一样的
+func (a *App) face(v string) State {
+	s := State{Now: time.Now().Unix(), Auto: a.auto.Load(), Total: totalBytes(v + `\`), Ver: version, Look: a.style.Load().(string), Lang: langNow()}
+	s.Free, _ = freeBytes(v + `\`)
+	if a.ready.Load() {
+		a.do(func() { s.Self, s.Notify = a.self(), !a.memo.Off })
+	}
+	return s
+}
+
+func (a *App) state(k *book, days int) State {
 	now := time.Now()
-	s := State{Phase: "scan", Files: int(a.st.files.Load()), Now: now.Unix(), Auto: a.auto.Load(), Total: totalBytes(drive + `\`), Ver: version, Look: a.style.Load().(string), Lang: langNow()}
-	s.Free, _ = freeBytes(drive + `\`)
-	if e, ok := a.fail.Load().(string); ok {
+	s := a.face(k.v)
+	s.Phase, s.Files = "scan", int(k.st.files.Load())
+	if e, ok := k.fail.Load().(string); ok {
 		s.Error = e
 	}
-	if !a.ready.Load() {
+	if !k.ready.Load() {
 		return s
 	}
 	a.do(func() {
-		if now.Sub(a.placeT) > 15*time.Second {
-			a.places, a.placeT, a.week = Places(a.eng.L.totals), now, a.eng.B.Week(s.Free, now)
+		if k.eng == nil { // 刚好这时候盘不在了
+			return
 		}
-		b := a.eng.B
+		if now.Sub(k.placeT) > 15*time.Second {
+			k.places, k.placeT, k.week = Places(k.eng.L.totals), now, k.eng.B.Week(s.Free, now)
+		}
+		b := k.eng.B
 		b.Free(s.Free, now)
-		s.Phase, s.Files, s.Since = "run", a.eng.L.files, b.Since
-		s.Sheet, s.Events, s.Places, s.Self = b.Sum(days, now), LiveEvents(b.Events), a.places, a.self()
-		s.Week, s.Notify, s.New = a.week, !a.memo.Off, a.memo.Met == 0
+		s.Phase, s.Files, s.Since = "run", k.eng.L.files, b.Since
+		s.Sheet, s.Events, s.Places = b.Sum(days, now), LiveEvents(b.Events), k.places
+		s.Week, s.New = k.week, k == a.book && a.memo.Met == 0
 		s.Go, a.next = a.next, ""
 		if n := len(b.Series); n > 300 && days > 1 { // 画图用不着那么密
 			step := n/300 + 1

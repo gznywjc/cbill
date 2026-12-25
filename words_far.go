@@ -160,12 +160,18 @@ func setFarSofts(l []Soft) {
 			continue
 		}
 		dir := trimSoftDir(s.Dir)
-		if p := strings.Split(dir, `\`); len(p) == 3 && (softHomes[p[1]] || shared[plainName(p[1])] || isGames(p[1]) || movedRoot(p[1])) { // 把装软件的总文件夹登记成了自己的
+		if tooWide(strings.TrimSuffix(dir, `\`)) {
 			continue
 		}
 		k.at = append(k.at, softAt{dir, softTitle(s.Name)})
 	}
 	farSofts.Store(k)
+}
+
+// 有的软件把装软件的总文件夹登记成了自己的，不能整个算在它头上
+func tooWide(dir string) bool {
+	p := strings.Split(dir, `\`)
+	return len(p) == 2 && (softHomes[p[1]] || isGames(p[1]) || movedRoot(p[1]) || shared[plainName(p[1])])
 }
 
 // 去掉版本号这些：“7-Zip 25.01 (x64)” → “7-Zip”

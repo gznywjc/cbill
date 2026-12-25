@@ -339,10 +339,10 @@ func aloud(s string) string {
 
 var kindNames = map[string]string{"sys": "Windows 系统", "app": "软件和游戏", "data": "软件存的数据", "model": "模型和开发环境", "cache": "能清的缓存", "mine": "你自己的文件", "unk": "还没认出来"}
 
-func (w *Web) whole() string {
-	s, d := w.host.State(7), w.desk
+func (w *Web) whole(v string) string {
+	s, d := w.state(v, 7), w.desk
 	var b strings.Builder
-	fmt.Fprintf(&b, tr("C 盘：共 %s，还剩 %s\n"), Plain(s.Total), Plain(s.Free))
+	fmt.Fprintf(&b, sayDrive(tr("C 盘：共 %s，还剩 %s\n"), v), Plain(s.Total), Plain(s.Free))
 	sum := map[string]int64{}
 	places := append([]Place{}, s.Places...)
 	sort.SliceStable(places, func(i, j int) bool { return places[i].Size > places[j].Size })
@@ -392,7 +392,12 @@ func (w *Web) whole() string {
 	}
 	list(tr("最近七天变化大的"), l)
 	l = nil
-	items := w.list(false)
+	var items []CleanItem
+	if v == "C:" {
+		items = w.list(false)
+	} else {
+		items = w.listOn(v)
+	}
 	sort.SliceStable(items, func(i, j int) bool { return items[i].Size > items[j].Size })
 	for _, x := range items {
 		if len(l) < 12 && x.Size >= 50<<20 {
@@ -404,7 +409,7 @@ func (w *Web) whole() string {
 	softs, _ := d.Softs()
 	old := time.Now().AddDate(0, -6, 0).Unix()
 	for _, x := range softs {
-		if n := max(0, x.Size) + x.Data; len(l) < 8 && n >= 500<<20 && x.Used > 0 && x.Used < old {
+		if n := max(0, x.Size) + x.Data; v == "C:" && len(l) < 8 && n >= 500<<20 && x.Used > 0 && x.Used < old {
 			l = append(l, x.Name+tr("，")+Plain(n)+tr("，")+tr("上次打开")+" "+time.Unix(x.Used, 0).Format("2006-01"))
 		}
 	}
@@ -418,18 +423,22 @@ type talkAsk struct {
 	URL, Key, Model, ID, Name, Q string
 	Paths                        []string
 	Quiet, All                   bool
+	Drive                        string // 问整个盘的时候，是哪个盘
 }
 
 // 这一次问的是哪几样
 func (t talkAsk) keys() (l []string) {
 	switch {
 	case t.All:
+		if v := driveIn(t.Drive); v != "C:" {
+			return []string{"all:" + v}
+		}
 		return []string{"all"}
 	case t.ID != "":
 		return []string{"app:" + clip(t.Name, 200)}
 	}
 	for _, p := range t.Paths[:min(len(t.Paths), askMax)] {
-		if validPath(p) {
+		if validLocal(p) {
 			l = append(l, low(p))
 		}
 	}
@@ -438,7 +447,7 @@ func (t talkAsk) keys() (l []string) {
 
 func (w *Web) aboutThat(t talkAsk) (string, error) {
 	if t.All {
-		return w.whole(), nil
+		return w.whole(driveIn(t.Drive)), nil
 	}
 	_, texts, err := w.desk.material(t.Paths, t.ID)
 	if err != nil {

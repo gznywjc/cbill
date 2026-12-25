@@ -51,8 +51,8 @@ type fobj struct {
 
 type Trace struct {
 	attr    *Attr
-	ntRoot  string // \Device\HarddiskVolumeN
-	drive   string
+	vols    atomic.Pointer[[]ntVol] // 在记的盘；C 盘排第一个
+	stir    [26]atomic.Bool         // 有人往这个盘写过东西，按盘符记
 	self    uint32
 	pmu     sync.Mutex
 	procs   map[uint32]proc
@@ -161,13 +161,11 @@ func (t *Trace) Diag() string {
 }
 
 func startTrace(drive string, a *Attr) (*Trace, error) {
-	t := &Trace{attr: a, drive: drive, self: uint32(os.Getpid()), procs: map[uint32]proc{4: {name: "System", key: "System"}, 0: {name: "System", key: "System"}}, ended: map[uint32]time.Time{},
+	t := &Trace{attr: a, self: uint32(os.Getpid()), procs: map[uint32]proc{4: {name: "System", key: "System"}, 0: {name: "System", key: "System"}}, ended: map[uint32]time.Time{},
 		objs: [2]map[uint64]fobj{{}, {}}, longs: map[string]string{}, schemas: map[schemaKey][]field{}}
-	var dev [512]uint16
-	if r, _, e := pDosDevice.Call(uintptr(unsafe.Pointer(u16(drive))), uintptr(unsafe.Pointer(&dev[0])), 512); r == 0 {
-		return nil, e
+	if err := t.join(drive); err != nil {
+		return nil, err
 	}
-	t.ntRoot = syscall.UTF16ToString(dev[:])
 	t.listProcs()
 
 	t.control(1) // 清掉上次没正常退出留下的会话
@@ -443,12 +441,71 @@ func decode(b []byte) string {
 	return syscall.UTF16ToString(r)
 }
 
-// 内核路径换成 C:\ 开头；其他盘返回空
+type ntVol struct{ root, drive string } // \Device\HarddiskVolumeN，和它的盘符
+
+// 开始留意一个盘；已经有了就换成新的
+func (t *Trace) join(drive string) error {
+	var dev [512]uint16
+	if r, _, e := pDosDevice.Call(uintptr(unsafe.Pointer(u16(drive))), uintptr(unsafe.Pointer(&dev[0])), 512); r == 0 {
+		return e
+	}
+	t.swap(drive, &ntVol{syscall.UTF16ToString(dev[:]), drive})
+	return nil
+}
+
+func (t *Trace) leave(drive string) { t.swap(drive, nil) }
+
+func (t *Trace) swap(drive string, v *ntVol) { // 事件在另一个线程里来，所以整张表换掉
+	t.pmu.Lock()
+	defer t.pmu.Unlock()
+	var l []ntVol
+	if old := t.vols.Load(); old != nil {
+		for _, x := range *old {
+			if x.drive != drive {
+				l = append(l, x)
+			}
+		}
+	}
+	if v != nil {
+		l = append(l, *v)
+	}
+	t.vols.Store(&l)
+}
+
+// 有动静没有；问过就清掉
+func (t *Trace) touched(drive string) bool { return t.stir[drive[0]-'A'].Swap(false) }
+
+func (t *Trace) touch(p string) {
+	if s := &t.stir[(p[0]|0x20-'a')%26]; !s.Load() {
+		s.Store(true)
+	}
+}
+
+func (t *Trace) touchAll() {
+	for _, v := range *t.vols.Load() {
+		t.touch(v.drive)
+	}
+}
+
+func (t *Trace) onDisk(p string) string {
+	l := t.vols.Load()
+	if l == nil {
+		return ""
+	}
+	for i := range *l {
+		v := &(*l)[i]
+		if n := len(v.root); len(p) > n && p[n] == '\\' && strings.EqualFold(p[:n], v.root) {
+			return v.drive + p[n:]
+		} else if len(p) >= 3 && strings.EqualFold(p[:2], v.drive) {
+			return p
+		}
+	}
+	return ""
+}
+
+// 内核路径换成 C:\ 开头；没在记的盘返回空
 func (t *Trace) dos(p string) string {
-	n := len(t.ntRoot)
-	if len(p) > n && p[n] == '\\' && strings.EqualFold(p[:n], t.ntRoot) {
-		p = t.drive + p[n:]
-	} else if len(p) < 3 || !strings.EqualFold(p[:2], t.drive) {
+	if p = t.onDisk(p); p == "" {
 		return ""
 	}
 	if strings.IndexByte(p, '~') < 0 {
@@ -562,7 +619,11 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 		}
 		if p := t.dos(decode(raw)); p != "" {
 			t.opened(obj, fobj{path: p})
+			if opts>>24 != 1 { // 不是“只打开已有的”，可能会新建或清空
+				t.touch(p)
+			}
 			if opts&0x1000 != 0 { // 打开时就约定“关闭即删除”
+				t.touch(p)
 				t.attr.Deleted(p, t.who(pid), now)
 			}
 		} else {
@@ -577,33 +638,41 @@ func (t *Trace) onEvent(rec unsafe.Pointer) uintptr {
 	case 30: // 新建
 		if p := t.dos(decode(raw)); p != "" {
 			t.opened(obj, fobj{path: p})
+			t.touch(p)
 			t.attr.Wrote(p, t.who(pid), prNew, now)
 		}
 	case 16: // 写入：同一次打开只登记一次
 		if f, ok := t.obj(obj); !ok {
 			t.noPath.Add(1)
-		} else if !f.done && !f.rel {
+			t.touchAll()
+		} else if f.rel {
+			t.touchAll()
+		} else if t.touch(f.path); !f.done {
 			f.done = true
 			t.opened(obj, f)
 			t.attr.Wrote(f.path, t.who(pid), prWrite, now)
 		}
 	case 17: // 只改了大小（19 预留空间，20 文件末尾），没有写入事件：有些程序先占好地方，或者直接在内存里改文件
 		if f, ok := t.obj(obj); ok && !f.done && !f.rel && (info == 19 || info == 20) {
+			t.touch(f.path)
 			t.attr.Wrote(f.path, t.who(pid), prOpen, now)
 		}
 	case 18, 26: // 删除：18 只给文件对象，26 给路径
 		s := decode(raw)
 		if p := t.dos(s); p != "" {
+			t.touch(p)
 			t.attr.Deleted(p, t.who(pid), now)
 		} else if f, ok := t.obj(obj); ok && !f.rel {
+			t.touch(f.path)
 			t.attr.Deleted(f.path, t.who(pid), now)
-		} else if ok {
+		} else if t.touchAll(); ok {
 			t.attr.DeletedName(f.path, t.who(pid), now)
 		} else if s != "" && s[0] != '\\' {
 			t.attr.DeletedName(s, t.who(pid), now)
 		}
 	case 27: // 改名后的新路径也归同一个程序
 		if p := t.dos(decode(raw)); p != "" {
+			t.touch(p)
 			t.attr.Wrote(p, t.who(pid), prOpen, now)
 		}
 	}

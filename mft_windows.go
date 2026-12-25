@@ -49,35 +49,36 @@ func quickScan(drive string, st *scanStat) (*Ledger, error) {
 	if err != nil {
 		return nil, err
 	}
-	if used := totalBytes(drive+`\`) - free; st.bytes < used*3/4 || st.bytes > used+used/50+1<<30 {
+	// 东西很少的盘，系统自己的总目录和日志就占了一大半，差出 2 GB 以内不算
+	if used := totalBytes(drive+`\`) - free; st.bytes < used*3/4 && used-st.bytes > 2<<30 || st.bytes > used+used/50+1<<30 {
 		return nil, fmt.Errorf("合计 %s，系统说用了 %s", Plain(st.bytes), Plain(used))
 	}
 	return led, nil
 }
 
 // 第一次清点：先试快的，不行再一个个文件夹看
-func (a *App) count() (*Ledger, error) {
-	from := a.j.next
-	led, err := quickScan(drive, &a.st)
+func (b *book) count() (*Ledger, error) {
+	from := b.j.next
+	led, err := quickScan(b.v, &b.st)
 	if err != nil {
-		a.how = fmt.Sprintf("一个个文件夹看的（快的办法没成：%v）", err)
-		a.st.files.Store(0)
-		a.st.bytes = 0
-		return scan(drive+`\`, drive, &a.st)
+		b.how = fmt.Sprintf("一个个文件夹看的（快的办法没成：%v）", err)
+		b.st.files.Store(0)
+		b.st.bytes = 0
+		return scan(b.v+`\`, b.v, &b.st)
 	}
-	a.how = "直接读的总目录"
+	b.how = "直接读的总目录"
 	// 刚刚改过的，系统可能还没写回总目录。从变更日志里往回多看一段，把这些重新问一遍大小
 	const page = 4096 // 日志每页开头一定是一条完整的记录
-	if back := (from - 8<<20) &^ (page - 1); back > a.j.first {
-		a.j.next = back
+	if back := (from - 8<<20) &^ (page - 1); back > b.j.first {
+		b.j.next = back
 	} else {
-		a.j.next = a.j.first
+		b.j.next = b.j.first
 	}
-	back := a.j.next
-	if _, err := a.j.read(1); err != nil {
-		a.j.next = from
+	back := b.j.next
+	if _, err := b.j.read(1); err != nil {
+		b.j.next = from
 	} else {
-		a.j.next = back
+		b.j.next = back
 	}
 	return led, nil
 }

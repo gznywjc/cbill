@@ -318,6 +318,12 @@ type Journal struct {
 	buf       []uint64
 }
 
+type noJournal struct{}
+
+func (noJournal) Error() string { return tr("这个盘没有启用变更日志") }
+
+var errNoJournal error = noJournal{}
+
 func openJournal(drive string) (*Journal, error) {
 	vol, err := syscall.CreateFile(u16(`\\.\`+drive), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0, 0)
 	if err != nil {
@@ -325,13 +331,16 @@ func openJournal(drive string) (*Journal, error) {
 	}
 	root, err := openDir(drive + `\`)
 	if err != nil {
+		syscall.CloseHandle(vol)
 		return nil, err
 	}
 	var q [7]uint64
 	var n uint32
 	if err := syscall.DeviceIoControl(vol, 0x900f4, nil, 0, (*byte)(unsafe.Pointer(&q[0])), 56, &n, nil); err != nil {
+		syscall.CloseHandle(vol)
+		syscall.CloseHandle(root)
 		if errors.Is(err, syscall.Errno(1179)) {
-			return nil, errors.New(tr("这个盘没有启用变更日志"))
+			return nil, errNoJournal
 		}
 		return nil, fmt.Errorf(tr("%v（需要 NTFS 格式的盘）"), err)
 	}
