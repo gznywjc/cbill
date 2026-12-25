@@ -409,7 +409,7 @@ func (w *Web) whole() string {
 		}
 	}
 	list(tr("半年没打开过的软件"), l)
-	return b.String()
+	return showPath(b.String())
 }
 
 // ---------- 接口 ----------

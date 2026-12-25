@@ -178,3 +178,18 @@ func TestPlacesInEnglish(t *testing.T) {
 		}
 	}
 }
+
+// 问 AI 时发出去的话：位置写成这个系统的样子，用户名换成 ~，不冒出 C: 和反斜杠
+func TestAskOnMac(t *testing.T) {
+	as(t, onMac, func() {
+		ownHome = strings.Split(fakeHome, `\`)
+		d := NewDesk(newFake())
+		_, texts, err := d.material([]string{fakeHome + `\Downloads`}, "")
+		if err != nil || len(texts) != 1 {
+			t.Fatal(texts, err)
+		}
+		if s := texts[0]; !strings.Contains(s, "位置：~/Downloads") || strings.ContainsAny(s, `\`) || strings.Contains(s, "小林") || strings.Contains(s, "C:") {
+			t.Error(s)
+		}
+	})
+}

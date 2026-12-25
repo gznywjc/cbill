@@ -473,14 +473,22 @@ func (d *Desk) about(p string, full bool) string {
 		return ""
 	}
 	if n.Name = base(p); len(p) <= 3 {
-		n.Name = "C:"
+		if n.Name = "C:"; posix() {
+			n.Name = tr("你的整块硬盘")
+		}
 	}
 	var b strings.Builder
 	kind := tr("文件")
 	if n.Dir {
 		kind = tr("文件夹")
-		if c, ok := d.sizeOf(p, func() bool { return true }); ok {
-			n.Size = c.size
+		known := false
+		if d.quick != nil {
+			n.Size, known = d.quick(p)
+		}
+		if !known || n.Size < 3<<30 { // 已经知道大小、又特别大的，不为了说得细一点再翻一遍
+			if c, ok := d.sizeOf(p, func() bool { return true }); ok {
+				n.Size = c.size
+			}
 		}
 	}
 	it := d.item(parent(p), n, nil, time.Now(), true)
@@ -529,6 +537,8 @@ func biggest(d *Desk, p string, l []Node, n int) []string {
 			o.name += `\`
 			if c := d.cached(join(p, x.Name)); c != nil {
 				o.size = c.size
+			} else if d.quick != nil && !x.Link {
+				o.size, _ = d.quick(join(p, x.Name))
 			}
 		}
 		all = append(all, o)
