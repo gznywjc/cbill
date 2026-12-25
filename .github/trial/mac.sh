@@ -33,7 +33,13 @@ t 25 osascript -e 'tell application "System Events" to get name of every process
 read -r x y w h <<< "$(t 25 osascript -e 'tell application "System Events" to tell (first process whose bundle identifier is "io.github.gznywjc.cbill") to get {position, size} of window 1' | tr -d ',')"
 echo "窗口 $x $y $w $h"
 at() { t 10 cliclick c:$((x + $1)),$((y + $2)); sleep "${3:-3}"; }
-for n in 440 470 500 530 555 580; do at $(((w - 620) / 2 + 220)) $n 1; done # 首次那一页的“先不装，直接用”，高度看列了几行
+look() { # 装在哪、正在跑的是哪一份、开机启动登记了没有
+	echo "【$1】$(ls -d /Applications/Disk\ Ledger.app ~/Library/LaunchAgents/io.github.gznywjc.cbill.plist 2>/dev/null | tr '\n' ' ')；正在跑：$(ps -axo comm | grep "MacOS/cbill$")"
+}
+# 首次那一页点“装好，开机自动记”，高度看列了几行
+for n in 440 470 500 530 555 580; do at $(((w - 620) / 2 + 70)) $n 1; done
+sleep 20; look 装好以后; plutil -lint ~/Library/LaunchAgents/io.github.gznywjc.cbill.plist
+app="/Applications/Disk Ledger.app"
 shot 2-总览
 i=3
 for p in 账单:92 文件:130 应用:168 清理:206 设置:244; do
@@ -42,10 +48,17 @@ for p in 账单:92 文件:130 应用:168 清理:206 设置:244; do
 done
 ps -axo rss,comm | grep -i "cbill\|WebKit" | tee "$out/mem.txt"
 t 60 log show --last 3m --predicate 'process == "cbill"' --style compact 2>/dev/null | grep -v "WebKit\|CoreAnalytics" | tail -40 > "$out/log.txt"
-t 25 osascript -e 'tell application "System Events" to keystroke "w" using command down'; sleep 5
+key() { t 25 osascript -e "tell application \"System Events\" to $1"; }
+key 'keystroke "w" using command down'; sleep 5
 shot 8-关掉窗口以后
-ps -axo rss,comm | grep -i "cbill\|WebKit"
+ps -axo rss,comm | grep -i "MacOS/cbill\|WebKit"
+for n in $(seq 1 15); do open "$app"; sleep 2; key 'keystroke "w" using command down'; sleep 1; done # 反复开关，看会不会崩
+pgrep -lx cbill || echo "坏  反复开关窗口以后没了"
 open "$app"; sleep 6; shot 9-再打开
-pkill -TERM -x cbill; sleep 8; pgrep -lx cbill && echo "没退掉"
 ls -la ~/Library/Application\ Support/CBill
+# 在设置里卸载自己
+at 70 244 3; at $((w - 68 < 1007 ? w - 68 : 1007)) 129 2; shot 10-问要不要卸载; key 'key code 36'; sleep 12
+look 卸载以后; [ -e "$app" ] && { echo "坏  没卸掉"; code=1; }
+pgrep -lx cbill && { echo "坏  没退掉"; code=1; }
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i cbill && { echo "坏  崩过"; code=1; head -c 6000 ~/Library/Logs/DiagnosticReports/cbill*; }
 exit $code

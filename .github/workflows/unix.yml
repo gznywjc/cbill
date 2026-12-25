@@ -14,6 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: macos-15, lang: zh-Hans-CN }
           - { os: macos-latest, lang: zh-Hans-CN }
           - { os: macos-15-intel, lang: en-US }
     runs-on: ${{ matrix.os }}
