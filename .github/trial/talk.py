@@ -65,7 +65,7 @@ def window(p):
 
 def folder(pg):
     pg.evaluate("F.open('C:\\\\ProgramData').then(()=>go('files'))"); pg.wait_for_timeout(3000)
-    pg.click('#fileList .row >> nth=0', position={'x': 60, 'y': 20}); pg.wait_for_timeout(500)
+    pg.click('#fileList .row:has-text("Package Cache")', position={'x': 60, 'y': 20}); pg.wait_for_timeout(500)
 
 
 try:
