@@ -186,6 +186,9 @@ func selfTest() int {
 	}
 	l, _ := desk.Softs()
 	fmt.Printf("    软件 %d 个，量完用了 %.1f 秒\n", len(l), time.Since(t0).Seconds())
+	t0 = time.Now()
+	top := desk.List(`C:\`, false)
+	x.check(len(top.Items) > 3, "打开整块硬盘那一页：%d 项，%.1f 秒", len(top.Items), time.Since(t0).Seconds())
 	for i, s := range l {
 		if i < 25 {
 			fmt.Printf("    %-28s 程序 %9s  数据 %9s  %s %s\n", s.Name, Plain(s.Size), Plain(s.Data), s.ID, s.Fixed)
@@ -195,14 +198,16 @@ func selfTest() int {
 
 	// 占用
 	runtime.GC()
+	t0 = time.Now()
 	a.do(func() { a.store() })
+	saved := time.Since(t0)
 	fi, _ := os.Stat(a.file)
 	c0, w0, n0 := cpuTime(), time.Now(), 0
 	a.do(func() { n0 = a.checks })
 	time.Sleep(20 * time.Second)
 	cost := (cpuTime() - c0).Seconds() / time.Since(w0).Seconds() / float64(runtime.NumCPU()) * 100
 	a.do(func() { n0 = a.checks - n0 })
-	x.check(cost < 2, "后台占用：处理器 %.2f%%，内存 %s，存档 %s，20 秒里重看了 %d 个文件夹", cost, Plain(memUse()), Plain(fi.Size()), n0)
+	x.check(cost < 2, "后台占用：处理器 %.2f%%，内存 %s，存档 %s（写一次 %.1f 秒），20 秒里重看了 %d 个文件夹", cost, Plain(memUse()), Plain(fi.Size()), saved.Seconds(), n0)
 	stamp := func() string {
 		var b strings.Builder
 		a.do(func() {

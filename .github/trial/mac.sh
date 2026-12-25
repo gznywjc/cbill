@@ -21,7 +21,11 @@ mk ~/Movies/录屏.mov 520
 
 defaults write -g AppleLanguages -array "$3"
 open "$app"; sleep 45
-shot() { t 20 screencapture -x -t png "$out/$1.png"; }
+shot() { # 截图缩小了写进日志，方便远程看
+	t 20 screencapture -x -t png "$out/$1.png" || return
+	sips -s format jpeg -s formatOptions 65 -Z 1500 "$out/$1.png" --out "$out/$1.jpg" >/dev/null
+	echo "<<<$1"; base64 -b 4000 -i "$out/$1.jpg"; echo ">>>"
+}
 shot 1-首次
 which cliclick >/dev/null || t 240 brew install -q cliclick >/dev/null 2>&1
 t 25 osascript -e 'tell application "System Events" to get {name, position, size} of windows of (first process whose bundle identifier is "io.github.gznywjc.cbill")' | tee "$out/window.txt"
@@ -42,6 +46,6 @@ t 25 osascript -e 'tell application "System Events" to keystroke "w" using comma
 shot 8-关掉窗口以后
 ps -axo rss,comm | grep -i "cbill\|WebKit"
 open "$app"; sleep 6; shot 9-再打开
-pkill -TERM -x cbill; sleep 3; pgrep -lx cbill && echo "没退掉"
+pkill -TERM -x cbill; sleep 8; pgrep -lx cbill && echo "没退掉"
 ls -la ~/Library/Application\ Support/CBill
 exit $code

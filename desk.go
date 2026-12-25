@@ -148,6 +148,8 @@ type Desk struct {
 	known   []Folder
 	ai      *AI
 	who     func(path string) []string // 账本里记的：是哪些程序在往这里写
+
+	quick func(path string) (int64, bool) // 账本里现成的大小，不用再量。Mac 和 Linux 才有
 }
 
 func NewDesk(sh Shell) *Desk {
@@ -609,12 +611,17 @@ func (d *Desk) List(p string, fresh bool) Listing {
 		return l
 	}
 	d.Softs() // 先知道装了哪些软件，才说得清安装包还有没有用
+	have := map[string]int64{}
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].Size > nodes[j].Size })
 	beside := make(map[string]Node, len(nodes))
 	for _, n := range nodes {
 		if n.Dir {
 			if c := d.cached(join(p, n.Name)); c != nil {
 				n.Size = c.size
+			} else if d.quick != nil && !n.Link {
+				if n.Size, _ = d.quick(join(p, n.Name)); n.Size > 0 {
+					have[n.Name] = n.Size
+				}
 			}
 		}
 		beside[strings.ToLower(n.Name)] = n
@@ -631,6 +638,12 @@ func (d *Desk) List(p string, fresh bool) Listing {
 			}
 		}
 		it := d.item(p, n, beside, now, shown <= 200)
+		if s, ok := have[n.Name]; ok && it.Size < 0 { // 大小先给出来；说得清是什么的，就不用再进去看了
+			it.Size = s
+			if it.Desc == "" || it.Unsure {
+				missing = append(missing, it.Path)
+			}
+		}
 		if it.Size < 0 {
 			missing = append(missing, it.Path)
 		} else if n.Dir {
@@ -978,6 +991,12 @@ func (d *Desk) weigh() {
 		k := low(p)
 		if n, ok := full[k]; ok {
 			return n
+		}
+		if d.quick != nil {
+			if n, ok := d.quick(p); ok {
+				full[k] = n
+				return n
+			}
 		}
 		if c, ok := d.sizeOf(p, func() bool { return true }); ok {
 			full[k] = c.size

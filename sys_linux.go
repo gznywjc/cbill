@@ -260,7 +260,7 @@ func desktopEntry(exe string, auto bool) string {
 
 // ---------- 进程 ----------
 
-func procOf(pid int) (p proc, ok bool) {
+func procOf(pid int) (p unixProc, ok bool) {
 	d := "/proc/" + strconv.Itoa(pid)
 	st, err := os.ReadFile(d + "/stat")
 	if err != nil {

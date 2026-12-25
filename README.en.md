@@ -1,14 +1,18 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="C Drive Ledger icon"></p>
 <h1 align="center">C Drive Ledger</h1>
 <p align="center">Drive C suddenly fuller than yesterday? This keeps a running record in the background and tells you <b>which program wrote it, what it is, and whether you should care</b>.<br>Then you can deal with it in the same window.</p>
-<p align="center"><a href="README.md">中文</a>　|　<a href="https://github.com/gznywjc/cbill/releases">Download</a>　|　<a href="#how-deleting-stays-safe">Safety</a>　|　<a href="#contributing">Contributing</a>　|　Windows 10 / 11　|　MIT</p>
+<p align="center"><a href="README.md">中文</a>　|　<a href="https://github.com/gznywjc/cbill/releases">Download</a>　|　<a href="#how-deleting-stays-safe">Safety</a>　|　<a href="#contributing">Contributing</a>　|　Windows　|　<a href="#mac-and-linux">Mac　|　Linux</a>　|　MIT</p>
 
-**C Drive Ledger** (C盘账本) is a free, open-source, ad-free Windows tool that shows what is filling up drive C and lets you clean it up in the same place. If your C drive is full, or space keeps disappearing, it tells you which app wrote the data and whether it is safe to delete.
+**C Drive Ledger** (C盘账本) is a free, open-source, ad-free tool that shows what is filling up drive C and lets you clean it up in the same place. If your C drive is full, or space keeps disappearing, it tells you which app wrote the data and whether it is safe to delete. Macs and Linux have no drive C, so there it is called **Disk Ledger** and works the same way.
 
-**Download** (Windows 10 / 11, then double-click it)
+**Download** from [GitHub Releases](https://github.com/gznywjc/cbill/releases), or in mainland China from [Lanzou cloud drive](https://wwath.lanzout.com/b01jtphd3e) (password `8tbi`)
 
-- [GitHub Releases](https://github.com/gznywjc/cbill/releases): get `cbill.exe`
-- [Lanzou cloud drive](https://wwath.lanzout.com/b01jtphd3e), password `8tbi`. Use this in mainland China if GitHub is slow
+| Your computer | File |
+|---|---|
+| Windows 10 / 11 | `cbill.exe`, just double-click it |
+| Mac (macOS 12 or later) | `cbill-mac.dmg`, open it and drag the icon into Applications |
+| Ubuntu, Debian and relatives | `cbill_version_amd64.deb` |
+| Other Linux | `cbill-linux-x86_64.tar.gz`, unpack and run `cbill` |
 
 ![Overview: all of drive C as a map of colored blocks](docs/en/overview.png)
 
@@ -34,6 +38,8 @@
 
 ## Using it
 
+This part is about Windows; see [Mac and Linux](#mac-and-linux) below for the others.
+
 Download `cbill.exe` from [Releases](https://github.com/gznywjc/cbill/releases) and double-click it. Administrator rights are needed to see which program is writing. The first run spends a few seconds to a minute getting to know your drive, then tells you what you can free up.
 
 To keep it around, choose "Install and start with Windows": it goes into `C:\Program Files\CBill` with Start menu and desktop icons, and you can delete the downloaded file. It also runs fine without installing.
@@ -46,6 +52,27 @@ To keep it around, choose "Install and start with Windows": it goes into `C:\Pro
 - To update, double-click the new version. It asks the old one to save and quit, replaces the installed copy if there is one, and carries on
 - Requires 64-bit Windows 10 or 11 with an NTFS drive C
 - To remove it, uninstall from its own Settings page or from Installed apps in Windows. If you never installed it, quit, then delete `cbill.exe` and `%LOCALAPPDATA%\CBill`
+
+## Mac and Linux
+
+Seeing what fills the disk, live recording, plain-language descriptions, clearing caches, deleting with undo, uninstalling and asking AI all work. What differs from Windows:
+
+**Mac**
+
+- macOS stops it the first time because it isn't signed with a paid Apple certificate ($99 a year). Click "Done", then open System Settings → Privacy & Security, scroll down and click "Open Anyway".
+- To see the whole disk, turn it on under System Settings → Privacy & Security → Full Disk Access. It works without that, but can't see the size of places such as Mail, Messages, Photos and Downloads, and says so in the window. macOS may ask you to turn it on again after an update.
+- It lives in the menu bar. Closing the window keeps recording; quit from the icon's menu.
+- macOS doesn't tell ordinary apps which program wrote a file. When it can be seen, it is named; otherwise it goes by whose folder it is and says "Probably …".
+
+**Linux**
+
+- Installed from the `.deb`, it sees everything right away. From the `.tar.gz`, click "Allow access" once and enter your password: this installs a small helper that only listens for which folders change. Without it, only changes in your own folders are visible.
+- The window uses WebKitGTK (`libwebkit2gtk-4.1` or `4.0`). Without it, a Chrome-like browser is used instead.
+- There is no tray icon. Closing the window keeps recording, and opening it again from the app list brings it back. To stop, choose Quit in Settings.
+- The app list covers deb, rpm, pacman, Flatpak, Snap and AppImage. If uninstalling something would remove other software too, it isn't uninstalled.
+- The AI key is stored in a file only your account can read, not encrypted.
+
+Moving things to another drive isn't available on either yet. Records live in `~/Library/Application Support/CBill` (Mac) and `~/.local/share/cbill` (Linux); delete the folder to erase them.
 
 ## Common questions
 
@@ -73,9 +100,11 @@ Select the drafts and choose to move them to another drive. The app keeps workin
 | How big each file is | One sequential read of the NTFS master file table (`$MFT`), a few seconds to a minute for a million files; after that, 2 bytes per file |
 | Which apps are installed and when they were last opened | Windows' own records |
 
-The window is a separate process drawn with the WebView2 that ships with Windows. Closing it ends that process, leaving only the recorder.
+Macs and Linux have no such table or journal, so each folder remembers how much the files directly inside it take up. When the system says a folder changed (FSEvents on a Mac, fanotify on Linux, or inotify without permission), only that folder is looked at again and compared. Three hundred thousand folders take about ten MB.
 
-Everything it records lives in `%LOCALAPPDATA%\CBill`. Delete that folder to erase it all.
+The window is drawn with the web view that ships with the system: WebView2, WebKit or WebKitGTK. Closing it ends that process, leaving only the recorder.
+
+On Windows, everything it records lives in `%LOCALAPPDATA%\CBill`. Delete that folder to erase it all.
 
 ## How deleting stays safe
 
@@ -119,11 +148,11 @@ The most useful help is **teaching it more locations**: add a line to [`appnames
 
 | To change | Look at |
 |---|---|
-| Which app a folder belongs to | `appnames.go` |
-| What system and common locations are | `words.go` |
+| Which app a folder belongs to | `appnames.go`; bundle identifiers on a Mac are in `byID` in `words_mac.go` |
+| What system and common locations are | `words.go`, `words_mac.go`, `words_linux_table.go` |
 | Names of programs and Windows services | `programs.go` |
-| How files and folders are described, and what can't be deleted | `describe.go` |
-| Caches that are safe to clear | `clean.go` |
+| How files and folders are described, and what can't be deleted | `describe.go`; `place_unix.go` for Mac and Linux |
+| Caches that are safe to clear | `clean.go`; for Mac and Linux, the two dictionary files above |
 | What can be moved to another drive | `linkable` in `move.go` |
 | Which data belongs to which app | `dataOf` in `desk.go` |
 | The window | `ui/index.html` |
@@ -131,10 +160,10 @@ The most useful help is **teaching it more locations**: add a line to [`appnames
 
 Source text is Chinese, with the English kept in those files. `go test` lists anything that lacks a translation. Issues and pull requests in English are welcome.
 
-You can see the interface without Windows, using made-up data:
+You can see the Windows interface on a Mac or Linux, using made-up data:
 
 ```
-go run .
+go run . -demo
 ```
 
 Build and test:
@@ -143,13 +172,16 @@ Build and test:
 go test ./...
 x86_64-w64-mingw32-windres app.rc -O coff -o rsrc_windows_amd64.syso
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o cbill.exe .
+pack/mac.sh dist      # on a Mac
+pack/linux.sh dist    # on Linux, after pip install ziglang
 ```
 
-Rename the result to `cbill-test.exe` and it runs a self-test first, touching only files it creates, and writes the results next to itself. It uses only the Go standard library.
+Rename the result to `cbill-test.exe` and it runs a self-test first, touching only files it creates, and writes the results next to itself. On a Mac or Linux, use `cbill -selftest`. It uses only the Go standard library.
 
 ## Not there yet
 
-- Drive C only, NTFS only
+- On Windows, drive C only and NTFS only
+- The Mac and Linux versions are new: they recognize fewer apps and can't move things to another drive yet
 - Most known locations are apps popular in China; it recognizes fewer others
 - No code signing
 

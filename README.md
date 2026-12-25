@@ -1,14 +1,18 @@
 <p align="center"><img src="docs/icon.png" width="128" alt="C 盘账本图标"></p>
 <h1 align="center">C盘账本</h1>
 <p align="center">C 盘空间突然少了？它一直在后台记着，随时告诉你：<b>谁写的、是什么、要不要管</b>。<br>看明白了，就在同一个窗口里处理掉。</p>
-<p align="center"><a href="README.en.md">English</a>　｜　<a href="https://github.com/gznywjc/cbill/releases">下载</a>　｜　<a href="#删东西是怎么保证安全的">安全</a>　｜　<a href="#参与">参与</a>　｜　Windows 10 / 11　｜　MIT</p>
+<p align="center"><a href="README.en.md">English</a>　｜　<a href="https://github.com/gznywjc/cbill/releases">下载</a>　｜　<a href="#删东西是怎么保证安全的">安全</a>　｜　<a href="#参与">参与</a>　｜　Windows　｜　<a href="#mac-和-linux-版">Mac　｜　Linux</a>　｜　MIT</p>
 
-**C盘账本**（C Drive Ledger）是一个免费、开源、没有广告的 Windows 小工具，用来看清 C 盘空间被谁占了，也能在里面直接清理。C 盘满了、变红了，或者空间突然变少，打开它就知道是哪个软件写的、能不能删。
+**C盘账本**（C Drive Ledger）是一个免费、开源、没有广告的小工具，用来看清 C 盘空间被谁占了，也能在里面直接清理。在 Mac 和 Linux 上没有 C 盘，它叫**硬盘账本**（Disk Ledger），用法一样。C 盘满了、变红了，或者空间突然变少，打开它就知道是哪个软件写的、能不能删。
 
-**下载**（Windows 10 / 11，下载后双击就行）
+**下载**：[GitHub 发布页](https://github.com/gznywjc/cbill/releases)，打开慢就用[蓝奏云网盘](https://wwath.lanzout.com/b01jtphd3e)（密码 `8tbi`）
 
-- [蓝奏云网盘](https://wwath.lanzout.com/b01jtphd3e)，密码 `8tbi`。GitHub 打开慢、下载不动就用这个
-- [GitHub 发布页](https://github.com/gznywjc/cbill/releases)，下载 `cbill.exe`
+| 你的电脑 | 下载哪个 |
+|---|---|
+| Windows 10 / 11 | `cbill.exe`，双击就行 |
+| Mac（macOS 12 以上） | `cbill-mac.dmg`，打开后把图标拖进“应用程序” |
+| Ubuntu、Debian、Deepin、统信、麒麟 | `cbill_版本_amd64.deb`，双击安装 |
+| 别的 Linux | `cbill-linux-x86_64.tar.gz`，解压后运行 `cbill` |
 
 ![总览：整个 C 盘画成一张色块地图](docs/overview.png)
 
@@ -34,6 +38,8 @@
 
 ## 使用
 
+下面说的是 Windows，Mac 和 Linux 看[后面这一节](#mac-和-linux-版)。
+
 到 [GitHub 发布页](https://github.com/gznywjc/cbill/releases) 或[蓝奏云网盘](https://wwath.lanzout.com/b01jtphd3e)（密码 `8tbi`）下载，双击就行。需要管理员权限，才能知道是哪个程序在写。第一次会花几秒到一分钟认识你的 C 盘，然后告诉你现在能腾出多少。
 
 想一直用的话，点“装好，开机自动记”：程序会放进 `C:\Program Files\CBill`，开始菜单和桌面都能打开，下载的那个文件就可以删了。不装也能直接用。
@@ -46,6 +52,27 @@
 - 更新：直接双击新版，它会让旧版存好盘退出，再接着记；装过的话，会顺手把装好的那份换成新的
 - 要求：Windows 10 / 11（64 位），C 盘是 NTFS
 - 不想用了：装过的，在它自己的设置里或者 Windows 的“安装的应用”里卸载；没装的，退出以后删掉 `cbill.exe` 和 `%LOCALAPPDATA%\CBill`
+
+## Mac 和 Linux 版
+
+看清硬盘被谁占了、实时记录变化、说明每样东西、清缓存、删文件、撤销、卸载软件、问 AI，这些都有。和 Windows 版不一样的地方：
+
+**Mac**
+
+- 第一次打开会被拦一下，因为没有花钱买苹果的签名（99 美元一年）。先点“完成”，再到“系统设置 → 隐私与安全性”，拉到下面点“仍要打开”。
+- 要看全整块硬盘，得在“系统设置 → 隐私与安全性 → 完全磁盘访问权限”里把它打开。没打开也能用，只是微信、邮件、照片、下载这些地方看不到大小，界面上会提醒你。每次更新新版以后，macOS 可能会要你再打开一次。
+- 平时待在屏幕顶上的菜单栏。关掉窗口继续记，在图标的菜单里才能退出。
+- 是哪个程序写的，macOS 不告诉普通软件。能看出来的直接说，看不出来的按“这是谁的文件夹”来推，写成“多半是某某”。
+
+**Linux**
+
+- 用 `.deb` 装的，直接就能看全。用 `.tar.gz` 的，打开以后点一下“去允许”，输一次开机密码，会装上一个只负责听“哪个文件夹有变化”的小帮手；不允许也能用，只是只看得到你自己文件夹里的变化。
+- 窗口用系统自带的 WebKitGTK 画（`libwebkit2gtk-4.1` 或 `4.0`）；没有的话，会借 Chrome 一类的浏览器开窗口。
+- 没有托盘图标。关掉窗口继续记，再从软件列表打开就回来了；要停，在设置里点“退出”。
+- 软件列表认 deb、rpm、pacman、Flatpak、Snap 和 AppImage。卸载前会先看会不会连带卸掉别的，会的话就不卸。
+- AI 密钥存在只有你自己的账号能读的文件里，没有加密。
+
+两边都还不能“搬到别的盘”。记录存在 `~/Library/Application Support/CBill`（Mac）和 `~/.local/share/cbill`（Linux），删掉就清空一切。
 
 ## 常见问题
 
@@ -73,9 +100,11 @@
 | 每个文件多大 | 第一次直接按顺序读一遍 NTFS 的总目录（`$MFT`），一百多万个文件几秒到几十秒；之后每个文件只用 2 个字节记着 |
 | 装了哪些软件、上次什么时候打开 | 系统自己的登记 |
 
-窗口是单独的一个进程，用系统自带的 WebView2 画。关掉就整个退出，后台只剩记账的部分。
+Mac 和 Linux 没有这样的总目录和日志，换了个办法：每个文件夹记住直接放在里面的文件一共多大；系统说哪个文件夹有变化（Mac 用 FSEvents，Linux 用 fanotify，没有权限时用 inotify），就把那一个文件夹重新看一眼，和记着的一减。三十万个文件夹也就占十来 MB。
 
-记录存在 `%LOCALAPPDATA%\CBill`，删掉这个文件夹就清空一切。
+窗口用系统自带的 WebView2（Windows）、WebKit（Mac）或 WebKitGTK（Linux）画。关掉就整个退出，后台只剩记账的部分。
+
+Windows 上记录存在 `%LOCALAPPDATA%\CBill`，删掉这个文件夹就清空一切。
 
 ## 删东西是怎么保证安全的
 
@@ -119,20 +148,20 @@
 
 | 想改什么 | 看哪个文件 |
 |---|---|
-| 某个文件夹是哪个软件的 | `appnames.go` |
-| 系统和常见位置是什么 | `words.go` |
+| 某个文件夹是哪个软件的 | `appnames.go`；Mac 上按软件编号认的在 `words_mac.go` 的 `byID` |
+| 系统和常见位置是什么 | `words.go`、`words_mac.go`、`words_linux_table.go` |
 | 某个程序、某个系统服务叫什么 | `programs.go` |
-| 文件、文件夹怎么描述，哪些不许删 | `describe.go` |
-| 能放心清的缓存 | `clean.go` |
+| 文件、文件夹怎么描述，哪些不许删 | `describe.go`；Mac 和 Linux 上哪些不许删在 `place_unix.go` |
+| 能放心清的缓存 | `clean.go`；Mac 和 Linux 的在上面那两个词典文件里 |
 | 哪些能搬到别的盘 | `move.go` 里的 `linkable` |
 | 软件和它的数据怎么对上 | `desk.go` 里的 `dataOf` |
 | 界面 | `ui/index.html` |
 | 英文 | `english*.go`、`ui/en.json` |
 
-不在 Windows 上也能看界面，用的是编造的数据：
+在 Mac 或 Linux 上想看 Windows 版的界面，用的是编造的数据：
 
 ```
-go run .
+go run . -demo
 ```
 
 编译和测试：
@@ -141,13 +170,16 @@ go run .
 go test ./...
 x86_64-w64-mingw32-windres app.rc -O coff -o rsrc_windows_amd64.syso
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H windowsgui" -o cbill.exe .
+pack/mac.sh dist      # 在 Mac 上
+pack/linux.sh dist    # 在 Linux 上，要先 pip install ziglang
 ```
 
-把编译出来的程序改名成 `cbill-test.exe` 再运行，会先做一遍自测（只动自己新建的文件），结果写在程序旁边。只用 Go 标准库，没有第三方依赖。
+把编译出来的程序改名成 `cbill-test.exe` 再运行，会先做一遍自测（只动自己新建的文件），结果写在程序旁边；Mac 和 Linux 上是 `cbill -selftest`。只用 Go 标准库，没有第三方依赖。
 
 ## 还没做好的
 
-- 只记 C 盘，只支持 NTFS
+- Windows 上只记 C 盘，只支持 NTFS
+- Mac 和 Linux 版刚出来，认得的软件比 Windows 版少，也还不能搬到别的盘
 - 词典主要照着中文用户常用的软件写，别的软件认得少
 - 没有代码签名
 

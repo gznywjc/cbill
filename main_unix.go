@@ -142,6 +142,12 @@ func newApp() *App {
 	sh := newShell()
 	a.web = NewWeb(a, unixCleaner{}, sh, NewAI(dataDir(), seal, unseal, systemProxy))
 	a.web.setup = a.own
+	a.web.desk.quick = func(p string) (n int64, ok bool) {
+		if p = outer(p); a.ready.Load() && !hidden(p) {
+			a.do(func() { n, ok = a.tree.Sum(p) })
+		}
+		return
+	}
 	return a
 }
 

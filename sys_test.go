@@ -86,7 +86,7 @@ func TestPlacesOnMacAndLinux(t *testing.T) {
 			english.Store(true)
 			defer english.Store(false)
 			for _, x := range l {
-				if w := Explain(Bucket(inner(x[0]))); cjk.MatchString(strings.ReplaceAll(w.what, "下载", "") + w.advice) {
+				if w := Explain(Bucket(inner(x[0]))); hasHan.MatchString(strings.ReplaceAll(w.what, "下载", "") + w.advice) {
 					t.Errorf("%s 的英文里有中文：%+v", x[0], w)
 				}
 			}
@@ -167,6 +167,8 @@ func TestNoWindowsWords(t *testing.T) {
 		})
 	}
 }
+
+var hasHan = regexp.MustCompile(`[\x{4e00}-\x{9fff}]`)
 
 func whoSelfIn() string { return Program(whoSelf) }
 
@@ -352,9 +354,9 @@ func TestDirtyWaitsForQuiet(t *testing.T) {
 
 func TestWhoIsOnUnix(t *testing.T) {
 	as(t, onLinux, func() {
-		ps := map[int]proc{1: {exe: "systemd"}, 10: {"gnome-terminal-server", nil, 1}, 11: {"bash", []string{"bash"}, 10}, 12: {"cp", nil, 11}, 13: {"code", nil, 1}, 14: {"bash", nil, 13}, 15: {"node", []string{"node", "x.js"}, 14}, 16: {"python3.12", []string{"python3", "-m", "pip", "install", "x"}, 11},
+		ps := map[int]unixProc{1: {exe: "systemd"}, 10: {"gnome-terminal-server", nil, 1}, 11: {"bash", []string{"bash"}, 10}, 12: {"cp", nil, 11}, 13: {"code", nil, 1}, 14: {"bash", nil, 13}, 15: {"node", []string{"node", "x.js"}, 14}, 16: {"python3.12", []string{"python3", "-m", "pip", "install", "x"}, 11},
 			17: {"WebKitNetworkProcess", nil, 18}, 18: {"epiphany", nil, 1}, 19: {"tar", nil, 14}, 20: {"steam", nil, 1}}
-		get := func(p int) (proc, bool) { x, ok := ps[p]; return x, ok }
+		get := func(p int) (unixProc, bool) { x, ok := ps[p]; return x, ok }
 		for pid, want := range map[int]string{12: "cp", 15: "node.exe:code.exe", 16: "python.exe:pip", 17: "epiphany", 19: "code", 20: "steam", 99: ""} {
 			if g := whoIs(pid, get); g != want {
 				t.Errorf("%d → %q，想要 %q", pid, g, want)

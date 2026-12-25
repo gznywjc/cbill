@@ -64,14 +64,14 @@ func shellName(exe string) string {
 
 const smallTools = "cp mv rm dd mkdir rmdir ln install touch cat tee tar gzip gunzip bzip2 xz zstd unzip zip 7z 7za cpio rsync ditto sed awk head tail split mktemp"
 
-type proc struct {
+type unixProc struct {
 	exe  string // 程序的文件名
 	args []string
 	up   int // 是谁启动的
 }
 
 // 一个进程，写成账本里的样子。命令行看完就丢，只留认得的工具名
-func whoIs(pid int, get func(pid int) (proc, bool)) string {
+func whoIs(pid int, get func(pid int) (unixProc, bool)) string {
 	p, ok := get(pid)
 	if !ok || p.exe == "" {
 		return ""
