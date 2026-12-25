@@ -199,6 +199,7 @@
 "不到 0.01": "under 0.01",
 "处理器 {0}%，内存 {1}": "CPU {0}%, memory {1}",
 "，漏记 {0} 条": ", {0} record{s} missed",
+"。算的是最近一两分钟，刚清点过或正在翻看时会高一些": ". Averaged over the last minute or two, so it is higher right after a scan or while you browse",
 "停止记账": "Stop recording",
 "退出以后不再记录；下次打开会把这段时间的变化补上，但说不出是谁写的": "Nothing is recorded after quitting. Next time, changes made meanwhile are added, but without knowing which program made them",
 "退出": "Quit",

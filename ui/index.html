@@ -1180,7 +1180,7 @@ function drawSet(){
   $('#opts').replaceChildren(
     Setup.opt(opt)||'',opt(T('开机自动开始记'),T('不打开窗口，只在右下角放一个小图标'),sw),
     opt(T('有大变化时提醒我'),T('突然少了很多、快满了、一周下来少了不少，才会在右下角说一声'),bell),opt(T('外观'),'',seg),opt(T('语言'),en?'':'Language',tongue),
-    opt(T('后台占用'),T('处理器 {0}%，内存 {1}',me.cpu<.01?T('不到 0.01'):me.cpu.toFixed(2),size(me.mem||0))+(me.lost?T('，漏记 {0} 条',me.lost):''),null),
+    opt(T('后台占用'),T('处理器 {0}%，内存 {1}',me.cpu<.01?T('不到 0.01'):me.cpu.toFixed(2),size(me.mem||0))+(me.lost?T('，漏记 {0} 条',me.lost):'')+(me.cpu>1?T('。算的是最近一两分钟，刚清点过或正在翻看时会高一些'):''),null),
     opt(T('停止记账'),T('退出以后不再记录；下次打开会把这段时间的变化补上，但说不出是谁写的'),btn(T('退出'),()=>ask(T('停止记账并退出？'),[el('p','',T('窗口关掉也会继续在后台记，不用退出。'))],T('退出'),'kill',()=>call('/api/quit',{})))),
     opt(T('C 盘账本 ')+(S.ver||''),T('只看文件的名字、大小、时间、下载来源和安装包自带的产品名。除了你自己接的 AI，不联网'),null));
 }
