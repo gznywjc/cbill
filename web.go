@@ -279,14 +279,9 @@ func (w *Web) guard(host string) http.Handler {
 		w.measure.Unlock()
 		return nil
 	})
-	type talk struct {
-		URL, Key, Model, ID, Q string
-		Paths                  []string
-		Quiet                  bool
-	}
-	say := func(path string, f func(talk) (any, error)) {
+	say := func(path string, f func(talkAsk) (any, error)) {
 		m.HandleFunc("POST /api/ai/"+path, func(rw http.ResponseWriter, r *http.Request) {
-			var in talk
+			var in talkAsk
 			if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 1<<20)).Decode(&in) != nil {
 				http.Error(rw, tr("请求不对"), 400)
 				return
@@ -300,8 +295,8 @@ func (w *Web) guard(host string) http.Handler {
 		})
 	}
 	m.HandleFunc("GET /api/ai", func(rw http.ResponseWriter, r *http.Request) { reply(rw, d.ai.View()) })
-	say("models", func(t talk) (any, error) { return d.ai.Models(t.URL, t.Key) })
-	say("save", func(t talk) (any, error) {
+	say("models", func(t talkAsk) (any, error) { return d.ai.Models(t.URL, t.Key) })
+	say("save", func(t talkAsk) (any, error) {
 		if err := d.ai.Save(t.URL, t.Key, t.Model); err != nil {
 			return nil, err
 		}
@@ -310,19 +305,22 @@ func (w *Web) guard(host string) http.Handler {
 		}
 		return d.ai.View(), nil
 	})
-	say("easy", func(t talk) (any, error) { err := d.ai.Easy(t.URL, t.Key); return d.ai.View(), err })
-	say("page", func(t talk) (any, error) { // 打开申请密钥的网页，只认自己备好的那几个地址
+	say("easy", func(t talkAsk) (any, error) { err := d.ai.Easy(t.URL, t.Key); return d.ai.View(), err })
+	say("page", func(t talkAsk) (any, error) { // 打开申请密钥的网页，只认自己备好的那几个地址
 		if s := siteOf(t.URL); s.Page != "" {
 			return true, d.sh.Browse(s.Page)
 		}
 		return nil, errors.New(tr("请求不对"))
 	})
-	say("clear", func(talk) (any, error) { return d.ai.View(), d.ai.Clear() })
-	say("preview", func(t talk) (any, error) {
+	say("clear", func(talkAsk) (any, error) { return d.ai.View(), d.ai.Clear() })
+	say("preview", func(t talkAsk) (any, error) {
+		if t.All {
+			return map[string]any{"count": 1, "text": w.whole()}, nil
+		}
 		keys, texts, err := d.material(t.Paths, t.ID)
 		return map[string]any{"count": len(keys), "text": strings.Join(texts, "\n")}, err
 	})
-	say("ask", func(t talk) (any, error) {
+	say("ask", func(t talkAsk) (any, error) {
 		keys, texts, err := d.material(t.Paths, t.ID)
 		if err != nil {
 			return nil, err
@@ -332,14 +330,10 @@ func (w *Web) guard(host string) http.Handler {
 		}
 		return d.ai.Ask(keys, texts)
 	})
-	say("more", func(t talk) (any, error) {
-		_, texts, err := d.material(t.Paths, t.ID)
-		if err != nil {
-			return nil, err
-		}
-		s, err := d.ai.More(strings.Join(texts, "\n"), t.Q)
-		return map[string]string{"text": s}, err
-	})
+	say("quiet", func(talkAsk) (any, error) { d.ai.Quiet(); return true, nil })
+	say("talk", func(t talkAsk) (any, error) { return map[string]any{"turns": d.ai.Turns(talkKey(t.keys()))}, nil })
+	say("forget", func(t talkAsk) (any, error) { d.ai.Forget(talkKey(t.keys())); return true, nil })
+	w.talkRoutes(m)
 	w.moveRoutes(m)
 	w.ideaRoutes(m)
 	w.setupRoutes(m)

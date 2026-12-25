@@ -11,7 +11,7 @@
 - **Shows where apps really put it.** The Windows app list may add up to a dozen gigabytes while apps take hundreds. The rest is broken down into the apps themselves, their data, caches, and models and dev tools.
 - **Fix it on the spot.** Clear caches, delete, undo and uninstall without digging through Windows Settings.
 - **Move what you can't delete.** Video drafts, footage and AI models are copied to another drive and checked file by file before the originals are touched. You can move them back any time.
-- **Ask your own AI about the rest.** Pick a provider, copy a key from its site, paste it. Any OpenAI-compatible API works, and so does Ollama on your own PC.
+- **Ask your own AI about the rest.** Pick a provider, copy a key from its site, paste it. Any OpenAI-compatible API works, and so does Ollama on your own PC. Not convinced by the answer? Keep asking, or just ask what to clear first.
 - **Speaks up only when it matters.** A sudden drop, a nearly full drive, or a week that adds up to a lot.
 - **Offline by default.** It looks only at names, sizes, times, download sources and the product names built into programs and installers, never at what's inside your files.
 
@@ -80,8 +80,8 @@ Everything it records lives in `%LOCALAPPDATA%\CBill`. Delete that folder to era
 
 **Asking AI**
 
-1. Without setup the app never goes online. With it, data is sent only when you click "Ask AI".
-2. It sends names, locations, sizes, times and which programs wrote there lately. File contents are never sent, and your user name is replaced with `~`. You see the exact text before it goes.
+1. Without setup the app never goes online. With it, data is sent only when you ask.
+2. It sends names, locations, sizes, times and which programs wrote there lately. File contents are never sent, and your user name is replaced with `~`. You see the exact text before it goes. When you keep asking, what you type and the earlier messages are sent too. Chats are stored only on your PC and can be cleared any time.
 3. The key is stored on your PC with Windows' own encryption and never shown again. Changing the API address requires entering it again, and redirects aren't followed.
 4. The AI can only explain. It can't touch any file, and the rules above still decide what may be deleted.
 

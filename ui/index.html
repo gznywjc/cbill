@@ -23,7 +23,7 @@
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
 body{font:13px/1.55 "Segoe UI Variable Text","Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;color:var(--ink);background:var(--rail);overflow:hidden;cursor:default;user-select:none;-webkit-user-select:none;font-variant-numeric:tabular-nums}
-button,input,select{font:inherit;color:inherit;cursor:default}
+button,input,select,textarea{font:inherit;color:inherit;cursor:default}
 option{background:var(--pane);color:var(--ink)}
 button{background:none;border:0;text-align:inherit}
 :focus{outline:none}
@@ -245,9 +245,51 @@ main.docked .page{bottom:58px}
 .ai .can{margin-left:auto;font-weight:400;font-size:12px;padding:1px 8px;border-radius:3px}
 .can.yes{background:var(--sel);color:var(--pine)}.can.no{background:var(--brick-bg);color:var(--brick)}.can.ask{background:var(--ochre-bg);color:var(--ochre)}
 .side .ai p{margin-top:5px;color:var(--ink);user-select:text;-webkit-user-select:text}
-.side .ai p.q{color:var(--ink3);margin-top:10px}
 .ai small{display:block;margin-top:9px;color:var(--ink3);font-size:12px}
-.ai input{margin-top:10px;width:100%}
+.ai .btn{margin-top:11px;width:100%}
+.ai .top.think::after,.a.think::after{content:"";width:16px;height:4px;margin-left:2px;background:radial-gradient(circle,currentColor 1.6px,transparent 2px) 0 0/6px 4px;animation:think 1s steps(4) infinite;align-self:center;display:inline-block;vertical-align:middle}
+@keyframes think{0%{clip-path:inset(0 100% 0 0)}100%{clip-path:inset(0 -34% 0 0)}}
+
+/* 和 AI 聊 */
+#talk{position:absolute;top:0;right:0;bottom:0;width:min(420px,72%);display:flex;flex-direction:column;background:var(--bg);border-left:1px solid var(--line);box-shadow:var(--lift);z-index:6}
+#talk .th{display:flex;align-items:center;gap:8px;padding:11px 10px 10px 18px;border-bottom:1px solid var(--line)}
+#talk .th b{display:block;font-size:15px;font-weight:600;line-height:1.4}
+#talk .th small{display:block;color:var(--ink3);font-size:12px;line-height:1.4}
+#talk .th .sq{border-color:transparent;background:none}
+#talk .th .sq:hover{background:var(--hover)}
+#talk .tb{flex:1;overflow:auto;padding:16px 18px 8px;display:flex;flex-direction:column;min-height:0}
+#talk .tb>*{flex:none}
+#talk .ai{margin-top:0}
+#talk .ai p,#talk .a,#talk .q,#talk .lead{user-select:text;-webkit-user-select:text;cursor:text;overflow-wrap:anywhere}
+#talk .ai p{margin-top:5px}
+#talk .lead{color:var(--ink2)}
+#talk .many{padding:4px 0}
+#talk .many button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;padding:7px 13px}
+#talk .many button+button{border-top:1px solid var(--hair)}
+#talk .many button:hover{background:var(--hover)}
+#talk .many .t{font-weight:600}
+#talk .many .can{align-self:start;margin-top:1px}
+#talk .many small{grid-column:1/-1;margin:1px 0 0;color:var(--ink2)}
+#talk .q{align-self:flex-end;max-width:86%;margin-top:18px;padding:7px 12px;border-radius:6px 6px 2px 6px;background:var(--sel);white-space:pre-wrap}
+#talk .a{margin-top:11px;font-size:13.5px;line-height:1.7}
+#talk .a p+p,#talk .a ul+p,#talk .a p+ul,#talk .a ol+p,#talk .a p+ol{margin-top:7px}
+#talk .a ul,#talk .a ol{padding-left:20px}
+#talk .a li+li{margin-top:3px}
+#talk .a code{font:12.5px Consolas,"Cascadia Mono",monospace;background:var(--hover);border-radius:3px;padding:1px 4px}
+#talk .a.think{color:var(--ink3)}
+#talk .cutoff-note{margin-top:7px;color:var(--ink3);font-size:12px}
+#talk .bad{margin-top:11px;padding:9px 12px;border-radius:4px;background:var(--brick-bg);color:var(--brick);display:flex;gap:12px;align-items:center}
+#talk .bad .link{color:inherit;white-space:nowrap}
+#talk .tips{display:flex;flex-wrap:wrap;gap:7px;margin-top:18px}
+#talk .tips button{padding:4px 11px;border:1px solid var(--line);border-radius:4px;background:var(--pane);color:var(--ink2)}
+#talk .tips button:hover{color:var(--ink);background:var(--hover);border-color:var(--ink3)}
+#talk .tf{padding:10px 14px 11px;border-top:1px solid var(--line);background:var(--rail)}
+#talk .tf .line{display:flex;gap:8px;align-items:flex-end}
+#talk textarea{flex:1;min-width:0;height:34px;max-height:132px;resize:none;border:1px solid var(--line);border-radius:4px;background:var(--pane);padding:6px 11px;font:inherit;line-height:20px;color:inherit;cursor:text;user-select:text;-webkit-user-select:text}
+#talk textarea::placeholder{color:var(--ink3)}
+#talk textarea:focus{outline:none;border-color:var(--pine)}
+#talk .tf .btn{height:34px;min-width:62px}
+#talk .tf small{display:block;margin-top:7px;color:var(--ink3);font-size:12px;line-height:1.45}
 .txt{height:30px;min-width:0;border:1px solid var(--line);border-radius:4px;background:var(--pane);padding:0 10px;user-select:text;-webkit-user-select:text;cursor:text}
 .txt::placeholder{color:var(--ink3)}
 .txt:focus{border-color:var(--pine)}
@@ -320,16 +362,17 @@ select.txt{cursor:default;padding:0 6px}
       <div class="split"><div class="list" id="appList" tabindex="0"></div><aside class="side" id="appSide"></aside></div>
     </section>
     <section class="page" id="clean" hidden>
-      <div class="bar"><h1>清理</h1></div>
+      <div class="bar"><h1 class="grow">清理</h1><button class="btn" id="askAll">问 AI 先清哪些</button></div>
       <div class="body"><h2>可以放心清</h2><p class="sub">都是软件和系统留下的，每一样下面写着清掉会怎样。</p><div class="block" id="rules"></div>
         <h2>你的文件里，这些可以看看</h2><p class="sub">来自下载、桌面、文档、视频这几个文件夹。删不删由你定，删了先进回收站。</p><div class="block" id="finds"></div>
         <div id="moveBox" hidden><h2>不能删的，可以搬到别的盘</h2><p class="sub">搬走以后照样能用。搬的时候会逐个核对，全部对上了才动原来的那份。</p><div class="block" id="moves"></div></div></div>
     </section>
     <section class="page" id="set" hidden>
       <div class="bar"><h1>设置</h1></div><div class="body"><div class="block" id="opts"></div>
-        <h2 id="aiHead">AI 帮手</h2><p class="sub">说不清来历的文件、文件夹和软件，可以请你自己的 AI 看看。不接就完全不联网；接了，也只在你点“问 AI”的时候才发，发的是名字、位置和大小，不发文件内容。</p><div class="block" id="aiSet"></div></div>
+        <h2 id="aiHead">AI 帮手</h2><p class="sub">说不清来历的文件、文件夹和软件，可以请你自己的 AI 看看。不接就完全不联网；接了，也只在你问它的时候才发，发的是名字、位置、大小和你打的字，不发文件内容。</p><div class="block" id="aiSet"></div></div>
     </section>
     <div id="dock" hidden></div>
+    <aside id="talk" hidden></aside>
   </main>
 </div>
 <div id="hello" tabindex="-1" hidden></div>
@@ -528,11 +571,10 @@ function placeActs(p){
   if(p.kind==='app')l.push([T('去卸载'),()=>go('apps',folderOf(p.b)),p.clean?'':'main']);
   l.push([T('看看里面有什么'),()=>go('files',folderOf(p.b)),l.length?'':'main']);
   l.push([T('打开所在位置'),()=>reveal(trim(real(p.b)))]);
-  const k=AI.key(real(p.b));if(!(p.parts?.length>1))l.push(AI.act(k,{paths:[trim(real(p.b))]}));
+  const k=AI.key(real(p.b));if(!(p.parts?.length>1))l.push(AI.act(k,{paths:[trim(real(p.b))]},'',p.what));
   return l;
 }
 function homeSide(){
-  if(typing($('#homeSide')))return;
   const side=$('#homeSide'),p=S&&pick&&S.places.find(x=>id(x)===pick),r=pick&&pick.startsWith('rest:')&&rests[pick.slice(5)];
   if(r){ // 并在一起的那些，一样一样列出来
     const l=el('div','feed');for(const q of r.rest)l.append(q.b?on(el('button','',el('span','cut',q.what),el('span','',size(q.size))),()=>{pick=id(q);drawMap();homeSide()}):el('div','',el('span','cut dim',q.what),el('span','dim',size(q.size))));
@@ -545,9 +587,9 @@ function homeSide(){
     const many=parts.length>1,ps=parts.map(x=>trim(real(x.name)));
     if(many){d.append(el('dt','',T('分布')));const dd=el('dd');parts.forEach((x,i)=>{const n=AI.note(AI.key(ps[i]));dd.append(on(el('button','link',size(x.d)+'  '+x.name.replace(/^~\\/,'').replace(/\\$/,'')),()=>go('files',folderOf(x.name))),n?el('div','dim',T('AI 说：')+n.what):el('br'))});d.append(dd)}
     else d.append(el('dt','',T('位置')),el('dd','',trim(real(p.b))));
-    const acts=placeActs(p),k=AI.key(real(p.b));if(many)acts.push([T('让 AI 认一认这几处'),()=>AI.ask({paths:ps},ps.map(AI.key))]);
+    const acts=placeActs(p),k=AI.key(real(p.b));if(many)acts.push([T('让 AI 认一认这几处'),()=>AI.ask({paths:ps},ps.map(AI.key),p.what)]);
     if(p.kind==='unk'){const x=acts.pop();acts.unshift(x);acts.forEach(a=>a[2]='');x[2]='main'}
-    side.replaceChildren(...[el('h2','',p.what),el('p','',p.advice+T('。')),many?null:AI.block(k,{paths:[trim(real(p.b))]}),d,el('div','acts',...acts.map(a=>btn(...a)))].filter(Boolean));
+    side.replaceChildren(...[el('h2','',p.what),el('p','',p.advice+T('。')),many?null:AI.block(k,{paths:[trim(real(p.b))]},p.what),d,AI.acts(acts)].filter(Boolean));
     return;
   }
   const feed=el('div','feed');
@@ -557,7 +599,8 @@ function homeSide(){
     const l=el('div','feed');for(const r of w.rows||[])l.append(on(el('button','',el('span','cut',r.what),el('span','up',delta(r.d))),()=>{billPick=r.what;setDays(7);go('bill')}));
     wk.push(el('h3','',w.used>=50*M?T('这一周少了 {0}',size(w.used)):w.used<=-50*M?T('这一周多出 {0}',size(-w.used)):T('这一周没什么变化')),w.full?el('div','tip',T('照这样下去，大约 {0} 天后会满。',w.full)):'',w.used>0&&l.children.length?l:'');
   }
-  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
+  const ask1=btn(T('问 AI 该先清什么'),()=>Tk.whole());ask1.style.cssText='margin-top:10px;flex:none';
+  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),ask1,...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
 }
 
 /* ---- 体检：能清的、能看的、能搬的 ---- */
@@ -629,11 +672,10 @@ function drawBill(){
   const top=list.scrollTop;list.replaceChildren(...bits);list.scrollTop=top;
   const r=rows.find(x=>x.what===billPick)||rows[0],side=$('#billSide');
   if(!r){side.replaceChildren();return}
-  if(typing(side))return;
   const d=el('dl');
   for(const x of r.who||[])d.append(el('dt','',delta(x.d)),el('dd','',x.name));
   d.append(el('dt','',T('位置')),el('dd','',trim(real(r.b))));
-  side.replaceChildren(...[el('h2','',r.what),el('p','',r.advice+T('。')),AI.block(AI.key(real(r.b)),{paths:[trim(real(r.b))]}),d,el('div','acts',...placeActs({kind:r.k,clean:r.clean,b:r.b}).map(a=>btn(...a)))].filter(Boolean));
+  side.replaceChildren(...[el('h2','',r.what),el('p','',r.advice+T('。')),AI.block(AI.key(real(r.b)),{paths:[trim(real(r.b))]},r.what),d,AI.acts(placeActs({kind:r.k,clean:r.clean,b:r.b,what:r.what}))].filter(Boolean));
 }
 function drawTrend(){
   const box=$('#trend'),W=box.clientWidth-32,H=box.clientHeight-12,since=Date.now()/1000-(days===1?86400:days*86400);
@@ -698,21 +740,20 @@ const F={path:'',hist:[],data:null,sel:new Set(),last:null,timer:0,sort:'size',s
     return a;
   },
   side(){
-    if(typing($('#fileSide')))return;
     const l=this.chosen(),side=$('#fileSide'),foot=$('#picked');foot.hidden=l.length<2;
     if(l.length>1){
       const n=l.reduce((s,x)=>s+Math.max(0,x.size),0),can=l.filter(y=>y.guard.level==='ok'||y.guard.level==='careful');
       foot.replaceChildren(el('span','grow',T('选中 {0} 项，共 {1}',l.length,size(n))+(can.length<l.length?T('，其中 {0} 项不能删',l.length-can.length):'')),btn(T('取消选择'),()=>{this.sel.clear();this.draw()}),...(can.length?[btn(T('删除 {0} 项',can.length),()=>erase(can),'cutoff')]:[]));
     }
     const x=l.length===1?l[0]:l.length?null:this.data;
-    if(!x){side.replaceChildren(el('h2','',T('选中了 {0} 项',l.length)),el('p','',size(l.reduce((s,y)=>s+Math.max(0,y.size),0))));return}
+    if(!x){side.replaceChildren(el('h2','',T('选中了 {0} 项',l.length)),el('p','',size(l.reduce((s,y)=>s+Math.max(0,y.size),0))),AI.acts(this.acts(l).slice(0,1)));return}
     const d=el('dl'),self=x===this.data;
     d.append(el('dt','',T('大小')),el('dd','',x.size<0||self&&this.data.busy?T('正在算'):size(x.size)));
     if(x.mod)d.append(el('dt','',T('改动')),el('dd','',day(x.mod)+T('，')+ago(x.mod)));
     if(x.from)d.append(el('dt','',T('来自')),el('dd','',x.from));
     d.append(el('dt','',T('位置')),el('dd','',x.path));
     const free=x.guard.level==='ok'||x.guard.level==='careful',acts=self?[[T('打开所在位置'),()=>reveal(x.path)],AI.act(AI.key(x.path),{paths:[x.path]}),...(free?[[T('删除整个文件夹'),()=>erase([x]),'cutoff']]:[])]:this.acts([x]);
-    side.replaceChildren(...[icon(x.icon,'big'),el('h2','',x.name),x.desc&&el('p','',x.desc+T('。')),x.hint&&el('div','tip',x.hint),AI.block(AI.key(x.path),{paths:[x.path]}),!self&&x.guard.why&&el('div','lock',x.guard.why),!self&&x.stay&&x.size>=G&&el('div','lock',x.stay+T('。')),d,el('div','acts',...acts.map(a=>btn(...a)))].filter(Boolean));
+    side.replaceChildren(...[icon(x.icon,'big'),el('h2','',x.name),x.desc&&el('p','',x.desc+T('。')),x.hint&&el('div','tip',x.hint),AI.block(AI.key(x.path),{paths:[x.path]}),!self&&x.guard.why&&el('div','lock',x.guard.why),!self&&x.stay&&x.size>=G&&el('div','lock',x.stay+T('。')),d,AI.acts(acts)].filter(Boolean));
     side.querySelector('h2').style.marginTop='12px';
   }};
 $('#back').onclick=()=>{const p=F.hist.pop();p&&F.open(p,true)};
@@ -753,7 +794,7 @@ const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,said:0,view:'
       r.oncontextmenu=e=>{this.pick=s.id;this.draw();menu(e,this.acts(s))};out.push(r)}
     if(!l.length)out.push(el('div','empty',this.busy?T('正在看装了哪些软件。'):q?T('没有找到叫这个名字的软件。'):T('没有读到已安装的软件。')));
     const box=$('#appList'),top=box.scrollTop;box.replaceChildren(...out);box.scrollTop=top;
-    const s=this.list.find(x=>x.id===this.pick)||l[0],side=$('#appSide');if(!s){side.replaceChildren();return}if(typing(side))return;
+    const s=this.list.find(x=>x.id===this.pick)||l[0],side=$('#appSide');if(!s){side.replaceChildren();return}
     if(this.pick!==this.shown){this.shown=this.pick;box.querySelector('.row.on')?.scrollIntoView({block:'nearest'})}
     const d=el('dl');
     d.append(el('dt','',T('程序')),el('dd','',s.size<0?T('正在算'):s.with?T('和“{0}”装在同一个文件夹，大小算在它那里',s.with):s.drive?T('装在 {0} 盘，不占 C 盘',s.drive):s.guess?T('约 {0}，它自己报的',size(s.size)):s.size?size(s.size):T('量不到')));
@@ -764,7 +805,7 @@ const A={list:[],busy:true,pick:null,want:null,sort:'size',timer:0,said:0,view:'
     d.append(el('dt','',T('上次打开')),el('dd','',s.used?day(s.used)+T('，')+ago(s.used):T('没有记录')));
     if(s.dir)d.append(el('dt','',T('位置')),el('dd','',s.dir));
     const old=s.used&&Date.now()/1000-s.used>180*86400;
-    side.replaceChildren(...[icon(s.icon,'big'),el('h2','',s.name),s.maker&&el('p','',s.maker),old&&el('div','tip',T('{0}打开过，之后没再用。',ago(s.used))),s.fixed&&el('div','lock',s.fixed+T('。')),AI.block('app:'+s.name,{id:s.id}),d,el('div','acts',...this.acts(s).map(a=>btn(...a)))].filter(Boolean));
+    side.replaceChildren(...[icon(s.icon,'big'),el('h2','',s.name),s.maker&&el('p','',s.maker),old&&el('div','tip',T('{0}打开过，之后没再用。',ago(s.used))),s.fixed&&el('div','lock',s.fixed+T('。')),AI.block('app:'+s.name,{id:s.id}),d,AI.acts(this.acts(s))].filter(Boolean));
     side.querySelector('h2').style.marginTop='12px';
   },
   // 回答“软件占了 200 多 GB，可列表里加起来只有十几 GB，剩下的在哪”
@@ -955,40 +996,39 @@ let tt=0;
 function toast(text,act,ms=5000){const t=$('#toast');clearTimeout(tt);t.replaceChildren(el('span','',text),...(act?[on(el('button','',act[0]),()=>{t.hidden=true;act[1]()})]:[]));t.hidden=false;if(ms)tt=setTimeout(()=>t.hidden=true,ms)}
 
 /* ---- 问 AI ---- */
-const typing=box=>{const a=document.activeElement;return a&&a.tagName==='INPUT'&&box.contains(a)}; // 正在打字时不重画那一块
-const AI={v:{notes:{}},busy:new Set(),talks:{},
+const VERDICT={yes:T('可以删'),no:T('别删'),ask:T('看情况')};
+const AI={v:{notes:{}},busy:new Set(),
   key:p=>trim(p).toLowerCase(),
   note(k){return this.v.notes[k]},
   async load(){try{this.v=await call('/api/ai')}catch(e){}},
-  redraw(){document.activeElement?.blur?.();if(page==='files'&&F.data)F.draw();else if(page==='apps')A.draw();else paint()},
-  async ask(q,keys){
-    if(!this.v.ready){go('set');$('#aiHead').scrollIntoView({behavior:'smooth'});toast(T('先接上 AI，三步就好，再回来问'));return}
-    if(this.v.quiet)return this.send(q,keys,false);
+  redraw(){if(page==='files'&&F.data)F.draw();else if(page==='apps')A.draw();else paint()},
+  ready(){if(this.v.ready)return true;Tk.close();go('set');$('#aiHead').scrollIntoView({behavior:'smooth'});toast(T('先接上 AI，三步就好，再回来问'));return false},
+  async peek(q,title,f){ // 发之前给他看一眼原文
     let d;try{d=await call('/api/ai/preview',q)}catch(e){toast(e.message,null,8000);return}
     let quiet=false;const t=el('span','tick'),c=on(el('button','check',t,el('span','',T('以后直接发，不用再给我看'))),()=>{quiet=!quiet;t.classList.toggle('on',quiet)});
-    const where=this.v.url.replace(/^https?:\/\//,'').split('/')[0];
-    ask(d.count>1?T('问 AI 这 {0} 样是什么？',d.count):T('问 AI 这是什么？'),[el('p','',T('会发给 {0}。发出去的只有下面这些字，没有文件内容，你的用户名已经换成 ~。',where)),el('pre','',d.text.trim()),c],T('发出去'),'main',async()=>{this.send(q,keys,quiet)});
+    ask(title(d.count),[el('p','',T('会发给 {0}。发出去的只有下面这些字，没有文件内容，你的用户名已经换成 ~。',this.at())),el('pre','',d.text.trim()),c],T('发出去'),'main',async()=>{f(quiet)});
   },
-  async send(q,keys,quiet){
-    keys.forEach(k=>this.busy.add(k));this.redraw();if(keys.length>1)toast(T('正在问 AI，共 {0} 样，可能要半分钟',keys.length),null,0);
-    try{const got=await call('/api/ai/ask',{...q,quiet});Object.assign(this.v.notes,got);if(quiet)this.v.quiet=true;for(const k in got)delete this.talks[k];
-      const n=Object.keys(got).length;if(keys.length>1)toast(n<keys.length?T('AI 认了 {0} 样，还有 {1} 样没回答',n,keys.length-n):T('AI 看完了这 {0} 样',n));}
-    catch(e){toast(e.message,null,10000)}
-    keys.forEach(k=>this.busy.delete(k));this.redraw();
+  at(){return (this.v.url||'').replace(/^https?:\/\//,'').split('/')[0]},
+  async ask(q,keys,name){
+    if(!this.ready())return;
+    if(this.v.quiet)return this.send(q,keys,false,name);
+    this.peek(q,n=>n>1?T('问 AI 这 {0} 样是什么？',n):T('问 AI 这是什么？'),quiet=>this.send(q,keys,quiet,name));
   },
-  block(k,q){ // 详情里的那一块；没问过就什么都不显示
-    if(this.busy.has(k))return el('div','ai',el('div','top',T('正在问 AI')),el('p','',T('一般十几秒。')));
+  async send(q,keys,quiet,name){
+    const at={q,keys,name};keys.forEach(k=>this.busy.add(k));Tk.open(at,true);this.redraw();let err='',n=0;
+    try{const got=await call('/api/ai/ask',{...q,quiet});n=Object.keys(got).length;Object.assign(this.v.notes,got);if(quiet)this.v.quiet=true}catch(e){err=e.message}
+    keys.forEach(k=>this.busy.delete(k));Tk.first(at,err);this.redraw();
+    if(!Tk.at)err?toast(err,null,10000):toast(n<keys.length?T('AI 认了 {0} 样，还有 {1} 样没回答',n,keys.length-n):T('AI 看完了'),[T('看看'),()=>Tk.open(at)],9000);
+  },
+  card(n){return el('div','ai',el('div','top',T('AI 说'),el('span','can '+n.can,VERDICT[n.can])),el('p','',n.what),n.then&&el('p','',T('删了的话：')+n.then),n.tip&&el('p','',T('建议：')+n.tip),
+    el('small','',({high:T('它比较有把握。'),mid:T('它有几分把握。'),low:T('它没什么把握。')}[n.sure]||'')+T('{0} 说的，可能有错。',n.model)))},
+  block(k,q,name){ // 详情里的那一块；没问过就什么都不显示
+    if(this.busy.has(k))return el('div','ai',el('div','top think',T('正在问 AI')),el('p','',T('一般十几秒。')));
     const n=this.note(k);if(!n)return null;
-    const b=el('div','ai',el('div','top',T('AI 说'),el('span','can '+n.can,{yes:T('可以删'),no:T('别删'),ask:T('看情况')}[n.can])),el('p','',n.what),n.then&&el('p','',T('删了的话：')+n.then),n.tip&&el('p','',T('建议：')+n.tip),
-      el('small','',({high:T('它比较有把握。'),mid:T('它有几分把握。'),low:T('它没什么把握。')}[n.sure]||'')+T('{0} 说的，可能有错。',n.model)));
-    for(const t of this.talks[k]||[])b.append(el('p','q',t.q),el('p','',t.a||T('正在想')));
-    const i=el('input','txt');i.placeholder=T('接着问，比如：删了要重新登录吗');i.maxLength=300;i.onkeydown=async e=>{
-      e.stopPropagation();if(e.key!=='Enter'||e.isComposing||!i.value.trim())return;
-      const t={q:i.value.trim()};(this.talks[k]??=[]).push(t);this.redraw();
-      try{t.a=(await call('/api/ai/more',{...q,Q:t.q})).text}catch(x){t.a=x.message}this.redraw()};
-    b.append(i);return b;
+    const b=this.card(n);b.append(btn(T('接着问'),()=>Tk.open({q,keys:[k],name})));return b;
   },
-  act(k,q,main){return [this.note(k)?T('重新问 AI'):T('问 AI'),()=>this.ask(q,[k]),main?'main':'']},
+  acts(l){return el('div','acts',...l.filter(a=>a[3]!=='more').map(a=>btn(...a)))}, // 上面那块里已经有“接着问”了
+  act(k,q,main,name){return this.note(k)?[T('接着问 AI'),()=>Tk.open({q,keys:[k],name}),main?'main':'','more']:[T('问 AI'),()=>this.ask(q,[k],name),main?'main':'']},
   site:null,own:false,
   drawSet(){
     const v=this.v,box=$('#aiSet'),sites=v.sites||[];
@@ -1019,6 +1059,96 @@ const AI={v:{notes:{}},busy:new Set(),talks:{},
     else steps.append(el('li','',el('div','',T('先把 Ollama 打开，下载好至少一个模型'))),el('li','',el('div','',T('然后连上'),el('div','line',go))));
     box.replaceChildren(...[steps,el('div','foot',say,back,btn(T('自己填地址和模型'),()=>{this.own=true;this.drawSet()}))].filter(Boolean));
   }};
+/* ---- 和 AI 接着聊 ---- */
+function prose(text){ // AI 常常带一点 Markdown，这里只认加粗、列表、标题；都是一个个节点，不当网页解析
+  const out=[],bits=s=>s.split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map(x=>/^\*\*.+\*\*$/.test(x)?el('b','',x.slice(2,-2)):/^`.+`$/.test(x)?el('code','',x.slice(1,-1)):x);
+  let list=null;
+  for(const raw of text.split('\n')){
+    const l=raw.trim();if(!l)continue;if(/^([-*_])\1{2,}$/.test(l)){list=null;continue}
+    const m=l.match(/^(?:[-*]\s+|[•·]\s*|(\d{1,2})(?:[.)](?!\d)|[、）])\s*)(\S.*)$/); // “3.5 GB”开头的不算编号
+    if(m){const tag=m[1]?'OL':'UL';if(!list||list.tagName!==tag){list=el(tag);if(m[1])list.start=+m[1];out.push(list)}list.append(el('li','',...bits(m[2])));continue}
+    list=null;const h=l.match(/^#{1,6}\s+(.+)$/);out.push(h?el('p','',el('b','',h[1].replace(/\*\*/g,''))):el('p','',...bits(l)));
+  }
+  return out;
+}
+const Tk={at:null,all:{},live:null,
+  id(at){return at.q.all?'all':at.keys.length===1?at.keys[0]:at.keys.slice().sort().join('\n')},
+  body(at){return {Paths:at.q.paths,ID:at.q.id,Name:at.q.id?at.keys[0].slice(4):undefined,All:at.q.all}},
+  async open(at,fresh){ // fresh：刚发出去第一问，旧的话不作数
+    const box=$('#talk'),k=this.id(at),had=this.all[k];this.at=at;
+    if(fresh)this.all[k]={turns:[],draft:'',err:''};
+    else if(!had){this.all[k]={turns:[],draft:'',err:'',wait:true};call('/api/ai/talk',this.body(at)).then(r=>{const t=this.all[k];t.turns=r.turns;t.wait=false;this.show(k)}).catch(()=>{this.all[k].wait=false})}
+    box.hidden=false;$('#toast').hidden=true;this.frame();this.draw(true);$('#talk textarea').focus();
+  },
+  whole(){if(AI.ready())this.open({q:{all:true},keys:['all'],name:T('整个 C 盘')})},
+  close(){const b=$('#talk');if(b.hidden)return;b.hidden=true;b.replaceChildren();this.at=null},
+  first(at,err){const t=this.all[this.id(at)];t.err=err;t.again=err?()=>AI.send(at.q,at.keys,false,at.name):null;this.show(this.id(at))},
+  show(k){if(this.at&&this.id(this.at)===k)this.draw()},
+  sub(at){return at.q.all?T('想问什么都行'):at.q.id?T('软件'):at.keys.length>1?at.q.paths.map(p=>p.replace(/^.*\\(?=.)/,'')).join(T('、')):at.q.paths[0].replace(home,'~')},
+  frame(){ // 外框和输入框只搭一次，后面只换中间，打字不会被打断
+    const at=this.at,k=this.id(at),t=this.all[k],box=$('#talk');
+    const more=on(el('button','btn sq'),e=>menu(e,[at.q.all?null:[T('重新判断'),()=>AI.ask(at.q,at.keys,at.name)],[T('看看发出去的是什么'),()=>this.sent()],this.all[k].turns.length?[T('清空这段对话'),()=>this.forget(),'cutoff']:null].filter(Boolean)));more.append(svg('<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.300"/><circle cx="8" cy="8" r="1.300"/><circle cx="13" cy="8" r="1.300"/></svg>'));more.title=T('更多');
+    const shut=on(el('button','btn sq'),()=>this.close());shut.append(svg('<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.500"><path d="M3.500 3.500l9 9M12.500 3.500l-9 9"/></svg>'));shut.title=T('关上');
+    const name=at.name||(at.q.id?at.keys[0].slice(4):at.keys.length>1?T('这 {0} 样东西',at.keys.length):at.q.paths[0].replace(/^.*\\(?=.)/,''));
+    const i=el('textarea');i.placeholder=at.q.all?T('比如：我该先清什么'):T('接着问，比如：删了要重新登录吗');i.maxLength=600;i.rows=1;i.value=t.draft;i.spellcheck=false;
+    const fit=()=>{i.style.height='34px';i.style.height=Math.min(132,i.scrollHeight+2)+'px'};i.oninput=()=>{this.all[k].draft=i.value;fit()};
+    i.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'&&!e.isComposing)return this.close();if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();this.send(i.value)}};
+    const b=on(el('button','btn main'),()=>this.all[k].stop?this.all[k].stop():this.send(i.value));b.id='talkGo';
+    box.replaceChildren(el('div','th',el('div','grow',el('b','cut',name),el('small','cut',this.sub(at))),more,shut),el('div','tb'),
+      el('div','tf',el('div','line',i,b),el('small','',T('只把名字、大小这些和你们的对话发给 {0}，不发文件内容。它可能会错，删之前自己看一眼。',AI.at()))));
+    fit();
+  },
+  tips(at,t){ // 点一下就能问的
+    const n=at.keys.length===1&&AI.note(at.keys[0]);
+    const l=at.q.all?[T('我该先清什么'),T('最近空间为什么变少了'),T('哪些千万别动')]:at.keys.length>1?[T('先处理哪个最划算'),T('哪些删了会后悔'),T('哪些删了还会长回来')]:at.q.id?[T('卸载了我的数据还在吗'),T('不卸载能让它变小吗'),T('不用它有什么影响')]:
+      n&&n.can==='no'?[T('为什么不能删'),T('能让它变小吗'),T('能搬到别的盘吗')]:n&&n.can==='yes'?[T('删了还会长回来吗'),T('具体怎么删'),T('为什么会占这么大')]:[T('怎么判断要不要留'),T('删了会丢东西吗'),T('能搬到别的盘吗')];
+    return l.filter(q=>!t.turns.some(x=>x.q===q));
+  },
+  draw(down){
+    const at=this.at;if(!at)return;const t=this.all[this.id(at)],box=$('#talk .tb'),many=at.keys.length>1,busy=at.keys.some(k=>AI.busy.has(k));
+    const near=down||box.scrollHeight-box.scrollTop-box.clientHeight<60,out=[];
+    if(at.q.all)out.push(el('p','lead',T('它看得到 C 盘上什么占了多少、最近七天谁写得多、哪些能清。看不到文件内容，也动不了你的电脑。')));
+    else if(busy)out.push(el('div','ai',el('div','top think',many?T('正在看这 {0} 样',at.keys.length):T('正在看这是什么')),el('p','',many?T('可能要半分钟。'):T('一般十几秒。'))));
+    else if(many){
+      const l=el('div','ai many');at.keys.forEach((k,i)=>{const n=AI.note(k),p=at.q.paths[i];l.append(on(el('button','',el('span','t cut',p.replace(/^.*\\(?=.)/,'')),n?el('span','can '+n.can,VERDICT[n.can]):el('span','dim',T('没回答')),el('small','',n?n.what:T('点一下单独问它'))),()=>n?this.open({q:{paths:[p]},keys:[k]}):AI.ask({paths:[p]},[k])))});out.push(l);
+    }else{const n=AI.note(at.keys[0]);if(n)out.push(AI.card(n))}
+    for(const x of t.turns){out.push(el('div','q',x.q));const live=x===t.now;
+      if(x.a)out.push(el('div','a',...prose(x.a)));else if(live)out.push(el('div','a think',T('正在想')));
+      if(x.cut&&!live)out.push(el('div','cutoff-note',T('说到这里停了。')))}
+    if(t.err)out.push(el('div','bad',el('span','grow',t.err),t.again&&on(el('button','link',T('再试一次')),t.again)));
+    if(!t.now&&!busy&&!t.err&&!t.wait){const l=this.tips(at,t);if(l.length)out.push(el('div','tips',...l.map(q=>on(el('button','',q),()=>this.send(q)))))}
+    box.replaceChildren(...out);if(near)box.scrollTop=box.scrollHeight;
+    const go=$('#talkGo');go.textContent=t.now?T('停'):T('发送');go.disabled=busy;go.classList.toggle('main',!t.now);
+  },
+  send(q){
+    const at=this.at,k=this.id(at),t=this.all[k];q=q.trim();if(!q||t.now||at.keys.some(k=>AI.busy.has(k)))return;
+    if(!AI.ready())return;
+    if(at.q.all&&!AI.v.quiet&&!t.turns.length&&!t.seen)return AI.peek({all:true},()=>T('把 C 盘的情况发给 AI？'),quiet=>{t.seen=true;if(quiet){AI.v.quiet=true;call('/api/ai/quiet',{}).catch(()=>{})}this.send(q)});
+    const i=$('#talk textarea');i.value='';t.draft='';i.style.height='34px';this.run(at,q);i.focus();
+  },
+  async run(at,q){
+    const k=this.id(at),t=this.all[k],x={q,a:''},c=new AbortController();t.turns.push(x);t.now=x;t.err='';t.again=null;t.stop=()=>c.abort();this.show(k);this.at===at&&this.draw(true);
+    let err='',soon=0;const later=()=>{if(!soon)soon=requestAnimationFrame(()=>{soon=0;if(!held)this.show(k)})};
+    try{
+      const r=await fetch('/api/ai/more',{method:'POST',headers:{'X-CBill':'1'},body:JSON.stringify({...this.body(at),Q:q}),signal:c.signal});
+      if(!r.ok)throw new Error((await r.text()).trim()||T('没有成功'));
+      const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+      for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});const l=buf.split('\n');buf=l.pop();
+        for(const s of l){if(!s)continue;const m=JSON.parse(s);if(m.t){x.a+=m.t;later()}if(m.err)err=m.err}}
+    }catch(e){if(e.name==='AbortError')x.cut=true;else err=e.message}
+    x.a=x.a.trim();t.now=null;t.stop=null;if(err&&x.a)x.cut=true;
+    if(!x.a){t.turns.pop();if(!err&&this.at===at){const i=$('#talk textarea');if(!i.value){i.value=q;t.draft=q}}} // 一个字都没说就停了：把问题还给他
+    if(err){t.err=err;t.again=()=>this.run(at,q)}
+    await calm();this.show(k);
+  },
+  async sent(){try{const d=await call('/api/ai/preview',{paths:this.at.q.paths,id:this.at.q.id,all:this.at.q.all});ask(T('发给 {0} 的资料',AI.at()),[el('p','',T('每次还会带上你打的字和这段对话。没有文件内容。')),el('pre','',d.text.trim())],T('知道了'),'main',null,true)}catch(e){toast(e.message,null,8000)}},
+  async forget(){const at=this.at,k=this.id(at),t=this.all[k];t.stop&&t.stop();try{await call('/api/ai/forget',this.body(at))}catch(e){return toast(e.message)}this.all[k]={turns:[],draft:t.draft,err:''};this.show(k)},
+};
+/* 点到别的东西就收起来，说过的话还在；说到一半的会接着说完 */
+document.addEventListener('pointerdown',e=>{if($('#talk').hidden||e.target.closest('#talk,#veil,#menu,#toast')||e.target.matches('.list,.side,.body'))return;Tk.close()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#veil').hidden&&$('#menu').hidden)Tk.close()});
+
+$('#askAll').onclick=()=>Tk.whole();
 $('#aiAll').onclick=()=>{const l=F.unknown().slice(0,25);AI.ask({paths:l.map(x=>x.path)},l.map(x=>AI.key(x.path)))};
 
 /* ---- 设置 ---- */

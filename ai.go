@@ -23,6 +23,7 @@ import (
 // 规矩：
 //   1. 不配置就完全不联网。配置了，也只在你点“问 AI”的那一刻才发。
 //   2. 只发名字、位置、大小、时间这些信息，不发文件内容；用户名换成 ~。发之前能看到原文。
+//      接着聊的时候，还会带上你打的字和前面的对话。
 //   3. AI 只能给说明，不能替你删任何东西。能不能删，仍然由 GuardOf 把关。
 //   4. 密钥用系统的加密存在本机，不会再显示出来，也不会发给别的地址。
 
@@ -50,10 +51,13 @@ type AI struct {
 	dir        string
 	seal, open func([]byte) ([]byte, error)
 	client     *http.Client
+	live       *http.Client     // 边想边说的用这个：不限总时长，只看有没有动静
+	talks      map[string]*Talk // 接着聊的那些话
+	talking    map[string]bool  // 正在回答的
 }
 
 func NewAI(dir string, seal, open func([]byte) ([]byte, error), proxy func(*http.Request) (*url.URL, error)) *AI {
-	a := &AI{dir: dir, seal: seal, open: open, notes: map[string]AINote{}}
+	a := &AI{dir: dir, seal: seal, open: open, notes: map[string]AINote{}, talking: map[string]bool{}}
 	a.client = &http.Client{
 		Timeout:   150 * time.Second,
 		Transport: &http.Transport{Proxy: proxy, TLSHandshakeTimeout: 15 * time.Second, IdleConnTimeout: 20 * time.Second, DialContext: (&net.Dialer{Timeout: 15 * time.Second}).DialContext, ForceAttemptHTTP2: true},
@@ -61,6 +65,8 @@ func NewAI(dir string, seal, open func([]byte) ([]byte, error), proxy func(*http
 			return errors.New(tr("这个地址要转到别处，为了保护密钥没有跟过去"))
 		},
 	}
+	a.live = &http.Client{Transport: a.client.Transport, CheckRedirect: a.client.CheckRedirect}
+	a.loadTalks()
 	if b, err := os.ReadFile(filepath.Join(dir, "ai.dat")); err == nil {
 		if raw, err := open(b); err == nil {
 			json.Unmarshal(raw, &a.conf)
@@ -182,41 +188,52 @@ func (a *AI) Quiet() {
 	}
 }
 
-func (a *AI) do(method, u, key string, body, out any) error {
+// 发出去，回来的错误都换成能看懂的话
+func (a *AI) send(ctx context.Context, by *http.Client, method, u, key string, body any) (*http.Response, error) {
 	var r io.Reader
 	if body != nil {
 		b, _ := json.Marshal(body)
 		r = bytes.NewReader(b)
 	}
-	ctx, stop := context.WithTimeout(context.Background(), 150*time.Second)
-	defer stop()
 	req, err := http.NewRequestWithContext(ctx, method, u, r)
 	if err != nil {
-		return errors.New(tr("接口地址写得不对"))
+		return nil, errors.New(tr("接口地址写得不对"))
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
-	resp, err := a.client.Do(req)
+	resp, err := by.Do(req)
 	if err != nil {
 		var t interface{ Timeout() bool }
 		if errors.As(err, &t) && t.Timeout() {
-			return errors.New(tr("等太久了，AI 那边没有回应"))
+			return nil, errors.New(tr("等太久了，AI 那边没有回应"))
 		}
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return errors.New(trf("连不上 %s：%v", host(u), err))
+		return nil, errors.New(trf("连不上 %s：%v", host(u), err))
+	}
+	if resp.StatusCode != 200 {
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		return nil, aiError(resp.StatusCode, raw)
+	}
+	return resp, nil
+}
+
+func (a *AI) do(method, u, key string, body, out any) error {
+	ctx, stop := context.WithTimeout(context.Background(), 150*time.Second)
+	defer stop()
+	resp, err := a.send(ctx, a.client, method, u, key, body)
+	if err != nil {
+		return err
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return errors.New(tr("话没说完就断了，再试一次"))
-	}
-	if resp.StatusCode != 200 {
-		return aiError(resp.StatusCode, raw)
 	}
 	if json.Unmarshal(raw, out) != nil {
 		return errors.New(tr("对方回的不是能看懂的格式，检查一下接口地址，一般以 /v1 结尾"))
@@ -353,7 +370,10 @@ func (a *AI) Ask(keys, texts []string) (map[string]AINote, error) {
 	for i, n := range got {
 		n.Model, n.At = a.conf.Model, time.Now().Unix()
 		out[keys[i]], a.notes[keys[i]] = n, n
+		delete(a.talks, keys[i]) // 重新看过了，以前聊的不作数
 	}
+	delete(a.talks, talkKey(keys))
+	a.storeTalks()
 	if len(a.notes) > 4000 { // 只留最近的
 		old := time.Now().AddDate(0, -3, 0).Unix()
 		for k, n := range a.notes {
@@ -413,16 +433,6 @@ func parseNotes(s string, count int) (map[int]AINote, error) {
 		return nil, bad
 	}
 	return out, nil
-}
-
-// 接着问
-func (a *AI) More(text, q string) (string, error) {
-	role, head := aiRole+"\n直接回答问题，150 字以内，不用 Markdown 格式。", "资料：\n"
-	if english.Load() {
-		role, head = aiRoleEnglish+"\nAnswer the question directly in at most 80 words, without Markdown.", "Information:\n"
-	}
-	s, err := a.Chat(aiMsg{"system", role}, aiMsg{"user", head + text}, aiMsg{"user", clip(q, 500)})
-	return clip(s, 600), err
 }
 
 // ---------- 准备要发给 AI 的资料 ----------
