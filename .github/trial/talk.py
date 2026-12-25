@@ -57,7 +57,9 @@ def window(p):
     b = p.chromium.connect_over_cdp('http://127.0.0.1:9333')
     l = [x for x in b.contexts[0].pages if x.url.startswith('http://127.0.0.1')]
     l[0].on('pageerror', lambda e: ok(False, f'页面报错：{e}'))
-    l[0].wait_for_function("typeof S!=='undefined'&&S&&S.phase==='run'", timeout=300000)
+    for _ in range(300):
+        if l[0].evaluate("typeof S!=='undefined'&&!!S&&S.phase==='run'"): break
+        l[0].wait_for_timeout(1000)
     return b, l[0]
 
 
