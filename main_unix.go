@@ -68,7 +68,7 @@ type App struct {
 	loose   map[string]*loose
 	runs    map[string]*steadily
 	trashed int64
-	glance  *Glance
+	glance  Glance
 	spent   map[string]time.Duration
 	part    atomic.Value // 为什么只看得到一部分
 	shut    atomic.Bool
@@ -165,7 +165,6 @@ func newApp() *App {
 	a.part.Store("")
 	a.file = filepath.Join(dataDir(), "ledger.bin")
 	a.own = &unixSetup{a: a}
-	a.glance = &Glance{}
 	sh := newShell()
 	a.web = NewWeb(a, unixCleaner{}, sh, NewAI(dataDir(), seal, unseal, systemProxy))
 	a.web.setup = a.own
@@ -394,7 +393,7 @@ func (a *App) post(who, bucket string, delta int64, now time.Time) {
 func (a *App) run() {
 	a.memo = loadMemo(a.memoFile())
 	a.shut.Store(!allowed())
-	go a.box.pump(a.changes, a.glance)
+	go a.box.pump(a.changes, &a.glance)
 	a.part.Store(startWatch(a.changes))
 	if a.part.Load() != "" || sysKind == onMac { // 系统不肯说是谁写的，才要自己看
 		a.glance.on()
@@ -548,7 +547,7 @@ func (a *App) settle(now time.Time, all bool) {
 	for p, n := range sized {
 		if at, _ := a.tree.find(p); at >= 0 {
 			a.who, a.since = a.last[p], now.Add(-longest)
-			fresh := a.tree.n[at].size == 0 || a.tree.n[at].kid >= 0 // 头一回量到，不是刚多出来的
+			fresh := a.tree.size(at) == 0 || a.tree.n[at].kid >= 0 // 头一回量到，不是刚多出来的
 			a.eng.counted = a.eng.counted && !fresh
 			a.tree.bare(at, p) // 以前打得开、现在打不开了：量出来的已经包括里面，不能再算一遍
 			a.tree.put(at, p, n)

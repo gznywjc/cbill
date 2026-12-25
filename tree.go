@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,16 +22,25 @@ import (
 //
 // 那边没有 NTFS 那样的变更日志，系统只会说“这个文件夹里有东西变了”。所以按文件夹记：每个文件夹记住直接放在里面的文件一共多大。
 // 说哪个文件夹变了，就把那一个文件夹重新看一眼，和记着的一减，就知道多了多少、少了多少。不用把整个硬盘再数一遍。
-// 每个文件夹二十来个字节加上名字，三十万个文件夹也就十来 MB。
+// 每个文件夹 20 个字节加上名字，三十万个文件夹也就十来 MB。
 
 type branch struct {
-	up, kid, next int32  // 上一层；里面的第一个文件夹；同一层的下一个
-	name, id      uint32 // id 是系统给它的编号：名字没变、编号变了，说明整个被换成了另一个
-	size          int64  // 直接放在里面的文件，不含下级
+	kid, next int32  // 里面的第一个文件夹；同一层的下一个。没有下一个的，记着上一层是谁（见 upper）
+	name, id  uint32 // id 是系统给它的编号：名字没变、编号变了，说明整个被换成了另一个
+	size      uint32 // 直接放在里面的文件，不含下级，单位 512 字节。太大写不下的在 huge 里
 }
+
+const (
+	sector   = 512
+	tooBig   = 1<<32 - 1
+	goneName = 1<<32 - 1 // 这一格空着
+)
+
+func upper(up int32) int32 { return -up - 2 } // 上一层的编号写成负数，正反都是它。最外层没有上一层，是 -1
 
 type Tree struct {
 	n     []branch // 0 号是最外层
+	huge  map[int32]int64
 	names []byte
 	gone  int   // 删掉的有几个，攒多了就重新排一遍
 	free  int32 // 空出来的格子，串成一串；-1 是没有
@@ -61,8 +71,36 @@ var errGone = errors.New("已经不在了")
 
 func NewTree(read func(string) (Look, error)) *Tree {
 	t := &Tree{read: read, free: -1}
-	t.n = append(t.n, branch{up: -1, kid: -1, next: -1, name: t.addName("")})
+	t.n = append(t.n, branch{kid: -1, next: upper(-1), name: t.addName("")})
 	return t
+}
+
+func (t *Tree) size(i int32) int64 {
+	if v := t.n[i].size; v != tooBig {
+		return int64(v) * sector
+	}
+	return t.huge[i]
+}
+
+func (t *Tree) setSize(i int32, v int64) {
+	if t.n[i].size == tooBig {
+		delete(t.huge, i)
+	}
+	if v/sector < tooBig {
+		t.n[i].size = uint32(v / sector)
+		return
+	}
+	if t.huge == nil {
+		t.huge = map[int32]int64{}
+	}
+	t.n[i].size, t.huge[i] = tooBig, v
+}
+
+// 上一层是谁：顺着这一层走到头就知道了
+func (t *Tree) up(i int32) int32 {
+	for i = t.n[i].next; i >= 0; i = t.n[i].next {
+	}
+	return upper(i)
 }
 
 func (t *Tree) addName(s string) uint32 {
@@ -86,7 +124,10 @@ func (t *Tree) is(i int32, s string) bool {
 func (t *Tree) Dirs() int { return len(t.n) - t.gone }
 
 func (t *Tree) add(up int32, name string) int32 {
-	b := branch{up: up, kid: -1, next: t.n[up].kid, name: t.addName(name)}
+	b := branch{kid: -1, next: t.n[up].kid, name: t.addName(name)}
+	if b.next < 0 {
+		b.next = upper(up)
+	}
 	i := t.free
 	if i >= 0 {
 		t.free = t.n[i].next
@@ -126,7 +167,7 @@ func (t *Tree) find(dir string) (at, near int32) {
 
 func (t *Tree) path(i int32) string {
 	var p []string
-	for ; i > 0; i = t.n[i].up {
+	for ; i > 0; i = t.up(i) {
 		p = append(p, t.name(i))
 	}
 	var b strings.Builder
@@ -148,8 +189,9 @@ func under(dir, name string) string {
 }
 
 func (t *Tree) put(i int32, dir string, size int64) {
-	if d := size - t.n[i].size; d != 0 {
-		t.n[i].size = size
+	size -= size % sector
+	if d := size - t.size(i); d != 0 {
+		t.setSize(i, size)
 		t.book(Bucket(inner(under(dir, "x"))), d, dir)
 	}
 }
@@ -273,7 +315,7 @@ func (t *Tree) drop(i int32, dir string) {
 	if i == 0 {
 		return
 	}
-	up := t.n[i].up
+	up := t.up(i)
 	for p := &t.n[up].kid; *p >= 0; p = &t.n[*p].next {
 		if *p == i {
 			*p = t.n[i].next
@@ -291,7 +333,7 @@ func (t *Tree) drop(i int32, dir string) {
 			stack = append(stack, one{k, under(x.dir, t.name(k))})
 		}
 		t.put(x.at, x.dir, 0)
-		t.n[x.at] = branch{up: -2, kid: -1, next: t.free}
+		t.n[x.at] = branch{kid: -1, next: t.free, name: goneName}
 		t.free = x.at
 		t.gone++
 	}
@@ -305,7 +347,7 @@ func (t *Tree) Check(dir string) {
 	}
 	l, err := t.read(dir)
 	if errors.Is(err, errGone) {
-		up := t.n[i].up
+		up := t.up(i)
 		t.drop(i, dir)
 		if up >= 0 {
 			t.Check(t.path(up))
@@ -339,7 +381,7 @@ func (t *Tree) Total(dir string) (n int64, dirs int, ok bool) {
 	for len(stack) > 0 {
 		x := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		n += t.n[x].size
+		n += t.size(x)
 		dirs++
 		for k := t.n[x].kid; k >= 0; k = t.n[k].next {
 			stack = append(stack, k)
@@ -355,7 +397,7 @@ func (t *Tree) Tidy(always bool) {
 	}
 	to, n, names, seen := make([]int32, len(t.n)), make([]branch, 0, t.Dirs()), make([]byte, 0, len(t.names)/2), map[string]uint32{}
 	for i := range t.n {
-		if to[i] = -1; t.n[i].up == -2 {
+		if to[i] = -1; t.n[i].name == goneName {
 			continue
 		}
 		to[i] = int32(len(n))
@@ -371,21 +413,29 @@ func (t *Tree) Tidy(always bool) {
 		b.name = at
 		n = append(n, b)
 	}
-	move := func(i int32) int32 {
-		if i < 0 {
-			return i
-		}
-		return to[i]
-	}
 	for i := range n {
-		n[i].up, n[i].kid, n[i].next = move(n[i].up), move(n[i].kid), move(n[i].next)
+		if k := n[i].kid; k >= 0 {
+			n[i].kid = to[k]
+		}
+		if k := n[i].next; k >= 0 {
+			n[i].next = to[k]
+		} else if up := upper(k); up >= 0 {
+			n[i].next = upper(to[up])
+		}
 	}
-	t.n, t.names, t.gone, t.free = n, bytes.Clone(names), 0, -1
+	huge := map[int32]int64{}
+	for i, v := range t.huge {
+		huge[to[i]] = v
+	}
+	t.n, t.names, t.huge, t.gone, t.free = n, bytes.Clone(names), huge, 0, -1
 }
 
 // ---------- 存盘 ----------
 
-const treeMagic = "CBILLT01"
+const (
+	treeMagic = "CBILLT02"
+	treeOld   = "CBILLT01" // 0.12：每个文件夹 28 个字节
+)
 
 type treeSaved struct {
 	Totals map[string]int64
@@ -395,11 +445,12 @@ type treeSaved struct {
 	Days   []savedDay
 	Mark   string // 上次听到哪了
 	Cut    int
+	Huge   map[int32]int64 `json:",omitempty"`
 }
 
 func SaveTree(path string, t *Tree, totals map[string]int64, b *Bill, mark string) error {
 	t.Tidy(true)
-	s := treeSaved{Totals: totals, Series: b.Series, Events: b.Events, Since: b.Since, Days: b.saved(), Mark: mark, Cut: cut}
+	s := treeSaved{Totals: totals, Series: b.Series, Events: b.Events, Since: b.Since, Days: b.saved(), Mark: mark, Cut: cut, Huge: t.huge}
 	meta, err := json.Marshal(s)
 	if err != nil {
 		return err
@@ -418,14 +469,11 @@ func SaveTree(path string, t *Tree, totals map[string]int64, b *Bill, mark strin
 		w.Write(p)
 	}
 	binary.Write(w, le, uint32(len(t.n)))
-	var x [28]byte
+	var x [20]byte
 	for _, b := range t.n {
-		le.PutUint32(x[0:], uint32(b.up))
-		le.PutUint32(x[4:], uint32(b.kid))
-		le.PutUint32(x[8:], uint32(b.next))
-		le.PutUint32(x[12:], b.name)
-		le.PutUint64(x[16:], uint64(b.size))
-		le.PutUint32(x[24:], b.id)
+		for i, v := range [5]uint32{uint32(b.kid), uint32(b.next), b.name, b.id, b.size} {
+			le.PutUint32(x[i*4:], v)
+		}
 		w.Write(x[:])
 	}
 	err = w.Flush()
@@ -437,50 +485,89 @@ func SaveTree(path string, t *Tree, totals map[string]int64, b *Bill, mark strin
 	return os.Rename(path+".new", path)
 }
 
+// 边读边放好，不先把整个存档摊开在内存里：存档摊开有二三十 MB
 func LoadTree(path string, read func(string) (Look, error)) (t *Tree, totals map[string]int64, b *Bill, mark string, err error) {
 	raw, err := os.Open(path)
 	if err != nil {
 		return
 	}
 	defer raw.Close()
-	broken := errors.New("存档损坏")
-	all, err := io.ReadAll(io.LimitReader(flate.NewReader(bufio.NewReader(raw)), 2<<30))
-	le := binary.LittleEndian
-	if err != nil || len(all) < len(treeMagic)+16 || string(all[:len(treeMagic)]) != treeMagic || crc32.ChecksumIEEE(all[:len(all)-4]) != le.Uint32(all[len(all)-4:]) {
-		return nil, nil, nil, "", broken
+	broken, le := errors.New("存档损坏"), binary.LittleEndian
+	bad := func(b *Bill, err error) (*Tree, map[string]int64, *Bill, string, error) { return nil, nil, b, "", err }
+	z := bufio.NewReaderSize(flate.NewReader(bufio.NewReaderSize(raw, 1<<16)), 1<<16)
+	h := crc32.NewIEEE()
+	r := io.TeeReader(z, h)
+	head := make([]byte, len(treeMagic))
+	if _, err := io.ReadFull(r, head); err != nil || string(head) != treeMagic && string(head) != treeOld {
+		return bad(nil, broken)
 	}
-	all = all[len(treeMagic) : len(all)-4]
-	take := func() []byte {
-		if len(all) < 4 || uint32(len(all)-4) < le.Uint32(all) {
-			err = broken
+	size := func(most uint32) (n uint32) {
+		if err == nil {
+			if err = binary.Read(r, le, &n); err == nil && n > most {
+				err = broken
+			}
+		}
+		return
+	}
+	take := func(most uint32) []byte {
+		n := size(most)
+		if err != nil {
 			return nil
 		}
-		n := 4 + le.Uint32(all)
-		p := all[4:n]
-		all = all[n:]
-		return p
+		var p bytes.Buffer // 不按写着的长度先要一大块：那个数字可能是坏的
+		if _, err = io.CopyN(&p, r, int64(n)); err != nil {
+			return nil
+		}
+		return p.Bytes()
 	}
-	meta, names := take(), take()
+	meta := take(1 << 28)
+	names := bytes.Clone(take(1 << 30))
+	n := size(1 << 28)
+	if err != nil {
+		return bad(nil, broken)
+	}
+	t = &Tree{read: read, free: -1, names: names, n: make([]branch, 0, min(n, 1<<20))}
+	fine := func(i int32) bool { return i >= -1 && i < int32(n) }
+	one, old := make([]byte, 20), string(head) == treeOld
+	if old {
+		one = make([]byte, 28)
+	}
+	for i := range int32(n) {
+		if _, err := io.ReadFull(r, one); err != nil {
+			return bad(nil, broken)
+		}
+		v := func(k int) uint32 { return le.Uint32(one[k*4:]) }
+		c, up := branch{int32(v(0)), int32(v(1)), v(2), v(3), v(4)}, int32(-1)
+		if old {
+			c, up = branch{int32(v(1)), int32(v(2)), v(3), v(6), 0}, int32(v(0))
+			if c.next < 0 {
+				c.next = upper(up)
+			}
+		} else if c.next < 0 {
+			up = upper(c.next)
+		}
+		if !fine(up) || c.kid >= int32(n) || c.next >= int32(n) || int(c.name)+2 > len(names) || i == 0 && c.next != upper(-1) || i > 0 && c.next == upper(-1) {
+			return bad(nil, broken)
+		}
+		c.kid = max(c.kid, -1)
+		t.n = append(t.n, c)
+		if old {
+			t.setSize(i, int64(le.Uint64(one[16:])))
+		}
+	}
+	want, sum := h.Sum32(), uint32(0)
 	var s treeSaved
-	if err != nil || json.Unmarshal(meta, &s) != nil || len(all) < 4 || len(all)-4 != int(le.Uint32(all))*28 {
-		return nil, nil, nil, "", broken
+	if binary.Read(z, le, &sum) != nil || sum != want || json.Unmarshal(meta, &s) != nil {
+		return bad(nil, broken)
+	}
+	if t.n = slices.Clip(t.n); !old {
+		t.huge = s.Huge
 	}
 	b = NewBill()
 	b.Series, b.Events, b.Since = s.Series, s.Events, s.Since
 	b.restore(s.Days)
 	if s.Cut != cut {
-		return nil, nil, b, "", errors.New("归类方法变了，要重新数")
-	}
-	t = &Tree{read: read, free: -1, names: bytes.Clone(names), n: make([]branch, le.Uint32(all))}
-	all = all[4:]
-	n := int32(len(t.n))
-	fine := func(i int32) bool { return i >= -1 && i < n }
-	for i := range t.n {
-		x := all[i*28:]
-		t.n[i] = branch{int32(le.Uint32(x)), int32(le.Uint32(x[4:])), int32(le.Uint32(x[8:])), le.Uint32(x[12:]), le.Uint32(x[24:]), int64(le.Uint64(x[16:]))}
-		if c := t.n[i]; !fine(c.up) || !fine(c.kid) || !fine(c.next) || int(c.name)+2 > len(names) {
-			return nil, nil, b, "", broken
-		}
+		return bad(b, errors.New("归类方法变了，要重新数"))
 	}
 	if s.Totals == nil {
 		s.Totals = map[string]int64{}

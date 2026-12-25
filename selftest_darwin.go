@@ -52,3 +52,14 @@ func (x *exam) more() {
 	_, err = unseal(k)
 	x.check(err != nil, "钥匙删了以后就读不出来了")
 }
+
+func moreWriting(url string) (l []writing) {
+	l = append(l,
+		writing{"访达里复制", `osascript -e "tell application \"Finder\" to duplicate (POSIX file \"$BIG\" as alias) to (POSIX file \"$PWD\" as alias)" >/dev/null`, "访达 Finder", false},
+		writing{"归档实用工具解压", `ditto -c -k "$(dirname "$BIG")" a.zip && open -W -g -a "Archive Utility" a.zip & sleep 12; pkill -x "Archive Utility"; true`, "归档 Archive 复制 copying", false},
+	)
+	if there("/Applications/Google Chrome.app") {
+		l = append(l, writing{"Chrome 下载", `open -g -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir=/tmp/cbill_test_chrome "` + url + `"; sleep 25; pkill -x "Google Chrome"; true`, "Chrome", false})
+	}
+	return append(l, writing{"Safari 下载", `open -g -a Safari "` + url + `"; sleep 25; pkill -x Safari; true`, "Safari", false})
+}

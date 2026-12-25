@@ -1,10 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"compress/flate"
+	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"maps"
 	"math/rand"
+	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -323,7 +329,7 @@ func (f fakeFS) read(dir string) (l Look, err error) {
 	}
 	for k, n := range files {
 		if k != "#" {
-			l.Size += n
+			l.Size += n * sector
 			l.Files++
 		}
 	}
@@ -341,7 +347,7 @@ func (f fakeFS) sum(dir string) (n int64) {
 		if dir == "/" || p == dir || strings.HasPrefix(p, dir+"/") {
 			for k, x := range l {
 				if k != "#" {
-					n += x
+					n += x * sector
 				}
 			}
 		}
@@ -369,7 +375,7 @@ func TestTreeFollowsChanges(t *testing.T) {
 				p := pick()
 				switch r.Intn(5) {
 				case 0, 1: // 写文件
-					f[p][fmt.Sprint("f", r.Intn(4))] = int64(r.Intn(1000))
+					f[p][fmt.Sprint("f", r.Intn(4))] = int64(r.Intn(1000)) << (r.Intn(5) * 8) // 有的特别大，一格写不下
 					changed[p] = true
 				case 2: // 建一串文件夹：系统只来得及说最外面那个
 					q := under(p, fmt.Sprint("d", r.Intn(5)))
@@ -423,6 +429,8 @@ func TestTreeFollowsChanges(t *testing.T) {
 				}
 			}
 		}
+		f["/home/me/特别大"] = map[string]int64{"x": 1 << 33, "#": 5}
+		tr.Check("/home/me")
 		// 存盘、读回来，关着的时候又变了一些
 		p := filepath.Join(t.TempDir(), "l.bin")
 		b := NewBill()
@@ -442,7 +450,52 @@ func TestTreeFollowsChanges(t *testing.T) {
 		if now, _ := t2.Sum("/"); now != f.sum("/") || was+d != now {
 			t.Fatal(was, d, now, f.sum("/"))
 		}
+		// 0.12 存的也读得出来，账不能丢
+		if err := saveOld(p, tr, b); err != nil {
+			t.Fatal(err)
+		}
+		t3, _, b3, _, err := LoadTree(p, f.read)
+		if err != nil || b3 == nil || t3.Dirs() != tr.Dirs() {
+			t.Fatal(err)
+		}
+		for _, p := range []string{"/", "/home", "/home/me", "/home/me/特别大"} {
+			if x, _ := tr.Sum(p); x == 0 {
+				t.Error(p)
+			} else if y, _ := t3.Sum(p); x != y {
+				t.Error(p, x, y)
+			}
+		}
+		t3.book = func(string, int64, string) {}
+		if t3.Count("/", 2, nil, nil); t3.Dirs() != len(f) {
+			t.Error(t3.Dirs(), len(f))
+		}
 	})
+}
+
+// 照 0.12 的样子存一份
+func saveOld(path string, t *Tree, b *Bill) error {
+	meta, _ := json.Marshal(treeSaved{Days: b.saved(), Cut: cut})
+	var w bytes.Buffer
+	le := binary.LittleEndian
+	w.WriteString(treeOld)
+	for _, p := range [][]byte{meta, t.names} {
+		binary.Write(&w, le, uint32(len(p)))
+		w.Write(p)
+	}
+	binary.Write(&w, le, uint32(len(t.n)))
+	for i, c := range t.n {
+		binary.Write(&w, le, []int32{t.up(int32(i)), c.kid, max(c.next, -1)})
+		binary.Write(&w, le, c.name)
+		binary.Write(&w, le, t.size(int32(i)))
+		binary.Write(&w, le, c.id)
+	}
+	sum := crc32.ChecksumIEEE(w.Bytes())
+	var z bytes.Buffer
+	f, _ := flate.NewWriter(&z, 1)
+	f.Write(w.Bytes())
+	binary.Write(f, le, sum)
+	f.Close()
+	return os.WriteFile(path, z.Bytes(), 0o600)
 }
 
 // 没权限看的，记着的照旧，不能当成删掉了
@@ -463,7 +516,7 @@ func TestTreeKeepsWhatItCannotSee(t *testing.T) {
 	shut = true
 	tr.Check("/a")
 	tr.Count("/", 1, nil, nil)
-	if n, _ := tr.Sum("/"); n != 30 {
+	if n, _ := tr.Sum("/"); n != 30*sector {
 		t.Fatal(n)
 	}
 }

@@ -198,6 +198,10 @@ func selfTest() int {
 	x.app(desk, job)
 
 	x.more()
+	x.unknownShare(a) // 平时系统自己在忙的
+	x.wrote(a, box)
+	os.RemoveAll(box)
+	time.Sleep(5 * time.Second)
 
 	// 占用。等刚才点开的那些页面都算完，量的才是平时
 	for i := 0; i < 600; i++ {
