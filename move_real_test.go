@@ -161,6 +161,7 @@ func newWorld(t *testing.T) *realWorld {
 	for _, r := range []string{w.home + "/Videos/毕业素材", w.home + "/.cache/huggingface"} {
 		put(r+"/a.mp4", "first", 0o644)
 		put(r+"/空格 和\n换行\\反斜杠", "odd", 0o600)
+		put(r+"/caf\u00e9 が 한글.txt", "accents", 0o644) // 有的硬盘会把这些字拆开来存
 		put(r+"/里层/run.sh", "#!/bin/sh", 0o755)
 		put(r+"/里层/更里/只读.txt", strings.Repeat("third", 5000), 0o444)
 		os.MkdirAll(r+"/空的", 0o700)
@@ -199,7 +200,7 @@ func snap(p string) map[string]string {
 			out[q] = err.Error()
 			return nil
 		}
-		r, s := strings.TrimPrefix(q, p), fi.Mode().String()
+		r, s := sameName(strings.TrimPrefix(q, p)), fi.Mode().String()
 		if fi.Mode()&os.ModeSymlink != 0 {
 			l, _ := os.Readlink(q)
 			out[r] = "→ " + l

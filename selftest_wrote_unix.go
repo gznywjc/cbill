@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -24,10 +25,7 @@ type writing struct {
 }
 
 func (x *exam) wrote(a *App, box string) {
-	touched.Clear()                       // 前面几项刚在这里删过东西，不清掉会都算成“你点的清理”
-	if p, ok := procOf(os.Getpid()); ok { // 下面这些命令是自测启动的，别算到自己头上
-		unixOpeners[strings.ToLower(p.exe)] = true
-	}
+	touched.Clear() // 前面几项刚在这里删过东西，不清掉会都算成“你点的清理”
 	big := filepath.Join(box, "原料", "big.bin")
 	os.MkdirAll(filepath.Dir(big), 0o755)
 	exec.Command("/bin/sh", "-c", `head -c 400000000 /dev/urandom > "$0"`, big).Run()
@@ -85,10 +83,18 @@ for i in range(60): f.write(os.urandom(8000000)); time.sleep(.1)
 		was, t0 := since(), time.Now()
 		c := exec.Command("/bin/bash", "-c", w.line)
 		c.Dir, c.Env = d, append(os.Environ(), "BIG="+big, "URL="+url)
-		out, err := c.CombinedOutput()
+		c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		var out strings.Builder
+		c.Stdout, c.Stderr, c.WaitDelay = &out, &out, time.Second
+		err := c.Start()
+		stop := time.AfterFunc(90*time.Second, func() { syscall.Kill(-c.Process.Pid, syscall.SIGKILL) })
+		if err == nil {
+			err = c.Wait()
+		}
+		stop.Stop()
 		took := time.Since(t0)
 		if err != nil {
-			fmt.Printf("    %s：没跑成 %v %s\n", w.name, err, cutAt(string(out), 200))
+			fmt.Printf("    %s：没跑成 %v %s\n", w.name, err, cutAt(out.String(), 200))
 		}
 		time.Sleep(14 * time.Second)
 		by := map[string]int64{}

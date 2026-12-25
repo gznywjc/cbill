@@ -975,7 +975,7 @@ func alike(a, b moveTree) bool {
 	}
 	for i := range a {
 		x, y := &a[i], &b[i]
-		if x.dir != y.dir || i > 0 && (x.name != y.name || x.up != y.up) || !x.dir && (x.size != y.size || x.mod != y.mod) {
+		if x.dir != y.dir || i > 0 && (x.name != y.name && sameName(x.name) != sameName(y.name) || x.up != y.up) || !x.dir && (x.size != y.size || x.mod != y.mod) {
 			return false
 		}
 	}

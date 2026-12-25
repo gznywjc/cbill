@@ -199,8 +199,16 @@ if [ $fam = apt ]; then
 	[ "$c" = 0 ] && echo "坏  不该放行" || echo "好  没放行（$c）"
 fi
 
+# 给“搬到别的盘”准备两块硬盘：映像文件挂上来的，只有自测认它
+disks=
+for f in ext4 btrfs; do
+	command -v mkfs.$f > /dev/null || continue
+	sudo truncate -s 6G /var/tmp/cbill_$f.img && sudo mkfs.$f -q $([ $f = ext4 ] && echo -F) /var/tmp/cbill_$f.img && sudo mkdir -p /mnt/cbill_$f && sudo mount -o loop /var/tmp/cbill_$f.img /mnt/cbill_$f && sudo chmod 777 /mnt/cbill_$f && disks="$disks /mnt/cbill_$f"
+done
+echo "自测用的硬盘：$disks"; sudo udevadm settle 2>/dev/null; ls /dev/disk/by-uuid | wc -l
+
 echo; echo "== 自测（没有帮手，退路 inotify）"
-as bash -c "cd; timeout 1500 $exe -selftest" > "$out/selftest-没有帮手.txt" 2>&1; bad=$?
+as CBILL_TEST_DISKS="$disks" bash -c "cd; timeout 1500 $exe -selftest" > "$out/selftest-没有帮手.txt" 2>&1; bad=$?
 cat "$out/selftest-没有帮手.txt"
 
 sudo sysctl -q kernel.yama.ptrace_scope=0 2>/dev/null # 窗口万一卡住，好看它卡在哪
@@ -209,9 +217,10 @@ sudo sysctl -q kernel.yama.ptrace_scope=0 2>/dev/null # 窗口万一卡住，好
 cat > /tmp/things.sh <<X
 $(declare -f mk)
 cd $home; mk .cache/google-chrome/Default/Cache/x 260; mk .cache/thumbnails/large/x 60; mk .cache/pip/http/x 120; mk .cache/mozilla/firefox/a.default/cache2/x 90
-mk .config/Slack/Cache/x 150; mk Videos/录屏.mov 420; mk Downloads/Slack-4.45.69.deb 80; mk Downloads/课程.zip 130; mk Documents/xwechat_files/a/b 230; mk Pictures/照片.jpg 9
+mk .config/Slack/Cache/x 150; mk Videos/录屏.mov 1100; mk Downloads/Slack-4.45.69.deb 80; mk Downloads/课程.zip 130; mk Documents/xwechat_files/a/b 230; mk Pictures/照片.jpg 9
 X
 as bash /tmp/things.sh
+mountpoint -q /mnt && sudo chmod 777 /mnt; findmnt -no SOURCE,FSTYPE /mnt # GitHub 的机器上这里多半是另一块硬盘，“清理”页会问要不要搬过去
 sudo mkdir -p /opt/google/chrome && sudo head -c 240M /dev/urandom | sudo tee /opt/google/chrome/chrome > /dev/null
 
 echo; echo "== 开窗口"
@@ -236,7 +245,7 @@ if ! grep -q 'cbill-watch 1' "$out/helper.txt"; then # 这台机器弄不出登�
 fi
 
 echo; echo "== 自测（有帮手）"
-seat "$out/selftest-有帮手.txt" "timeout 1400 $exe -selftest; echo 退出码 \$?"
+seat "$out/selftest-有帮手.txt" "CBILL_TEST_DISKS='$disks' timeout 1400 $exe -selftest; echo 退出码 \$?"
 grep -q '只看得到一部分的原因：""' "$out/selftest-有帮手.txt" && echo "好  帮手起作用了" || { echo "坏  帮手没起作用"; bad=1; }
 grep -q '^退出码 0' "$out/selftest-有帮手.txt" || bad=1
 

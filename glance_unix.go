@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,12 +41,14 @@ type Glance struct {
 	read func([]tally) []tally // 自己名下的每个程序写了多少；空着就是这台电脑上用不着
 	open func(pid int) []string
 	name func(pid int) string
+	saw  func(dir string) // 看到有人正往这里写
 
 	was   map[int]tallied
 	list  []burst
 	buf   []tally
 	last  time.Time
 	gap   time.Duration
+	live  bool // 上一眼看到有人正往说不清的地方写，得接着看
 	looks int
 	spent time.Duration
 }
@@ -70,17 +73,24 @@ func (g *Glance) Wake(now time.Time, mine func() bool) {
 	g.gap = min(5*time.Second, max(time.Second, g.gap*3/2))
 }
 
-func (g *Glance) Idle(now time.Time) {
+// Tick 每秒来一次。Mac 上一个文件从头写到尾，系统只在新建和关上的时候各说一声，中间写了多少得自己接着看
+func (g *Glance) Tick(now time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.read != nil && now.Sub(g.last) >= glanceIdle {
-		g.look(now)
+	quiet := now.Sub(g.last)
+	if g.read == nil || quiet < glanceIdle && !(g.live && quiet >= g.gap) {
+		return
+	}
+	g.look(now)
+	if g.live {
+		g.gap = min(5*time.Second, max(time.Second, g.gap*3/2))
 	}
 }
 
 func (g *Glance) look(now time.Time) {
 	t0 := time.Now()
 	first, before := g.was == nil, g.last
+	g.live = false
 	if first {
 		g.was = map[int]tallied{}
 	}
@@ -95,7 +105,15 @@ func (g *Glance) look(now time.Time) {
 		w.seen = now
 		if n := int64(t.wrote - w.wrote); n >= glanceLeast {
 			if who := g.name(t.pid); who != "" {
-				g.list = append(g.list, burst{w.at, now, who, n, g.open(t.pid)})
+				in := g.open(t.pid)
+				g.list = append(g.list, burst{w.at, now, who, n, in})
+				for i, d := range in {
+					if i < 8 && !slices.Contains(in[:i], d) && placeOwner(d) == "" {
+						if g.live = true; g.saw != nil {
+							g.saw(d)
+						}
+					}
+				}
 			}
 			w.wrote, w.at = t.wrote, now
 		} else if n <= 0 || now.Sub(w.at) > glanceIdle {
@@ -140,7 +158,7 @@ func (g *Glance) Who(area string, from time.Time, n int64) string {
 	}
 	if len(here) == 1 {
 		for w, v := range here {
-			if v >= n/3 { // 写得太少的，多半只是顺手记了点什么
+			if v >= n/8 { // 写得太少的，多半只是顺手记了点什么；没看全也不要紧，开着这里的文件在写的就它一个
 				return w
 			}
 		}

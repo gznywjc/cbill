@@ -400,6 +400,11 @@ func (a *App) run() {
 	go a.box.pump(a.changes, &a.glance)
 	a.part.Store(startWatch(a.changes))
 	if a.part.Load() != "" || sysKind == onMac { // 系统不肯说是谁写的，才要自己看
+		a.glance.saw = func(d string) { // 还没写完的也及时入账
+			a.box.mu.Lock()
+			a.box.dirty.Add(d, "", time.Now())
+			a.box.mu.Unlock()
+		}
 		a.glance.on()
 	}
 	t, totals, bill, _, err := LoadTree(a.file, a.box.read)
@@ -444,7 +449,7 @@ func (a *App) run() {
 	a.cpuT, a.cpuV = [2]time.Time{time.Now(), time.Now()}, [2]time.Duration{cpuTime(), cpuTime()}
 	watchMore(t)
 	a.store()
-	debug.FreeOSMemory()
+	slim()
 	a.tip()
 	a.loop()
 }
@@ -614,9 +619,9 @@ func (a *App) loop() {
 		now := time.Now()
 		a.settle(now, false)
 		a.eng.Live(now, minLive)
+		a.glance.Tick(now)
 		if n%5 == 1 {
 			a.box.ask(now)
-			a.glance.Idle(now)
 		}
 		if n%20 == 0 {
 			a.check(now)
@@ -637,12 +642,12 @@ func (a *App) loop() {
 		if on := a.serving(); on != a.shown {
 			if a.shown = on; !on {
 				a.places, a.placeT = nil, time.Time{}
-				debug.FreeOSMemory()
+				slim()
 			}
 		}
 		if n%10800 == 0 {
 			a.store()
-			debug.FreeOSMemory()
+			slim()
 		}
 	}
 }
@@ -802,6 +807,12 @@ func sizeOnDisk(fi os.FileInfo) int64 {
 		n = min(n, (fi.Size()+b-1)/b*b)
 	}
 	return n / max(1, int64(s.Nlink))
+}
+
+// 用过的内存都还给系统
+func slim() {
+	debug.FreeOSMemory()
+	giveBack()
 }
 
 func cpuTime() time.Duration {

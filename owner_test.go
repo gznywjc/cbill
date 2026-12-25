@@ -63,7 +63,7 @@ func TestGlance(t *testing.T) {
 	yes := func() bool { return true }
 
 	now = []tally{{1, 1, 500 * mb}, {2, 1, 9000 * mb}, {4, 1, 0}}
-	g.Idle(at(0)) // 头一回看只记底数，以前写的不算
+	g.Tick(at(0)) // 头一回看只记底数，以前写的不算
 	if w := g.Who("/d", at(-5), 500*mb); w != "" {
 		t.Error(w)
 	}
@@ -104,6 +104,21 @@ func TestGlance(t *testing.T) {
 	if w := g.Who("/e", at(102), 60*mb); w != "?tar" {
 		t.Error(w)
 	}
+	// 有人正往说不清的地方写：系统不吭声也接着看，写完就停
+	saw := 0
+	g.saw = func(string) { saw++ }
+	open[1] = []string{"/d/sub"}
+	n0 := g.looks
+	for i := range 40 {
+		if i < 20 {
+			now[0].wrote += 5 * mb
+		}
+		g.Tick(at(130 + float64(i)))
+	}
+	if d := g.looks - n0; d < 5 || d > 14 || saw < 5 {
+		t.Error("一路看了", d, saw)
+	}
+	delete(open, 1)
 	// 一直有动静就越看越稀，停一会儿又马上看；不值得的不看
 	n := g.looks
 	for i := range 100 {
@@ -121,7 +136,7 @@ func TestGlance(t *testing.T) {
 		t.Error(len(g.was))
 	}
 	now = now[:1]
-	g.Idle(at(500))
+	g.Tick(at(500))
 	if len(g.was) != 1 || len(g.list) != 0 {
 		t.Error(len(g.was), len(g.list))
 	}

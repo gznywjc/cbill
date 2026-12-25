@@ -37,3 +37,12 @@ func sweepTest() { // 自测丢进回收站的，自己收走
 func (x *exam) more() {}
 
 func moreWriting(string) []writing { return nil }
+
+// 要管理员才挂得上硬盘，所以由试跑脚本先挂好
+func testDisks() ([]string, func()) {
+	x := strings.Fields(os.Getenv("CBILL_TEST_DISKS"))
+	testDrives = x
+	return x, func() { testDrives = nil }
+}
+
+var unplug, plugIn func(string) error

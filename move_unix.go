@@ -465,7 +465,7 @@ func (d *unixDisk) Walk(p string, exact bool, stop func() bool) (t moveTree, err
 		if err != nil {
 			return plainErr(err, inner(at))
 		}
-		sort.Slice(names, func(i, j int) bool { return sameForm(names[i]) < sameForm(names[j]) })
+		sort.Slice(names, func(i, j int) bool { return sameName(names[i]) < sameName(names[j]) })
 		for _, n := range names {
 			if litter(n) { // .DS_Store：访达随手放的，它会自己再放一个
 				continue

@@ -4,10 +4,10 @@ import "strings"
 
 // 没有能搬去的硬盘时，说清楚要什么样的
 var needDisk = map[string][2]string{
-	onMac: {"接上一块移动硬盘再来。要是 Mac 自己的格式（APFS 或“Mac OS 扩展”），时间机器的备份盘不能用。exFAT 和 Windows 格式的存不下文件的权限和标签，也不能用。",
-		"Connect an external disk and try again. It has to be in a Mac format (APFS or Mac OS Extended) and not a Time Machine disk. exFAT and Windows formats can't keep file permissions and tags, so they won't do."},
-	onLinux: {"要有另一块接在这台电脑上的硬盘，格式是 ext4、xfs、btrfs 这类，而且你能往里写东西。Windows 格式的（NTFS、exFAT）存不下文件的权限，不能用；网络盘也不能用。",
-		"You need another disk connected to this computer, in a format such as ext4, xfs or btrfs, that you are allowed to write to. Windows formats (NTFS, exFAT) can't keep file permissions, so they won't do, and neither will network drives."},
+	onMac: {"接上一块移动硬盘再来。要是 Mac 自己的格式（APFS 或“Mac OS 扩展”），时间机器的备份盘不能用。exFAT 和 NTFS 格式的存不下文件的权限和标签，也不能用。",
+		"Connect an external disk and try again. It has to be in a Mac format (APFS or Mac OS Extended) and not a Time Machine disk. exFAT and NTFS can't keep file permissions and tags, so they won't do."},
+	onLinux: {"要有另一块接在这台电脑上的硬盘，格式是 ext4、xfs、btrfs 这类，而且你能往里写东西。NTFS 和 exFAT 格式的存不下文件的权限，不能用；网络盘也不能用。",
+		"You need another disk connected to this computer, in a format such as ext4, xfs or btrfs, that you are allowed to write to. NTFS and exFAT can't keep file permissions, so they won't do, and neither will network drives."},
 }
 
 // 换到 Mac 或 Linux：词典、清理规则、说法一起换过去。程序启动时调一次。
@@ -131,6 +131,7 @@ func useSystem(kind string) {
 	} {
 		say.wholeZh[x[0]], say.wholeEn[x[0]] = x[1], x[2]
 	}
+	say.wholeZh[whoSelf], say.wholeEn[whoSelf] = "硬盘账本（你点的）", "Disk Ledger (at your request)" // 清理、删除、搬家都算
 	say.wholeZh[whoUnknown], say.wholeEn[whoUnknown] = "说不准是谁", "something we couldn't identify"
 	if kind == onLinux { // 各家的密钥环不统一，没有加密，照实说
 		k := "密钥是一长串字母和数字，相当于密码，不要发给别人。它会加密存在你的电脑上。"

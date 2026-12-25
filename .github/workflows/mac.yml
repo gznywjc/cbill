@@ -18,14 +18,33 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: macos-15, lang: zh-Hans-CN }
+          - { os: macos-latest, lang: en-US }
           - { os: macos-15-intel, lang: zh-Hans-CN }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26'
           cache: false
+      - run: go vet .
       - run: pack/mac.sh dist
-      - run: .github/probe/mac.sh "$PWD/dist/Disk Ledger.app"
+      - run: go test .
+        continue-on-error: true
+      - name: 搬家的故障测试，在另一块硬盘上（APFS 和 Mac OS 扩展各一遍）
+        run: |
+          for f in APFS HFS+; do
+            hdiutil create -quiet -size 6g -fs $f -volname cbill_go -type SPARSE /tmp/$f.sparseimage && hdiutil attach -quiet /tmp/$f.sparseimage
+            CBILL_MOVE_DRIVE=/Volumes/cbill_go go test -run TestReal -count=1 -v . 2>&1 | grep -v "^ld:\|^#" || exit 1
+            hdiutil detach -quiet -force /Volumes/cbill_go
+          done
+      - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: |
+            shots/
+            dist/cbill-mac.dmg

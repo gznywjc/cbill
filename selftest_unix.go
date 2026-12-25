@@ -26,6 +26,9 @@ func (x *exam) check(ok bool, what string, more ...any) {
 }
 
 func selfTest() int {
+	if os.Getenv("CBILL_TEST_MOVE") != "" {
+		return moveChild()
+	}
 	x := &exam{}
 	tmp, _ := os.MkdirTemp("", "cbill_test")
 	defer os.RemoveAll(tmp)
@@ -36,6 +39,9 @@ func selfTest() int {
 	defer os.RemoveAll(box)
 	defer sweepTest()
 
+	if p, ok := procOf(os.Getpid()); ok { // 下面那些命令是自测启动的，别算到自己头上
+		unixOpeners[strings.ToLower(p.exe)] = true
+	}
 	a := newApp()
 	t0 := time.Now()
 	go a.run()
@@ -198,6 +204,7 @@ func selfTest() int {
 	x.app(desk, job)
 
 	x.more()
+	x.moving(a, box)
 	x.unknownShare(a) // 平时系统自己在忙的
 	x.wrote(a, box)
 	os.RemoveAll(box)

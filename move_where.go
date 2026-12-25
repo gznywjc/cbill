@@ -70,3 +70,6 @@ func deepUnix(to string, t moveTree) bool {
 	}
 	return false
 }
+
+// 同一个名字的统一写法。“Mac OS 扩展”格式会把 é 拆成 e 和一撇来存，看上去一样，比起来却不一样
+var sameName = func(s string) string { return s }

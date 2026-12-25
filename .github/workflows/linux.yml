@@ -2,7 +2,7 @@ name: Linux 真机试跑
 
 on:
   push:
-    branches: [unix-off]
+    branches: [unix]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,13 @@ jobs:
           cache: false
       - run: pip install -q --break-system-packages ziglang
       - run: go vet . && GOOS=windows go vet .
+      - name: 搬家的故障测试，在另一块硬盘上
+        run: |
+          sudo apt-get install -y -qq xfsprogs btrfs-progs > /dev/null
+          for f in ext4 xfs btrfs; do
+            truncate -s 6G /tmp/$f.img; sudo mkfs.$f -q $([ $f = ext4 ] && echo -F) /tmp/$f.img; mkdir -p /tmp/m$f; sudo mount -o loop /tmp/$f.img /tmp/m$f; sudo chmod 777 /tmp/m$f
+            CBILL_MOVE_DRIVE=/tmp/m$f go test -run TestReal -count=1 . || exit 1
+          done
       - run: pack/linux.sh dist && ls -l dist
       - uses: actions/upload-artifact@v7
         with:

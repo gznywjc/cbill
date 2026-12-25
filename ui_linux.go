@@ -131,3 +131,5 @@ func openApps() map[string]bool { // 正开着的程序，按文件名
 	}
 	return out
 }
+
+func giveBack() {}

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func neverTouch(home string) []string {
@@ -56,10 +58,48 @@ func (x *exam) more() {
 func moreWriting(url string) (l []writing) {
 	l = append(l,
 		writing{"访达里复制", `osascript -e "tell application \"Finder\" to duplicate (POSIX file \"$BIG\" as alias) to (POSIX file \"$PWD\" as alias)" >/dev/null`, "访达 Finder", false},
-		writing{"归档实用工具解压", `ditto -c -k "$(dirname "$BIG")" a.zip && open -W -g -a "Archive Utility" a.zip & sleep 12; pkill -x "Archive Utility"; true`, "归档 Archive 复制 copying", false},
+		writing{"归档实用工具解压", `ditto -c -k "$(dirname "$BIG")" a.zip && open -g -a "Archive Utility" a.zip; sleep 12; pkill -x "Archive Utility"; true`, "归档 Archive 复制 copying", false},
 	)
 	if there("/Applications/Google Chrome.app") {
 		l = append(l, writing{"Chrome 下载", `open -g -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir=/tmp/cbill_test_chrome "` + url + `"; sleep 25; pkill -x "Google Chrome"; true`, "Chrome", false})
 	}
 	return append(l, writing{"Safari 下载", `open -g -a Safari "` + url + `"; sleep 25; pkill -x Safari; true`, "Safari", false})
+}
+
+var images = map[string]string{}
+
+// 自己做两个映像文件当硬盘：现在的格式和老的格式各一个
+func testDisks() (out []string, clean func()) {
+	d, _ := os.MkdirTemp("", "cbill_test")
+	for _, k := range [][2]string{{"APFS", "cbill_test_a"}, {"HFS+", "cbill_test_h"}} {
+		img, at := filepath.Join(d, k[1]+".sparseimage"), "/Volumes/"+k[1]
+		if _, err := ask(2*time.Minute, "/usr/bin/hdiutil", "create", "-size", "6g", "-fs", k[0], "-volname", k[1], "-type", "SPARSE", img); err != nil {
+			fmt.Println("    做不了映像文件：", err)
+			continue
+		}
+		images[at] = img
+		if err := plugIn(at); err != nil {
+			fmt.Println("    挂不上：", err)
+			continue
+		}
+		out = append(out, at)
+	}
+	testDrives = out
+	return out, func() {
+		for _, at := range out {
+			unplug(at)
+		}
+		testDrives = nil
+		os.RemoveAll(d)
+	}
+}
+
+var unplug = func(at string) error {
+	_, err := ask(time.Minute, "/usr/bin/hdiutil", "detach", "-force", at)
+	return err
+}
+
+var plugIn = func(at string) error {
+	_, err := ask(time.Minute, "/usr/bin/hdiutil", "attach", images[at])
+	return err
 }

@@ -863,7 +863,7 @@ function uninstall(s){
 const C={rules:null,on:new Set(),finds:null,busy:false,open:null,sel:new Set(),timer:0,
   async load(fresh){
     clearTimeout(this.timer);if(!this.rules)this.draw();if(fresh)K.at=0;
-    if(!K.moves)call('/api/move/ideas').then(l=>{K.moves=l;this.moving()}).catch(()=>{K.moves=[]});if(!this.timer||fresh)Mv.load();
+    if(!K.moves?.length)call('/api/move/ideas').then(l=>{K.moves=l;this.moving()}).catch(()=>{K.moves=[]});if(!this.timer||fresh)Mv.load();
     if(!this.rules||fresh)call('/api/clean'+(fresh?'?fresh':'')).then(l=>{const first=!this.rules;this.rules=l;if(first||fresh)this.on=new Set(l.filter(x=>x.on).map(x=>x.id));this.draw()}).catch(()=>{});
     const r=await call('/api/finds'+(fresh?'?fresh':'')).catch(()=>null);if(!r)return;await calm();
     this.busy=r.busy;if(!r.busy||r.list)this.finds=r.list||[];this.draw();
