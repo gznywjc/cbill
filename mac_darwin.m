@@ -15,7 +15,7 @@
 #include "_cgo_export.h"
 #include "mac_darwin.h"
 
-static char *dup(NSString *s) { return s ? strdup(s.UTF8String ?: "") : NULL; }
+static char *text(NSString *s) { return s ? strdup(s.UTF8String ?: "") : NULL; }
 static NSString *str(const char *s) { return s ? [NSString stringWithUTF8String:s] ?: @"" : @""; }
 static char *json(id v) {
 	NSData *d = [NSJSONSerialization dataWithJSONObject:v options:0 error:nil];
@@ -25,7 +25,7 @@ static char *json(id v) {
 // ---------- 问系统 ----------
 
 char *mac_lang(void) {
-	@autoreleasepool { return dup(NSLocale.preferredLanguages.firstObject ?: @""); }
+	@autoreleasepool { return text(NSLocale.preferredLanguages.firstObject ?: @""); }
 }
 
 char *mac_app(const char *path) {
@@ -67,8 +67,8 @@ char *mac_trash(const char *path, char **err) {
 		NSURL *to = nil;
 		NSError *e = nil;
 		if ([NSFileManager.defaultManager trashItemAtURL:[NSURL fileURLWithPath:str(path)] resultingItemURL:&to error:&e])
-			return dup(to.path ?: @"");
-		*err = dup([NSString stringWithFormat:@"%ld %@", (long)e.code, e.localizedDescription ?: @""]);
+			return text(to.path ?: @"");
+		*err = text([NSString stringWithFormat:@"%ld %@", (long)e.code, e.localizedDescription ?: @""]);
 		return NULL;
 	}
 }
