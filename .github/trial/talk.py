@@ -50,6 +50,8 @@ def window(p):
         try:
             urllib.request.urlopen('http://127.0.0.1:9333/json/version', timeout=2).read(); break
         except OSError: pass
+    else:
+        print(subprocess.run(['powershell', '-NoProfile', '-Command', "Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'cbill|webview' } | ForEach-Object { $_.Name + ' ' + $_.CommandLine }; Get-ChildItem C:\\cbill-try, $env:LOCALAPPDATA\\CBill | Format-Table Name, Length; Get-Content -Encoding UTF8 $env:LOCALAPPDATA\\CBill\\*.log, $env:LOCALAPPDATA\\CBill\\*.txt"], capture_output=True).stdout.decode('utf-8', 'replace')[:9000])
     b = p.chromium.connect_over_cdp('http://127.0.0.1:9333')
     for _ in range(60):
         l = [x for x in b.contexts[0].pages if x.url.startswith('http://127.0.0.1')]

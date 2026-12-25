@@ -35,6 +35,11 @@ jobs:
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\CBill" | Out-Null
           [IO.File]::WriteAllText("$env:LOCALAPPDATA\CBill\lang.txt", 'zh')
+          foreach ($k in 'HKLM:', 'HKCU:') {
+            $k = "$k\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+            New-Item -Force $k | Out-Null
+            foreach ($n in '*', 'cbill.exe') { New-ItemProperty -Force -Path "Microsoft.PowerShell.Core\Registry::$($k -replace '^HKLM:', 'HKEY_LOCAL_MACHINE' -replace '^HKCU:', 'HKEY_CURRENT_USER')" -Name $n -Value '--remote-debugging-port=9333' | Out-Null }
+          }
           python .github/trial/talk.py
   run:
     if: ${{ !contains(github.event.head_commit.message, '只对话') }}
