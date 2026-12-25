@@ -25,6 +25,8 @@ if [ "$1" = window ]; then
 		$(command -v magick || echo convert) "$out/$f.png" -quality 72 "$out/$f.jpg"; echo "<<<$f"; base64 -w 4000 "$out/$f.jpg"; echo ">>>"; rm -f "$out/$f.jpg"
 	}
 	win() { for _ in $(seq "$1"); do w=$(xdotool search --onlyvisible --class cbill 2>/dev/null | tail -1); [ -n "$w" ] && return; sleep 1; done; echo "坏  窗口没有出来"; return 1; }
+	press() { xdotool windowactivate --sync "$w"; xdotool key "$@"; } # 要当成真的按键送进去，直接塞给窗口的它不认
+	same() { cmp -s "$out/$(printf %02d $((i - 1)))-"*.png "$out/$(printf %02d $((i - 2)))-"*.png && echo "坏  点了没反应：$1"; }
 	at() { xdotool mousemove --window "$w" "$1" "$2" click 1; sleep "${3:-2}"; }
 	mem() { ps -u $me -o rss,args | grep -E 'cbill|WebKit' | grep -v 'grep\|linux.sh' | cut -c1-110; }
 
@@ -34,31 +36,39 @@ if [ "$1" = window ]; then
 	for _ in $(seq 300); do [ -s $home/.local/share/cbill/ledger.bin ] && break; sleep 1; done
 	sleep 12; shot 第一次打开
 	if [[ $exe = /usr/* ]]; then
-		xdotool key --window "$w" Tab Return # “开始用”
+		press Tab Return # “开始用”
 	else # “装好，开机自动记”：放到自己的用户文件夹，窗口会重新打开一次
-		old=$w; xdotool key --window "$w" Tab Return; sleep 3; shot 正在装
-		for _ in $(seq 60); do sleep 1; win 1 > /dev/null && [ "$w" != "$old" ] && break; done
-		exe=$home/.local/share/cbill/app/cbill; sleep 8
+		press Tab Return; sleep 1; shot 正在装
+		exe=$home/.local/share/cbill/app/cbill
+		for _ in $(seq 60); do sleep 1; pgrep -u $me -f "^$exe -window" > /dev/null && break; done; sleep 8; win 20
 		for f in "$exe" $home/.local/share/applications/cbill.desktop $home/.local/share/icons/hicolor/256x256/apps/cbill.png $home/.config/autostart/cbill.desktop; do
 			[ -s "$f" ] && echo "好  装好以后有 $f" || echo "坏  装好以后没有 $f"
 		done
 		grep Exec $home/.config/autostart/cbill.desktop
 		pgrep -u $me -af "^$exe" | cut -c1-110
 	fi
-	sleep 3
+	sleep 3; [ -s $home/.local/share/cbill/notice.json ] || echo "坏  第一页的按钮没点动"
 	# 一个叫 firefox 的程序写了 90 MB，看说不说得出是谁
 	mkdir -p /tmp/try && cp "$(readlink -f "$(command -v head)")" /tmp/try/firefox && /tmp/try/firefox -c 90M /dev/urandom > $home/Videos/录屏2.mp4
 	/tmp/try/firefox -c 40M /dev/urandom > /var/tmp/某个下载 # 不在你自己的文件夹里，要有帮手才看得到
 	sleep 14; shot 总览
-	for p in 账单:64 文件:102 应用:140 清理:178 设置:216; do at 60 "${p#*:}" 4; shot "${p%:*}"; done
+	for p in 账单:64 文件:102 应用:140 清理:178 设置:216; do at 60 "${p#*:}" 4; shot "${p%:*}"; same "${p%:*}"; done
 	xdotool mousemove --window "$w" 700 600; for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do xdotool click 5; done; sleep 1; shot 设置下面
-	at 60 102 3; at 500 145 1; xdotool click --repeat 2 --delay 120 1; sleep 3; shot 点进文件夹
+	at 60 102 3; at 500 145 1; xdotool click --repeat 2 --delay 120 1; sleep 3; shot 点进文件夹; same 点进文件夹
 	echo "—— 开着窗口时的内存（KB）"; mem
-	xdotool windowactivate --sync "$w"; xdotool key alt+F4; sleep 12; shot 关掉窗口以后
+	if command -v dunst > /dev/null; then # 没装 notify-send 时走的那条路，和 sys_linux.go 里写的一样
+		dunst > /dev/null 2>&1 & sleep 2
+		gdbus call --session --dest org.freedesktop.Notifications --object-path /org/freedesktop/Notifications --method org.freedesktop.Notifications.Notify 硬盘账本 0 cbill "硬盘快满了" "只剩 3.2 GB。今天少了 12 GB，多半是 Chrome 写的。" "[]" "{}" 8000 && echo "好  通知弹得出来" || echo "坏  通知弹不出来"
+		sleep 1; shot 通知; pkill -u $me dunst
+	fi
+	press alt+F4; sleep 12; shot 关掉窗口以后
 	echo "—— 关掉窗口以后"; mem
 	pgrep -u $me -f WebKit > /dev/null && echo "坏  窗口关了，WebKit 还在" || echo "好  窗口关了，WebKit 也没了"
-	"$exe" & sleep 8; win 20 && echo "好  再打开一次，窗口又来了"; shot 再打开
-	pkill -u $me -TERM -f "^$exe\$"; sleep 4
+	for k in 1 2 3; do
+		"$exe" & sleep 6; win 20 && echo "好  再打开，窗口又来了（第 $k 次）" || { pkill -u $me -QUIT -f "^$exe\$"; sleep 1; break; } # 看它卡在哪
+		[ $k = 1 ] && shot 再打开; [ $k = 3 ] || { press alt+F4; sleep $((k * 9)); }
+	done
+	pkill -u $me -TERM -f "^$exe\$"; for _ in $(seq 20); do sleep 1; pgrep -u $me -x cbill > /dev/null || break; done
 	pgrep -u $me -x cbill && echo "坏  没退掉" || echo "好  退干净了"
 	if command -v sway > /dev/null && command -v grim > /dev/null; then # 换成 Wayland 桌面再开一次
 		echo "output HEADLESS-1 resolution 1400x900" > /tmp/try/sway.conf
@@ -147,15 +157,15 @@ apt)
 	export DEBIAN_FRONTEND=noninteractive; sudo apt-get update -qq
 	sudo apt-get install -y "$dist"/cbill_*_"$(dpkg --print-architecture)".deb > "$out/install.txt" 2>&1 || { tail -20 "$out/install.txt"; exit 1; }
 	dpkg -s libwebkit2gtk-4.1-0 2>/dev/null | grep -E '^(Status|Version)' || echo "没有连带装上 WebKit（这台机器关了“推荐的包”）"
-	sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim libwebkit2gtk-4.1-0 pkexec > "$out/tools.txt" 2>&1 ||
-		sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim libwebkit2gtk-4.1-0 policykit-1 >> "$out/tools.txt" 2>&1
+	sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim dunst libwebkit2gtk-4.1-0 pkexec > "$out/tools.txt" 2>&1 ||
+		sudo apt-get install -y -qq xvfb openbox xdotool imagemagick fonts-noto-cjk dbus-x11 dbus-user-session libnotify-bin desktop-file-utils locales sway grim dunst libwebkit2gtk-4.1-0 policykit-1 >> "$out/tools.txt" 2>&1
 	sudo sed -i 's/^# *\(zh_CN\|en_US\).UTF-8/\1.UTF-8/' /etc/locale.gen; sudo locale-gen zh_CN.UTF-8 en_US.UTF-8 > /dev/null
 	exe=/usr/bin/cbill helper=/usr/lib/cbill/cbill
 	dpkg -c "$dist"/cbill_*_"$(dpkg --print-architecture)".deb | awk '{print $1, $2, $3, $6, $7, $8}'
 	desktop-file-validate /usr/share/applications/cbill.desktop && echo "好  图标文件没写错" ;;
-dnf) add="sudo dnf install -y -q" pk="xorg-x11-server-Xvfb openbox xdotool ImageMagick google-noto-sans-cjk-vf-fonts webkit2gtk4.1 polkit glibc-langpack-zh glibc-langpack-en sway grim libnotify" ;;
-zypper) add="sudo zypper -nq install" pk="xorg-x11-server-Xvfb openbox xdotool ImageMagick google-noto-sans-sc-fonts libwebkit2gtk-4_1-0 polkit pkexec glibc-locale sway grim" ;;
-pacman) sudo pacman -Syu --noconfirm --needed xorg-server-xvfb openbox xdotool imagemagick noto-fonts-cjk webkit2gtk-4.1 polkit sway grim > "$out/tools.txt" 2>&1 || tail -5 "$out/tools.txt"
+dnf) add="sudo dnf install -y -q" pk="xorg-x11-server-Xvfb openbox xdotool ImageMagick google-noto-sans-cjk-vf-fonts webkit2gtk4.1 polkit glibc-langpack-zh glibc-langpack-en sway grim dunst" ;;
+zypper) add="sudo zypper -nq install" pk="xorg-x11-server-Xvfb openbox xdotool ImageMagick google-noto-sans-sc-fonts libwebkit2gtk-4_1-0 polkit pkexec glibc-locale sway grim dunst" ;;
+pacman) sudo pacman -Syu --noconfirm --needed xorg-server-xvfb openbox xdotool imagemagick noto-fonts-cjk webkit2gtk-4.1 polkit sway grim dunst > "$out/tools.txt" 2>&1 || tail -5 "$out/tools.txt"
 	sudo sed -i 's/^#\(zh_CN\|en_US\).UTF-8/\1.UTF-8/' /etc/locale.gen; sudo locale-gen > /dev/null ;;
 esac
 for x in $pk; do t 600 $add "$x" >> "$out/tools.txt" 2>&1 || echo "没装上 $x：$(tail -1 "$out/tools.txt")"; done # 各家包名常改，少一个不耽误别的
@@ -177,7 +187,7 @@ seat() {
 ask_helper() { echo "(sleep 4) | pkexec --disable-internal-agent $helper -watch | tr '\\0' ' ' & sleep 2; head -c 3M /dev/urandom > /var/tmp/看得到吗; rm -f /var/tmp/看得到吗; wait; echo"; }
 
 if [ $fam = apt ]; then
-	echo; echo "== 权限：策略文件"; pkaction --version; pkaction --action-id io.github.gznywjc.cbill.watch --verbose || echo "坏  polkit 不认这个策略文件"
+	echo; echo "== 权限：策略文件"; pkaction --version; pkaction --action-id io.github.gznywjc.cbill.watch --verbose | grep implicit || echo "坏  polkit 不认这个策略文件"
 	echo; echo "== 没有人坐在电脑前时，不该直接放行"
 	(sleep 3) | as pkexec --disable-internal-agent $helper -watch; c=${PIPESTATUS[1]}
 	[ "$c" = 0 ] && echo "坏  不该放行" || echo "好  没放行（$c）"
@@ -204,7 +214,7 @@ if [ $fam != apt ]; then
 	exe=$home/.local/share/cbill/app/cbill
 	echo; echo "== 点了“去允许”、输过密码以后做的事"
 	sudo PKEXEC_UID=$(id -u $me) "$exe" -allow && echo "好  帮手放好了"; ls -la /usr/local/lib/cbill /usr/share/polkit-1/actions/io.github.gznywjc.cbill.policy; ls -Z $helper 2>/dev/null
-	pkaction --action-id io.github.gznywjc.cbill.watch --verbose || { echo "坏  polkit 不认这个策略文件"; bad=1; }
+	pkaction --action-id io.github.gznywjc.cbill.watch --verbose | grep implicit || { echo "坏  polkit 不认这个策略文件"; bad=1; }
 fi
 echo; echo "== 帮手：不加任何规矩，坐在电脑前的人能不能直接启动它"
 seat "$out/helper.txt" "loginctl show-session \$XDG_SESSION_ID -p Active -p Seat; $(ask_helper)
