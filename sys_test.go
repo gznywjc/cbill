@@ -60,10 +60,39 @@ func TestPlacesOnMacAndLinux(t *testing.T) {
 			{"/opt/homebrew/Cellar/x/y", `C:\opt\homebrew\`, "Homebrew 装的软件"},
 			{"/Users/me/.npm/_cacache/x/y", `~\.npm\_cacache\`, "npm 留下的安装包"},
 			{"/Users/me/.ollama/models/blobs/x", `~\.ollama\models\`, "Ollama 的本地模型"},
+			{"/System/Library/AssetsV2/com_apple_MobileAsset_iOSSimulatorRuntime/a.asset/x", `C:\System\Library\AssetsV2\com_apple_MobileAsset_iOSSimulatorRuntime\`, "Xcode 下载的模拟器系统"},
+			{"/System/Library/AssetsV2/com_apple_MobileAsset_UAF_FM_GenerativeModels/a.asset/x", `C:\System\Library\AssetsV2\com_apple_MobileAsset_UAF_FM_GenerativeModels\`, "Apple 智能的模型"},
+			{"/System/Library/AssetsV2/com_apple_MobileAsset_UAF_Siri_Understanding/a.asset/x", `C:\System\Library\AssetsV2\com_apple_MobileAsset_UAF_Siri_Understanding\`, "Siri 和听写用的模型"},
+			{"/System/Library/AssetsV2/com_apple_MobileAsset_SomethingNew/a.asset/x", `C:\System\Library\AssetsV2\com_apple_MobileAsset_SomethingNew\`, "macOS 另外下载的内容"},
+			{"/System/Library/AssetsV2/persisted/a/x", `C:\System\Library\AssetsV2\`, "macOS 另外下载的内容，比如模拟器系统、语音、翻译和 Apple 智能的模型"},
+			{"/Library/Developer/CoreSimulator/Caches/dyld/x", `C:\Library\Developer\CoreSimulator\Caches\`, "模拟器的缓存"},
+			{"/Library/Developer/CoreSimulator/Volumes/iOS_23A343/x", `C:\Library\Developer\CoreSimulator\Volumes\`, "iOS 模拟器用的系统"},
+			{"/Applications/Xcode_16.4.app/Contents/x", `C:\Applications\Xcode_16.4.app\`, "Xcode 16.4 的程序"},
+			{"/private/var/db/oah/a/b", `C:\private\var\db\oah\`, "让老软件能在苹果芯片上打开的转换文件（Rosetta）"},
+			{"/private/var/db/dslocal/a/b", `C:\private\var\db\`, "macOS 自己用的数据"},
+			{"/usr/local/texlive/2026/x", `C:\usr\local\texlive\`, "LaTeX 排版软件"},
+			{"/Library/Caches/com.company.Thing/x", `C:\Library\Caches\com.company.Thing\`, "Thing 的缓存"},
+			{"/Users/me/Library/WebKit/com.company.Thing/x", `~\Library\WebKit\com.company.Thing\`, "Thing 的数据"},
+			{"/Users/me/Library/Containers/3F3A6B5E-1111-2222-3333-444455556666/Data/x", `~\Library\Containers\3F3A6B5E-1111-2222-3333-444455556666\`, "iPhone 或 iPad 软件的数据"},
+			{"/Users/me/Library/Containers/com.apple.Something/Data/x", `~\Library\Containers\com.apple.Something\`, "macOS 自己用的数据"},
+			{"/Users/me/Library/Group Containers/5A4RE8SF68.com.tencent.xinWeChat/x", `~\Library\Group Containers\5A4RE8SF68.com.tencent.xinWeChat\`, "微信的数据"},
+			{"/Users/me/Library/Application Support/JetBrains/PyCharm2026.1/x", `~\Library\Application Support\JetBrains\PyCharm2026.1\`, "PyCharm 2026.1 的设置和缓存"},
+			{"/Users/me/Library/Application Support/Adobe/Common/Media Cache Files/x", `~\Library\Application Support\Adobe\Common\`, "Adobe 剪辑软件的预览缓存"},
+			{"/Users/me/Library/Application Support/Adobe/OOBE/x", `~\Library\Application Support\Adobe\OOBE\`, "Adobe OOBE 的数据"},
+			{"/Users/me/Library/Application Support/Steam/steamapps/common/x", `~\Library\Application Support\Steam\`, "Steam 和它的游戏"},
+			{"/Users/me/Library/Caches/JetBrains/GoLand2026.1/x", `~\Library\Caches\JetBrains\GoLand2026.1\`, "GoLand 2026.1 的缓存"},
+			{"/Users/me/Library/Rime/x", `~\Library\Rime\`, "Rime 输入法的数据"},
+			{"/Users/me/Library/Whatever/x", `~\Library\Whatever\`, "Whatever 存的数据"},
+			{"/Users/me/.local/share/claude/versions/x", `~\.local\share\claude\`, "Claude Code 的程序"},
+			{"/Users/me/.config/gh/x", `~\.config\gh\`, "gh 的数据"},
+			{"/Users/me/Movies/JianyingPro/User Data/Cache/audioWave/x", `~\Movies\JianyingPro\User Data\Cache\audioWave\`, "剪映自动生成的预览图和波形"},
+			{"/Users/me/Movies/JianyingPro/User Data/Projects/x", `~\Movies\JianyingPro\`, "剪映的草稿和缓存"},
+			{"/Users/me/VirtualBox VMs/win/x", `~\VirtualBox VMs\win\`, "VirtualBox 的虚拟机"},
 		},
 		onLinux: {
 			{"/home/me/.cache/google-chrome/Default/x", `~\.cache\google-chrome\`, "Chrome 的网页缓存"},
-			{"/home/me/.config/Slack/Cache/x", `~\.config\Slack\`, "Slack 的数据"},
+			{"/home/me/.config/Slack/Cache/x", `~\.config\Slack\Cache\`, "Slack 的界面缓存"},
+			{"/home/me/.config/Slack/storage/x", `~\.config\Slack\`, "Slack 的数据"},
 			{"/home/me/.config/google-chrome/Default/x", `~\.config\google-chrome\`, "Chrome 浏览器的数据"},
 			{"/home/me/.local/share/Steam/steamapps/x", `~\.local\share\Steam\`, "Steam 和它的游戏"},
 			{"/home/me/.local/share/Trash/files/x", `~\.local\share\Trash\`, "回收站"},
@@ -74,6 +103,21 @@ func TestPlacesOnMacAndLinux(t *testing.T) {
 			{"/usr/lib/x/y.so", `C:\usr\lib\`, "系统和软件的程序部件"},
 			{"/swapfile", `C:\swapfile`, "虚拟内存"},
 			{"/home/me/.ssh/id_ed25519", `~\.ssh\`, "SSH 登录密钥"},
+			{"/opt/apps/com.qq.weixin.deepin/files/x", `C:\opt\apps\com.qq.weixin.deepin\`, "微信的程序"},
+			{"/opt/apps/cn.wps.wps-office/files/x", `C:\opt\apps\cn.wps.wps-office\`, "WPS 的程序"},
+			{"/opt/google/chrome/x", `C:\opt\google\chrome\`, "Chrome 浏览器的程序"},
+			{"/opt/Thing/bin/x", `C:\opt\Thing\`, "Thing 的程序"},
+			{"/home/me/文档/xwechat_files/wxid/x", `~\文档\xwechat_files\`, "微信的数据"},
+			{"/home/me/Documents/WeChat Files/wxid/x", `~\Documents\WeChat Files\`, "微信的数据"},
+			{"/home/me/文档/论文/x", `~\文档\`, "你的文档"},
+			{"/home/me/.local/share/Kingsoft/office6/data/x", `~\.local\share\Kingsoft\office6\`, "WPS 的数据"},
+			{"/home/me/snap/firefox/common/.cache/mozilla/firefox/p/cache2/x", `~\snap\firefox\common\.cache\mozilla\firefox\`, "Firefox 的网页缓存"},
+			{"/home/me/snap/firefox/common/.mozilla/x", `~\snap\firefox\`, "Firefox 浏览器的数据"},
+			{"/home/me/.mozilla/firefox/p/x", `~\.mozilla\firefox\`, "Firefox 浏览器的数据"},
+			{"/home/me/.cache/spotify/Storage/x", `~\.cache\spotify\`, "Spotify 的缓存"},
+			{"/usr/share/ollama/.ollama/models/x", `C:\usr\share\ollama\`, "Ollama 的本地模型"},
+			{"/var/lib/linglong/layers/x", `C:\var\lib\linglong\`, "玲珑装的软件"},
+			{"/var/lib/mysql/x", `C:\var\lib\mysql\`, "MySQL 数据库"},
 		},
 	} {
 		as(t, kind, func() {
@@ -92,6 +136,101 @@ func TestPlacesOnMacAndLinux(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Mac 和 Linux 的清理规则，底线和 Windows 的一样：位置写得具体，账单里单独记，说明对得上
+func TestCleanRulesOnMacAndLinux(t *testing.T) {
+	for _, kind := range []string{onMac, onLinux} {
+		as(t, kind, func() {
+			ids, names, where := map[string]bool{}, map[string]bool{}, map[string]string{}
+			for _, r := range cleanRules {
+				if ids[r.ID] || names[r.Name] || r.Note == "" {
+					t.Error("编号或名字重复，或没写后果：", r.ID)
+				}
+				ids[r.ID], names[r.Name] = true, true
+				if (r.App == "") != (len(r.Procs) == 0) || len(r.Dirs) == 0 && r.Tool == "" {
+					t.Error("软件名、程序名、位置没写全：", r.ID)
+				}
+				for _, p := range r.Procs {
+					if p != strings.ToLower(p) {
+						t.Error("程序名要小写：", p)
+					}
+				}
+				for _, d := range r.Dirs {
+					seg := strings.Split(d, `\`)
+					if seg[0] != "%HOME%" || len(seg) < 3 || strings.Contains(d, "/") || strings.Contains(d, "..") {
+						t.Error("位置写得不对：", d)
+					}
+					if k := strings.ToLower(d); where[k] != "" {
+						t.Errorf("%s 和 %s 管着同一个位置：%s", r.ID, where[k], d)
+					} else {
+						where[k] = r.ID
+					}
+					if r.Unit { // “软件的缓存”是一整类
+						continue
+					}
+					x := shortVars.Replace(d)
+					b := Bucket(`C:\` + strings.Join(ownHome[1:], `\`) + x[1:] + `\a\f`)
+					if !strings.EqualFold(b, x+`\`) && !strings.HasPrefix(strings.ToLower(b), strings.ToLower(x)+`\`) {
+						t.Errorf("%s 账单里没有单独记：%s → %s", kind, d, b)
+					}
+					if w := Explain(b); w.clean != r.ID || r.Say == "" && (w.what != r.Name || w.verdict != "clean") {
+						t.Errorf("%s 账单上的说明和规则对不上：%s → %+v", kind, d, w)
+					}
+				}
+			}
+			for _, w := range words { // 说能清的，得真有规则管
+				if w.clean != "" && ruleByID(w.clean) == nil && w.match[0] != '\\' {
+					t.Errorf("%s 没有这条规则：%+v", kind, w)
+				}
+			}
+		})
+	}
+}
+
+// 叫缓存、其实删了会心疼的，既不能清，说明里也不能说能清
+func TestCachesThatAreNotJustCaches(t *testing.T) {
+	as(t, onMac, func() {
+		for _, d := range []string{"com.apple.Safari", "com.spotify.client", "Adobe InDesign", `Adobe\After Effects`, "JetBrains", `JetBrains\IntelliJIdea2026.1`, `Google\AndroidStudio2025.1`, `Huawei\DevEcoStudio6.0`, "org.R-project.R", "llama.cpp", "rclone", "deno", "helm", "ms-playwright-mcp", "Cypress", "com.tencent.xinWeChat", "com.sogou.inputmethod.sogou", "com.tencent.inputmethod.wetype"} {
+			top, sub, _ := strings.Cut(d, `\`)
+			if !cacheKeep(top) && !cacheKeep(sub) {
+				t.Error("会被清掉：", d)
+			}
+			if w := Explain(`~\Library\Caches\` + d + `\`); w.clean != "" || w.verdict == "clean" {
+				t.Errorf("%s 说成了能清：%+v", d, w)
+			}
+		}
+		for _, d := range []string{"com.tinyspeck.slackmacgap", "com.company.Thing", "com.microsoft.VSCode", "typescript", "Sublime Text"} {
+			if w := Explain(`~\Library\Caches\` + d + `\`); cacheKeep(d) || w.clean != "appcache" {
+				t.Errorf("%s 该能清：%+v", d, w)
+			}
+		}
+		for _, d := range []string{`C:\Library\Caches\com.company.Thing\`, `C:\Library\Logs\Thing\`, `~\Library\WebKit\com.company.Thing\`, `~\Library\HTTPStorages\com.company.Thing\`, `~\.cache\thing\`} {
+			if w := Explain(d); w.clean != "" {
+				t.Errorf("%s 没有规则管，不能说一键能清：%+v", d, w)
+			}
+		}
+	})
+}
+
+func TestNamesByID(t *testing.T) {
+	for k, x := range byID {
+		if k != strings.ToLower(k) || x.zh == "" || x.en == "" || hasHan.MatchString(x.en) || sayOf(x.say).id != x.say {
+			t.Errorf("%s 写得不对：%+v", k, x)
+		}
+	}
+	as(t, onMac, func() {
+		for in, want := range map[string]string{"Xcode_16.4": "Xcode 16.4", "Adobe Photoshop 2026": "Photoshop 2026", "com.jetbrains.pycharm": "PyCharm", "com.sublimetext.4": "Sublime Text 4", "UBF8T346G9.Office": "Office", "group.net.whatsapp.WhatsApp.shared": "WhatsApp", "cursor-updater": "Cursor"} {
+			if s, ok := whose(in); !ok || s.zh != want {
+				t.Errorf("%s → %q，想要 %q", in, s.zh, want)
+			}
+		}
+		for _, in := range []string{"Thing 3", "com.company.thing2", "v2", "2026"} {
+			if s, ok := whose(in); ok {
+				t.Errorf("%s 被认成了 %s", in, s.zh)
+			}
+		}
+	})
 }
 
 func TestGuardOnMacAndLinux(t *testing.T) {

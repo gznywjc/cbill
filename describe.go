@@ -368,7 +368,7 @@ type Guard struct {
 
 // 放在你自己的文件夹里，但删错了很心疼的东西
 var delicate = map[string]string{
-	"onedrive": "这里的文件和云端同步，删了云端也会一起删。", "xwechat_files": "微信的聊天记录和收到的文件都在这里。", "wechat files": "微信的聊天记录和收到的文件都在这里。",
+	"onedrive": "这里的文件和云端同步，删了云端也会一起删。", "xwechat_files": "微信的聊天记录和收到的文件都在这里。", "wechat_data": "微信的聊天记录和收到的文件都在这里。", "wechat files": "微信的聊天记录和收到的文件都在这里。",
 	"wxwork": "企业微信的聊天记录和收到的文件都在这里。", "tencent files": "QQ 的聊天记录和收到的文件都在这里。", "com.lveditor.draft": "剪映的草稿在这里，删了就没了。",
 	"my games": "游戏存档在这里，删了进度就没了。", "saved games": "游戏存档在这里，删了进度就没了。",
 }
