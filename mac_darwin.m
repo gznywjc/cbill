@@ -9,7 +9,10 @@
 #import <WebKit/WebKit.h>
 #include <libproc.h>
 #include <mach/mach.h>
+#include <sys/attr.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/vnode.h>
 #include <sys/xattr.h>
 
 #include "_cgo_export.h"
@@ -176,9 +179,84 @@ long long mac_footprint(void) {
 }
 
 // 只看名字和大小，不许因为我们看了一眼，就把网盘里还没下载的东西拉下来；硬盘忙的时候让别人先用
-void mac_quiet(void) {
+void mac_quiet(int low) {
 	setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF);
-	setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS, IOPOL_UTILITY);
+	setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS, low ? IOPOL_UTILITY : IOPOL_DEFAULT);
+}
+
+// 一次问一整批（getattrlistbulk），比一个个文件去问快好几倍。返回 0 是好了，不然是错误号；接在这里的是别的盘，返回 -1
+int mac_look(const char *path, const int *devs, long long *size, int *files, char **dirs, int *len) {
+	*size = 0, *files = 0, *dirs = NULL, *len = 0;
+	int fd = open(path, O_RDONLY | O_DIRECTORY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW);
+	if (fd < 0)
+		return errno;
+	struct stat st;
+	if (fstat(fd, &st) != 0 || (st.st_dev != devs[0] && st.st_dev != devs[1])) {
+		close(fd);
+		return -1;
+	}
+	struct attrlist want = {.bitmapcount = ATTR_BIT_MAP_COUNT,
+		.commonattr = ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_ERROR | ATTR_CMN_NAME | ATTR_CMN_OBJTYPE | ATTR_CMN_FILEID,
+		.fileattr = ATTR_FILE_LINKCOUNT | ATTR_FILE_ALLOCSIZE};
+	enum { room = 64 << 10 };
+	char *buf = malloc(room), *out = NULL;
+	int cap = 0, err = 0;
+	for (;;) {
+		int n = getattrlistbulk(fd, &want, buf, room, 0);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0) {
+			err = n < 0 ? errno : 0;
+			break;
+		}
+		char *e = buf;
+		for (int i = 0; i < n; i++) {
+			char *p = e;
+			uint32_t skip, bad = 0, links = 1;
+			attribute_set_t got;
+			memcpy(&skip, p, 4), p += 4;
+			memcpy(&got, p, sizeof got), p += sizeof got;
+			e += skip;
+			if (got.commonattr & ATTR_CMN_ERROR)
+				memcpy(&bad, p, 4), p += 4;
+			const char *name = "";
+			if (got.commonattr & ATTR_CMN_NAME) {
+				attrreference_t r;
+				memcpy(&r, p, sizeof r);
+				name = p + r.attr_dataoffset, p += sizeof r;
+			}
+			fsobj_type_t kind = VNON;
+			if (got.commonattr & ATTR_CMN_OBJTYPE)
+				memcpy(&kind, p, sizeof kind), p += sizeof kind;
+			uint64_t id = 0;
+			if (got.commonattr & ATTR_CMN_FILEID)
+				memcpy(&id, p, 8), p += 8;
+			if (got.fileattr & ATTR_FILE_LINKCOUNT)
+				memcpy(&links, p, 4), p += 4;
+			off_t took = 0;
+			if (got.fileattr & ATTR_FILE_ALLOCSIZE)
+				memcpy(&took, p, 8), p += 8;
+			if (bad)
+				continue;
+			if (kind != VDIR) {
+				++*files;
+				if (kind == VREG)
+					*size += took / (links > 1 ? links : 1);
+				continue;
+			}
+			int l = (int)strlen(name);
+			if (*len + l + 6 > cap)
+				out = realloc(out, cap = (*len + l + 6) * 2 + 256);
+			uint32_t id4 = (uint32_t)id ^ (uint32_t)(id >> 32);
+			uint16_t l2 = (uint16_t)l;
+			memcpy(out + *len, &id4, 4), memcpy(out + *len + 4, &l2, 2), memcpy(out + *len + 6, name, l);
+			*len += l + 6;
+		}
+	}
+	free(buf);
+	close(fd);
+	*dirs = out;
+	return err;
 }
 
 // ---------- 窗口和菜单栏 ----------

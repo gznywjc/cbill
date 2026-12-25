@@ -17,7 +17,9 @@ int mac_watch(void);
 int mac_pids(const char *path, int *pids, int max);
 char *mac_pidpath(int pid);
 long long mac_footprint(void);
-void mac_quiet(void);
+void mac_quiet(int low);
+// 看一个文件夹：直接放在里面的文件一共占多少、几个，里面有哪些文件夹（编号 4 字节，长度 2 字节，名字）
+int mac_look(const char *path, const int *devs, long long *size, int *files, char **dirs, int *len);
 
 void mac_run(void);
 void mac_stop(void);

@@ -12,6 +12,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -78,7 +79,7 @@ var ourVol struct {
 // 系统和你的文件在同一块硬盘的两个分卷里，合起来就是访达里看到的那一个
 func ourDisk(dev uint64) bool {
 	ourVol.once.Do(func() {
-		C.mac_quiet()
+		C.mac_quiet(0)
 		for i, p := range []string{"/", "/System/Volumes/Data"} {
 			var st syscall.Stat_t
 			if syscall.Stat(p, &st) == nil {
@@ -95,6 +96,50 @@ func skipDir(p string) bool {
 		return true
 	}
 	return hidden(p)
+}
+
+// 只看名字、大小，不打开文件
+func readDir(dir string) (l Look, err error) {
+	if skipDir(dir) {
+		return
+	}
+	ourDisk(0)
+	devs := [2]C.int{C.int(ourVol.dev[0]), C.int(ourVol.dev[1])}
+	p, free := give(dir)
+	defer free()
+	var size C.longlong
+	var files, n C.int
+	var dirs *C.char
+	switch e := C.mac_look(p, &devs[0], &size, &files, &dirs, &n); syscall.Errno(e) {
+	case 0:
+	case syscall.ENOENT, syscall.ENOTDIR, syscall.ELOOP:
+		return l, errGone
+	default:
+		if e < 0 { // 接在这里的是别的盘
+			return
+		}
+		return l, syscall.Errno(e)
+	}
+	l.Size, l.Files = int64(size), int(files)
+	if dirs != nil {
+		b := C.GoBytes(unsafe.Pointer(dirs), n)
+		C.free(unsafe.Pointer(dirs))
+		for len(b) >= 6 {
+			k := 6 + int(binary.LittleEndian.Uint16(b[4:]))
+			l.Dirs = append(l.Dirs, Sub{string(b[6:k]), binary.LittleEndian.Uint32(b)})
+			b = b[k:]
+		}
+	}
+	return
+}
+
+// 平时让别的程序先用硬盘；你正等着看结果的时候不让
+func quiet(on bool) {
+	n := C.int(0)
+	if on {
+		n = 1
+	}
+	C.mac_quiet(n)
 }
 
 func diskSpace() (free, total int64, err error) {

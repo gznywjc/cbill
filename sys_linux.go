@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -163,6 +164,56 @@ func memUse() int64 {
 	return (rss - shared) * int64(os.Getpagesize())
 }
 
+// ---------- 看一个文件夹 ----------
+
+// 只看名字、大小，不打开文件
+func readDir(dir string) (Look, error) {
+	if skipDir(dir) {
+		return Look{}, nil
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+			return Look{}, errGone
+		}
+		return Look{}, err
+	}
+	defer f.Close()
+	var st syscall.Stat_t
+	if syscall.Fstat(int(f.Fd()), &st) != nil || !ourDisk(uint64(st.Dev)) { // 接在这里的是别的盘
+		return Look{}, nil
+	}
+	var l Look
+	for {
+		names, err := f.ReadDir(1024)
+		for _, e := range names {
+			if e.IsDir() {
+				s := Sub{Name: e.Name()}
+				if fi, err := e.Info(); err == nil {
+					if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+						s.ID = uint32(st.Ino) ^ uint32(st.Ino>>32)
+					}
+				}
+				l.Dirs = append(l.Dirs, s)
+				continue
+			}
+			l.Files++
+			if e.Type()&(os.ModeSymlink|os.ModeDevice|os.ModeSocket|os.ModeNamedPipe) != 0 {
+				continue
+			}
+			if fi, err := e.Info(); err == nil {
+				l.Size += sizeOnDisk(fi)
+			}
+		}
+		if err == io.EOF {
+			return l, nil
+		}
+		if err != nil {
+			return Look{}, err
+		}
+	}
+}
+
 // 能看的地方都看得到，没有要用户单独允许的
 func allowed() bool { return true }
 
@@ -283,3 +334,5 @@ func notify(title, text string, click func()) {
 		exec.Command("notify-send", args...).Run()
 	}
 }
+
+func quiet(bool) {} // 用的是普通优先级，平时一天也看不了多少
