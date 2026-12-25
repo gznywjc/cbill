@@ -5,6 +5,11 @@
 
 **C Drive Ledger** (C盘账本) is a free, open-source, ad-free Windows tool that shows what is filling up drive C and lets you clean it up in the same place. If your C drive is full, or space keeps disappearing, it tells you which app wrote the data and whether it is safe to delete.
 
+**Download** (Windows 10 / 11, then double-click it)
+
+- [GitHub Releases](https://github.com/gznywjc/cbill/releases): get `cbill.exe`
+- [Lanzou cloud drive](https://wwath.lanzout.com/b01jtphd3e), password `8tbi`. Use this in mainland China if GitHub is slow
+
 ![Overview: all of drive C as a map of colored blocks](docs/en/overview.png)
 
 - **Records as it happens.** Normally it's just a tray icon using ten to twenty MB of memory. No repeated scans, no snapshots, and changes made while the PC was off are picked up too.
@@ -33,7 +38,7 @@ Download `cbill.exe` from [Releases](https://github.com/gznywjc/cbill/releases) 
 
 To keep it around, choose "Install and start with Windows": it goes into `C:\Program Files\CBill` with Start menu and desktop icons, and you can delete the downloaded file. It also runs fine without installing.
 
-> The program isn't code-signed yet, so Windows may stop it the first time: choose "More info", then "Run anyway". If you'd rather not, build it yourself or compare the SHA-256 on the release page.
+> The program isn't code-signed yet, so Windows may stop it the first time: choose "More info", then "Run anyway". If you'd rather not, build it yourself or download it from GitHub Releases and compare the SHA-256 shown there.
 
 - The language follows Windows. Switch between English and Chinese under Settings
 - Left-click the tray icon to open the window. Closing the window doesn't stop recording
