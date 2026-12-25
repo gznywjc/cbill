@@ -23,7 +23,7 @@ defaults write -g AppleLanguages -array "$3"
 open "$app"; sleep 100
 shot() { # 截图缩小了写进日志，方便远程看
 	t 20 screencapture -x -t png "$out/$1.png" || return
-	sips -s format jpeg -s formatOptions 65 -Z 1500 "$out/$1.png" --out "$out/$1.jpg" >/dev/null
+	sips -s format jpeg -s formatOptions 78 -Z 1920 "$out/$1.png" --out "$out/$1.jpg" >/dev/null
 	echo "<<<$1"; base64 -b 4000 -i "$out/$1.jpg"; echo ">>>"
 }
 shot 1-首次
