@@ -91,8 +91,9 @@ type State struct {
 	Home   string      `json:"home"`
 	Ver    string      `json:"ver"`
 	Error  string      `json:"error,omitempty"`
-	Shut   bool        `json:"shut,omitempty"` // Mac：还没允许看整个硬盘，有些地方没算进来
-	Part   string      `json:"part,omitempty"` // Linux：没拿到权限，只看得到一部分变化。写的是原因
+	Shut   bool        `json:"shut,omitempty"`  // Mac：还没允许看整个硬盘，有些地方没算进来
+	Part   string      `json:"part,omitempty"`  // Linux：没拿到权限，只看得到一部分变化。写的是原因
+	Stuck  bool        `json:"stuck,omitempty"` // 而且允许了也没用
 }
 
 type LiveEvent struct {

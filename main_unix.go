@@ -25,6 +25,7 @@ import (
 const (
 	version = "0.12.0"
 	minLive = 5 << 20
+	partOld = "这个 Linux 版本太旧，只看得到你自己文件夹里的变化，说不出是哪个程序写的。" // 再允许也没用
 )
 
 // 系统说哪个文件夹有变化
@@ -672,7 +673,7 @@ func (a *App) self() Self {
 
 func (a *App) State(days int) State {
 	now := time.Now()
-	s := State{Phase: "scan", Files: int(a.seen.Load()), Now: now.Unix(), Auto: autoOn(), Ver: version, Look: a.style.Load().(string), Lang: langNow(), Shut: a.shut.Load(), Part: tr(a.part.Load().(string))}
+	s := State{Phase: "scan", Files: int(a.seen.Load()), Now: now.Unix(), Auto: autoOn(), Ver: version, Look: a.style.Load().(string), Lang: langNow(), Shut: a.shut.Load(), Part: tr(a.part.Load().(string)), Stuck: a.part.Load() == partOld}
 	s.Free, s.Total, _ = diskSpace()
 	if e, ok := a.fail.Load().(string); ok {
 		s.Error = e

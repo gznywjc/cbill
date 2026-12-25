@@ -12,6 +12,8 @@ func init() {
 		"系统没有让我们看文件夹的变化，只能每次打开时重新数一遍。":             "The system isn't reporting folder changes, so everything is counted again each time it opens.",
 		"在打开的那一页里，把“硬盘账本”打开。macOS 可能会说要重新打开它，照做就行": "On the page that opened, turn on Disk Ledger. If macOS asks to reopen it, go ahead.",
 		"/usr/local 普通程序也能改，把帮手放在那里不安全":            "Ordinary programs can change /usr/local on this computer, so it isn't safe to put the helper there",
+		"这个 Linux 版本太旧，只看得到你自己文件夹里的变化，说不出是哪个程序写的。": "This version of Linux is too old: only changes in your own folders are visible, without knowing which program made them.",
+		"这台电脑上没有 pkexec，弹不出密码框。装上它再试":              "This computer doesn't have pkexec, so it can't ask for a password. Install it and try again.", "这里没有桌面，窗口开不了。账还在后台记着。": "There is no desktop here, so the window can't open. Recording goes on in the background.",
 		"没有允许，还是只看一部分": "Not allowed, so it still sees only part of the disk", "没弄成：": "That didn't work: ", "这个 Linux 版本太旧，只能看一部分": "This Linux version is too old to show everything",
 		"读不了硬盘上的文件。": "Can't read the files on this disk.", "存档损坏": "The saved record is damaged", "归类方法变了，要重新数": "The way things are grouped has changed; counting again", "没有权限": "No permission",
 		"钥匙串打不开，密钥没有存": "Couldn't open the keychain, so the key was not saved", "钥匙串里没有找到钥匙，请重新填一次密钥": "The key is missing from the keychain. Please enter your API key again.",

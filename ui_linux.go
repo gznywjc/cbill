@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -52,6 +53,8 @@ func uiOpen(u string, closed func()) {
 		}
 	}
 	if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+		fmt.Fprintln(os.Stderr, tr("这里没有桌面，窗口开不了。账还在后台记着。"))
+		closed()
 		return
 	}
 	me, err := os.Executable()

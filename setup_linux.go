@@ -63,7 +63,7 @@ func takeAway(at string) error {
 	if byPackage() {
 		return asRoot("apt-get", "remove", "-y", "cbill")
 	}
-	if e := helperExe(); e == helperPath { // 管理员那边放过帮手的，一起拿走
+	if _, err := os.Stat(helperPath); err == nil { // 管理员那边放过帮手的，一起拿走
 		if err := asRoot("rm", "-f", helperPath, policyPath); err != nil {
 			return err
 		}

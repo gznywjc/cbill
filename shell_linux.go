@@ -440,6 +440,9 @@ func asRoot(args ...string) error {
 	if errors.As(err, &x) && (x.ExitCode() == 126 || x.ExitCode() == 127) {
 		return errors.New(tr("没有输入密码，没有动"))
 	}
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New(tr("这台电脑上没有 pkexec，弹不出密码框。装上它再试"))
+	}
 	return err
 }
 

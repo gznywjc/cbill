@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,7 +60,9 @@ func dataDir() string {
 type mount struct {
 	dev          uint64
 	at, fs, from string
-	bind         bool // 同一处地方又挂了一次，数过了就不再数
+	root         string   // 挂上来的是那个分区里的哪个文件夹。多半是“/”，btrfs 上是子卷
+	bind         bool     // 同一处地方又挂了一次，数过了就不再数
+	hide         []string // 这里面的这几处，在别的位置已经数过了
 }
 
 func devNo(s string) uint64 {
@@ -69,8 +72,25 @@ func devNo(s string) uint64 {
 	return x&0xfff<<8 | x&^0xfff<<32 | y&0xff | y&^0xff<<12
 }
 
+func inDir(p, dir string) bool { return p == dir || dir == "/" || strings.HasPrefix(p, dir+"/") }
+
+// p 是 from 里的，换成在 to 里的位置
+func moveTo(p, from, to string) string {
+	if from != "/" {
+		p = strings.TrimPrefix(p, from)
+	}
+	if p = strings.TrimPrefix(p, "/"); p == "" {
+		return to
+	}
+	return under(to, p)
+}
+
+// 挂载表里属于“这块硬盘”的：系统所在的分区，和你的文件所在的分区。
+// 一个分区常常挂好几处：btrfs 把 / 和 /home 做成两个子卷；Deepin、统信把 /home 指到 /data/home。
+// 同一处只数一遍，先认你平时看到的位置
 func readMounts(text, home string) (ours []mount) {
 	var all []mount
+	plain := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`)
 	for _, l := range strings.Split(text, "\n") {
 		f := strings.Fields(l)
 		i := 6
@@ -80,27 +100,46 @@ func readMounts(text, home string) (ours []mount) {
 		if i+2 >= len(f) {
 			continue
 		}
-		at := strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(f[4])
-		all = append(all, mount{dev: devNo(f[2]), at: at, fs: f[i+1], from: f[i+2]})
+		at := plain.Replace(f[4])
+		all = slices.DeleteFunc(all, func(x mount) bool { return x.at == at }) // 后挂上去的盖住先挂的
+		all = append(all, mount{dev: devNo(f[2]), root: plain.Replace(f[3]), at: at, fs: f[i+1], from: f[i+2]})
 	}
-	on := func(p string) (m mount) {
-		for _, x := range all { // 后挂上去的盖住先挂的
-			if (p == x.at || x.at == "/" || strings.HasPrefix(p, x.at+"/")) && len(x.at) >= len(m.at) {
-				m = x
-			}
+	root, mine := mountOf(all, "/"), mountOf(all, home)
+	rank := func(m mount) int {
+		switch m.at {
+		case mine.at:
+			return 0
+		case root.at:
+			return 1
 		}
-		return
+		return 1 + len(m.at)
 	}
-	root, mine := on("/"), on(home)
-	seen := map[uint64]bool{}
-	sort.SliceStable(all, func(i, j int) bool { return len(all[i].at) < len(all[j].at) })
+	sort.SliceStable(all, func(i, j int) bool { return rank(all[i]) < rank(all[j]) })
+	seen := map[uint64][]string{}
 	for _, x := range all {
 		if x.dev != root.dev && x.dev != mine.dev && (x.from != root.from || !strings.HasPrefix(x.from, "/")) && (x.from != mine.from || !strings.HasPrefix(x.from, "/")) {
 			continue
 		}
-		x.bind = seen[x.dev]
-		seen[x.dev] = true
+		for _, r := range seen[x.dev] {
+			if inDir(x.root, r) {
+				x.bind = true
+			} else if inDir(r, x.root) {
+				x.hide = append(x.hide, moveTo(r, x.root, x.at))
+			}
+		}
+		if !x.bind {
+			seen[x.dev] = append(seen[x.dev], x.root)
+		}
 		ours = append(ours, x)
+	}
+	return
+}
+
+func mountOf(l []mount, p string) (m mount) {
+	for _, x := range l {
+		if inDir(p, x.at) && len(x.at) >= len(m.at) {
+			m = x
+		}
 	}
 	return
 }
@@ -117,10 +156,20 @@ func diskInit() {
 	ourVol.dev, ourVol.skip = map[uint64]bool{}, map[string]bool{"/proc": true, "/sys": true, "/dev": true, "/run": true}
 	src := map[string]bool{}
 	for _, m := range readMounts(string(b), homeDir()) {
-		ourVol.dev[m.dev] = true
 		if m.bind {
 			ourVol.skip[m.at] = true
-		} else if !src[m.from] {
+			continue
+		}
+		for _, p := range m.hide {
+			ourVol.skip[p] = true
+		}
+		var st syscall.Stat_t
+		if syscall.Stat(m.at, &st) == nil { // 问文件夹自己：btrfs 的每个子卷各有各的编号，和挂载表里写的不一样
+			ourVol.dev[uint64(st.Dev)] = true
+		} else {
+			ourVol.dev[m.dev] = true
+		}
+		if !src[m.from] {
 			src[m.from] = true
 			ourVol.at = append(ourVol.at, m.at)
 		}
@@ -342,8 +391,9 @@ func notify(title, text string, click func()) {
 			return
 		}
 	}
-	if err != nil {
-		exec.Command("notify-send", args...).Run()
+	if err != nil && exec.Command("notify-send", args...).Run() != nil { // 没装 notify-send 的，直接跟桌面说
+		ask(5*time.Second, "gdbus", "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
+			"--method", "org.freedesktop.Notifications.Notify", tr("C 盘账本"), "0", "cbill", title, text, "[]", "{}", "8000")
 	}
 }
 
