@@ -72,7 +72,8 @@ func (t *Tree) addName(s string) uint32 {
 
 func (t *Tree) name(i int32) string {
 	o := t.n[i].name
-	return string(t.names[o+2 : o+2+uint32(t.names[o])|uint32(t.names[o+1])<<8])
+	l := uint32(t.names[o]) | uint32(t.names[o+1])<<8 // Mac 上的长名字会超过 255 个字节
+	return string(t.names[o+2 : o+2+l])
 }
 
 func (t *Tree) is(i int32, s string) bool {
@@ -256,6 +257,13 @@ func (t *Tree) match(i int32, dir string, l Look, err error) (fresh []int32) {
 	return fresh
 }
 
+// 里面的都不单独记了，只留它自己
+func (t *Tree) bare(i int32, dir string) {
+	for k := t.n[i].kid; k >= 0; k = t.n[i].kid {
+		t.drop(k, under(dir, t.name(k)))
+	}
+}
+
 // 整个文件夹没了：里面的全部减掉，格子空出来
 func (t *Tree) drop(i int32, dir string) {
 	if i == 0 {
@@ -301,6 +309,9 @@ func (t *Tree) Check(dir string) {
 		return
 	}
 	for _, k := range t.match(i, dir, l, err) {
+		if t.halt { // 数上一个的时候存盘退出了，手上这几个号也作废了
+			return
+		}
 		p := under(dir, t.name(k))
 		t.Count(p, min(4, runtime.NumCPU()), nil, nil)
 		if t.fresh != nil {
@@ -409,7 +420,7 @@ func SaveTree(path string, t *Tree, totals map[string]int64, b *Bill, mark strin
 	}
 	err = w.Flush()
 	binary.Write(z, le, h.Sum32())
-	if err = errors.Join(err, z.Close(), f.Close()); err != nil {
+	if err = errors.Join(err, z.Close(), f.Sync(), f.Close()); err != nil { // 真写到硬盘上了才换掉旧的，不然断电会两头空
 		os.Remove(path + ".new")
 		return err
 	}

@@ -70,17 +70,17 @@ func (s *unixSetup) Remove(keep bool) error {
 	if !st.Installed {
 		return errors.New(tr("还没有安装"))
 	}
-	setAuto(false, "")
-	if err := takeAway(homePath()); err != nil {
+	if err := takeAway(homePath()); err != nil { // 没输密码就算没卸，开机启动也先留着
 		return err
 	}
+	setAuto(false, "")
 	go func() {
 		time.Sleep(700 * time.Millisecond)
 		s.a.quit.Do(func() {
-			if keep {
-				s.a.do(func() { s.a.store() })
-			}
 			os.Remove(sockPath())
+			if keep {
+				s.a.save()
+			}
 			if !keep {
 				forgetKey()
 				if d := dataDir(); strings.EqualFold(filepath.Base(d), "cbill") {

@@ -22,11 +22,15 @@ func expand(p string) string {
 }
 
 // 带 * 的那一层，逐个看实际有哪些文件夹
-func spread(p string) []string {
-	i := strings.IndexByte(p, '*')
+func spread(p string) []string { return spreadFrom(p, 0) }
+
+// 前 at 个字是已经认准的真名字：名字里自己就带 * 的，不能再当成“随便什么”
+func spreadFrom(p string, at int) []string {
+	i := strings.IndexByte(p[at:], '*')
 	if i < 0 {
 		return []string{p}
 	}
+	i += at
 	from, to := strings.LastIndexByte(p[:i], '/'), strings.IndexByte(p[i:], '/')
 	if to < 0 {
 		to = len(p) - i
@@ -38,7 +42,7 @@ func spread(p string) []string {
 	var out []string
 	for _, d := range l {
 		if d.IsDir() && wild(p[from+1:i+to], d.Name()) {
-			out = append(out, spread(p[:from+1]+d.Name()+p[i+to:])...)
+			out = append(out, spreadFrom(p[:from+1]+d.Name()+p[i+to:], from+1+len(d.Name()))...)
 		}
 	}
 	return out
@@ -54,7 +58,7 @@ func safeRoot(p string) bool {
 	}
 	st, ok := fi.Sys().(*syscall.Stat_t)
 	real, err := filepath.EvalSymlinks(p)
-	return ok && ourDisk(uint64(st.Dev)) && int(st.Uid) == os.Getuid() && err == nil && real == p
+	return ok && ourDisk(uint64(st.Dev)) && int(st.Uid) == os.Getuid() && err == nil && real == p && !holdsMount(p)
 }
 
 func rootsOf(r CleanRule) (out []string) {

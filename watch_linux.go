@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -88,13 +89,13 @@ func watchHelper() {
 		os.Exit(1)
 	}
 	go func() { // 主程序问的只有一件事：这个打不开的文件夹一共多大。它走了，跟着走
-		r := bufio.NewReader(os.Stdin)
+		r := bufio.NewReaderSize(os.Stdin, 8<<10)
 		for {
-			p, err := r.ReadString(0)
-			if err != nil {
+			b, err := r.ReadSlice(0)
+			if err != nil { // 比最长的位置还长的，也不是主程序在问
 				os.Exit(0)
 			}
-			p = strings.TrimSuffix(p, "\x00")
+			p := string(b[:len(b)-1])
 			n := e.weigh(p)
 			e.mu.Lock()
 			e.out.WriteString("=" + strconv.FormatInt(n, 10) + "\x00" + p + "\x00")
@@ -152,6 +153,8 @@ func markFS(fan int, mask uint64, p *byte) syscall.Errno {
 
 func (e *eyes) listen() {
 	b := make([]byte, 64<<10)
+	stuck := time.AfterFunc(time.Hour, func() { os.Exit(1) }) // 说的话一直没人收，系统替我们攒着的会越来越多，不能占着内存不走
+	stuck.Stop()
 	for {
 		n, err := syscall.Read(e.fan, b)
 		if err == syscall.EINTR {
@@ -161,6 +164,7 @@ func (e *eyes) listen() {
 			os.Exit(1)
 		}
 		now := time.Now()
+		stuck.Reset(time.Minute)
 		for p := b[:n]; len(p) >= 24; {
 			size := int(binary.NativeEndian.Uint32(p))
 			if size < 24 || size > len(p) {
@@ -180,6 +184,7 @@ func (e *eyes) listen() {
 		if err != nil {
 			os.Exit(0)
 		}
+		stuck.Stop()
 		if len(e.seen) > 4096 {
 			clear(e.seen)
 		}
@@ -239,14 +244,17 @@ func (e *eyes) tell(dir string, pid int32, now time.Time) {
 		return
 	}
 	e.last[dir] = said{w.name, now}
-	for dir != "/" && !e.sees(dir, now) { // 你看不到的，只说最外面那一层
-		up := filepath.Dir(dir)
-		if e.sees(up, now) {
-			break
+	e.say(w.name, e.shown(dir, now), false)
+}
+
+// 从最外面往里走，到第一个你打不开的为止。再往里的就算碰巧打得开，名字你本来也看不到，不说
+func (e *eyes) shown(dir string, now time.Time) string {
+	for i := 1; i < len(dir); i++ {
+		if dir[i] == '/' && !e.sees(dir[:i], now) {
+			return dir[:i]
 		}
-		dir = up
 	}
-	e.say(w.name, dir, false)
+	return dir
 }
 
 func (e *eyes) sees(dir string, now time.Time) bool {
@@ -256,26 +264,6 @@ func (e *eyes) sees(dir string, now time.Time) bool {
 		e.seen[dir] = v
 	}
 	return v.ok
-}
-
-// 整个文件夹占多大。不出这个分区，也不跟着链接走
-func (e *eyes) weigh(dir string) (n int64) {
-	if !strings.HasPrefix(dir, "/") {
-		return 0
-	}
-	for line := []string{dir}; len(line) > 0; {
-		d := line[len(line)-1]
-		line = line[:len(line)-1]
-		l, err := readDir(d)
-		if err != nil {
-			continue
-		}
-		n += l.Size
-		for _, s := range l.Dirs {
-			line = append(line, under(d, s.Name))
-		}
-	}
-	return
 }
 
 func (e *eyes) say(who, dir string, deep bool) {
@@ -292,35 +280,6 @@ func (e *eyes) say(who, dir string, deep bool) {
 	e.out.WriteByte(0)
 }
 
-// 换成你的身份打开一次试试。打不开的，说明你本来就看不到，不说
-func (e *eyes) canSee(dir string) bool {
-	if e.uid == 0 {
-		return true
-	}
-	done := make(chan bool)
-	go func() {
-		runtime.LockOSThread() // 不解锁：这个线程换过身份，用完就扔
-		gid := uint32(e.uid)
-		if len(e.gids) > 0 {
-			gid = e.gids[0]
-			syscall.RawSyscall(syscall.SYS_SETGROUPS, uintptr(len(e.gids)), uintptr(unsafe.Pointer(&e.gids[0])), 0)
-		} else {
-			syscall.RawSyscall(syscall.SYS_SETGROUPS, 0, 0, 0)
-		}
-		syscall.RawSyscall(syscall.SYS_SETRESGID, uintptr(gid), uintptr(gid), uintptr(gid))
-		if _, _, no := syscall.RawSyscall(syscall.SYS_SETRESUID, uintptr(e.uid), uintptr(e.uid), uintptr(e.uid)); no != 0 {
-			done <- false
-			return
-		}
-		fd, err := syscall.Open(dir, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC|syscall.O_NONBLOCK, 0)
-		if err == nil {
-			syscall.Close(fd)
-		}
-		done <- err == nil
-	}()
-	return <-done
-}
-
 func passwd(uid int) (name, home string, gid int) {
 	b, _ := os.ReadFile("/etc/passwd")
 	for _, l := range strings.Split(string(b), "\n") {
@@ -329,7 +288,7 @@ func passwd(uid int) (name, home string, gid int) {
 			return f[0], f[5], gid
 		}
 	}
-	return "", "", uid
+	return "", "", 65534 // 公司统一管的账号，这里没登记。不知道属于哪个组，就当哪个组都不是
 }
 
 func homeOf(uid int) string {
@@ -373,8 +332,13 @@ var ears struct {
 
 const partWhy = "现在只看得到你自己文件夹里的变化，也说不出是哪个程序写的。允许一次，就能看全。"
 
+// 要登记过的那一个：没登记的，pkexec 每次都要问密码，不在这里弹
 func helperExe() string {
+	b, _ := os.ReadFile(policyPath)
 	for _, p := range []string{helperPath, helperDeb} {
+		if !strings.Contains(string(b), ">"+p+"<") {
+			continue
+		}
 		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Sys().(*syscall.Stat_t).Uid == 0 && fi.Mode().Perm()&0o022 == 0 {
 			return p
 		}
@@ -390,15 +354,17 @@ func startWatch(out chan<- change) string {
 		ears.stop()
 		ears.stop = nil
 	}
+	if ears.ino != nil { // 每个文件夹都占着系统的名额，别的软件也要用
+		ears.ino.f.Close()
+		ears.ino = nil
+	}
 	var c *exec.Cmd
 	switch {
 	case os.Getuid() == 0:
 		me, _ := os.Executable()
 		c = exec.Command(me, "-watch")
 	case helperExe() != "":
-		if _, err := os.Stat(policyPath); err == nil { // 没有登记过的话，pkexec 每次都要问密码，不在这里弹
-			c = exec.Command("pkexec", helperExe(), "-watch")
-		}
+		c = exec.Command(cmp.Or(sysTool("pkexec"), "pkexec"), helperExe(), "-watch")
 	}
 	if c != nil && listenTo(c, out) {
 		ears.ino = nil
@@ -478,7 +444,7 @@ func askSize(dir string) bool {
 
 type inot struct {
 	mu  sync.Mutex
-	fd  int
+	f   *os.File // 用它来读，关掉的时候，等在那里的才醒得过来
 	dir map[int32]string
 	has map[string]bool
 	max int
@@ -488,11 +454,11 @@ type inot struct {
 const inotMask = 0x2 | 0x8 | 0x40 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800 | 0x01000000 | 0x02000000
 
 func newInot(out chan<- change) *inot {
-	fd, err := syscall.InotifyInit1(syscall.IN_CLOEXEC)
+	fd, err := syscall.InotifyInit1(syscall.IN_CLOEXEC | syscall.IN_NONBLOCK)
 	if err != nil {
 		return nil
 	}
-	w := &inot{fd: fd, dir: map[int32]string{}, has: map[string]bool{}, max: 8000, out: out}
+	w := &inot{f: os.NewFile(uintptr(fd), "inotify"), dir: map[int32]string{}, has: map[string]bool{}, max: 8000, out: out}
 	if b, err := os.ReadFile("/proc/sys/fs/inotify/max_user_watches"); err == nil {
 		if n, _ := strconv.Atoi(strings.TrimSpace(string(b))); n > 0 {
 			w.max = min(n/2, 30000) // 每个要占内核 1 KB 左右，而且别的软件也要用
@@ -505,10 +471,7 @@ func newInot(out chan<- change) *inot {
 func (w *inot) listen() {
 	b := make([]byte, 64<<10)
 	for {
-		n, err := syscall.Read(w.fd, b)
-		if err == syscall.EINTR {
-			continue
-		}
+		n, err := w.f.Read(b)
 		if err != nil || n <= 0 {
 			return
 		}
@@ -542,9 +505,19 @@ func (w *inot) watch(dir string) bool {
 	if w.has[dir] || len(w.has) >= w.max {
 		return len(w.has) < w.max
 	}
-	wd, err := syscall.InotifyAddWatch(w.fd, dir, inotMask)
+	c, err := w.f.SyscallConn() // 关掉以后，原来的号码可能已经给了别的文件，要经它的手才不会弄错
+	if err != nil {
+		return false
+	}
+	wd := 0
+	if e := c.Control(func(fd uintptr) { wd, err = syscall.InotifyAddWatch(int(fd), dir, inotMask) }); e != nil {
+		return false
+	}
 	if err != nil {
 		return err != syscall.ENOSPC
+	}
+	if was := w.dir[int32(wd)]; was != dir { // 改过名的还是原来那个编号。旧名字以后可能又有人用
+		delete(w.has, was)
 	}
 	w.dir[int32(wd)], w.has[dir] = dir, true
 	return true
@@ -611,13 +584,13 @@ func askAccess() error {
 	if err != nil {
 		return err
 	}
-	out, err := exec.Command("pkexec", me, "-allow").CombinedOutput()
+	out, err := exec.Command(cmp.Or(sysTool("pkexec"), "pkexec"), me, "-allow").CombinedOutput()
 	if err != nil {
 		var x *exec.ExitError
 		if errors.As(err, &x) && (x.ExitCode() == 126 || x.ExitCode() == 127) {
 			return errors.New(tr("没有允许，还是只看一部分"))
 		}
-		return errors.New(tr("没弄成：") + lastLine(string(out)+err.Error()))
+		return errors.New(tr("没弄成：") + tr(lastLine(cmp.Or(strings.TrimSpace(string(out)), err.Error()))))
 	}
 	ears.mu.Lock()
 	ch := ears.out
@@ -634,21 +607,38 @@ func askAccess() error {
 
 // 以管理员身份运行一次：把自己放到只有管理员能改的地方，并登记“这个用户坐在电脑前时可以直接启动它”
 func allowHelper() error {
-	me, err := os.Executable()
+	b, err := os.ReadFile("/proc/self/exe") // 正在跑的这一份。照着位置去读的话，输密码的时候可能已经被人换掉了
 	if err != nil {
 		return err
 	}
-	b, err := os.ReadFile(me)
-	if err != nil {
-		return err
-	}
+	syscall.Umask(0o022)
 	if err := os.MkdirAll(filepath.Dir(helperPath), 0o755); err != nil {
 		return err
+	}
+	if !onlyRoot(filepath.Dir(helperPath)) {
+		return errors.New("/usr/local 普通程序也能改，把帮手放在那里不安全")
 	}
 	if err := putFile(helperPath, b, 0o755); err != nil {
 		return err
 	}
 	return putFile(policyPath, []byte(policyText(helperPath)), 0o644)
+}
+
+// 从这里往外，每一层都只有管理员能改。有人照网上的教程把 /usr/local 整个改成自己的，那样谁都能把帮手换掉
+func onlyRoot(dir string) bool {
+	for ; ; dir = filepath.Dir(dir) {
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			return false
+		}
+		st, ok := fi.Sys().(*syscall.Stat_t)
+		if !ok || !fi.IsDir() || st.Uid != 0 || fi.Mode().Perm()&0o002 != 0 || fi.Mode().Perm()&0o020 != 0 && st.Gid >= 1000 {
+			return false
+		}
+		if dir == "/" {
+			return true
+		}
+	}
 }
 
 func putFile(p string, b []byte, mode os.FileMode) error {

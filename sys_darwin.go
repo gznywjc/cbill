@@ -90,6 +90,31 @@ func ourDisk(dev uint64) bool {
 	return dev == ourVol.dev[0] || dev == ourVol.dev[1]
 }
 
+// 现在接着的所有磁盘和网盘，各在哪。随时会变，每次都重新看
+var mountPoints = func() (out []string) {
+	n, err := syscall.Getfsstat(nil, 2) // MNT_NOWAIT：不去等没反应的网盘
+	if err != nil {
+		return
+	}
+	l := make([]syscall.Statfs_t, n+8)
+	if n, err = syscall.Getfsstat(l, 2); err != nil {
+		return
+	}
+	for i := range l[:min(n, len(l))] {
+		var b []byte
+		for _, c := range l[i].Mntonname {
+			if c == 0 {
+				break
+			}
+			b = append(b, byte(c))
+		}
+		if p := strings.TrimPrefix(string(b), "/System/Volumes/Data"); strings.HasPrefix(p, "/") {
+			out = append(out, p)
+		}
+	}
+	return
+}
+
 func skipDir(p string) bool {
 	switch p {
 	case "/System/Volumes", "/Volumes", "/dev", "/net", "/home", "/.vol", "/.Trashes", "/.Spotlight-V100", "/.fseventsd":
@@ -231,7 +256,8 @@ func boxKey(make bool) (cipher.AEAD, error) {
 			rand.Read(k)
 			c := exec.Command("/usr/bin/security", "-i") // 从标准输入说，不在命令行里露出来
 			c.Stdin = strings.NewReader("add-generic-password -U -a cbill -s " + keyName + " -l \"Disk Ledger\" -w " + hex.EncodeToString(k) + "\n")
-			if c.Run() != nil {
+			c.Run() // 它里面那句没成，这里也可能报成功，所以再读一遍，读出来一样才算存住了
+			if o, _ := ask(10*time.Second, "/usr/bin/security", "find-generic-password", "-a", "cbill", "-s", keyName, "-w"); strings.TrimSpace(o) != hex.EncodeToString(k) {
 				return nil, errors.New(tr("钥匙串打不开，密钥没有存"))
 			}
 		}

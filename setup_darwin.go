@@ -54,6 +54,9 @@ func exeIn(app string) string {
 }
 
 func placeSelf(me, at string) error {
+	if i, _ := appAt(at); there(at) && i.ID != keyName { // 这个名字很普通，别的软件也可能叫它
+		return errors.New(tr("“应用程序”里已经有一个同名的别的软件，没有动它"))
+	}
 	os.MkdirAll(filepath.Dir(at), 0o755)
 	tmp := at + ".new"
 	os.RemoveAll(tmp)
@@ -71,7 +74,13 @@ func placeSelf(me, at string) error {
 }
 
 func takeAway(at string) error {
+	if i, _ := appAt(at); i.ID != keyName {
+		return errors.New(tr("“应用程序”里已经有一个同名的别的软件，没有动它"))
+	}
 	_, err := trash(at)
+	if errors.Is(err, os.ErrPermission) {
+		return errors.New(tr("没有权限动它"))
+	}
 	return err
 }
 

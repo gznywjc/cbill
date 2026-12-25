@@ -125,18 +125,22 @@ func (s *unixShell) Restore(m Moved) error {
 
 const macOwn = "macOS 自带的，不能卸载"
 
+func appAt(p string) (i struct {
+	ID, Name, Ver string
+	Used          int64
+}, ok bool) {
+	c, free := give(p)
+	defer free()
+	ok = json.Unmarshal([]byte(take(C.mac_app(c))), &i) == nil
+	return
+}
+
 func (s *unixShell) Apps() []Soft {
 	var out []Soft
 	seen := map[string]bool{}
 	add := func(p string) {
-		c, free := give(p)
-		var i struct {
-			ID, Name, Ver string
-			Used          int64
-		}
-		err := json.Unmarshal([]byte(take(C.mac_app(c))), &i)
-		free()
-		if err != nil || i.Name == "" || i.ID == keyName || seen[p] {
+		i, ok := appAt(p)
+		if !ok || i.Name == "" || i.ID == keyName || seen[p] {
 			return
 		}
 		seen[p] = true
@@ -228,8 +232,8 @@ func toolClean(r CleanRule) (c CleanResult) {
 		return
 	}
 	d := homeDirOnce() + "/.Trash"
-	touch(d)
 	if hidden(d) {
+		touch(d)
 		free, _, _ := diskSpace()
 		if _, err := ask(10*time.Minute, "/usr/bin/osascript", "-e", `tell application "Finder" to if (count items of trash) > 0 then empty trash`); err != nil {
 			c.Note = tr("要在弹出来的窗口里允许控制访达，才能替你清空废纸篓")
@@ -239,19 +243,5 @@ func toolClean(r CleanRule) (c CleanResult) {
 		c.Freed = max(0, now-free)
 		return
 	}
-	l, _ := os.ReadDir(d)
-	for _, e := range l {
-		if e.Name() == ".DS_Store" {
-			continue
-		}
-		p := under(d, e.Name())
-		n, _ := treeSize(p)
-		if os.RemoveAll(p) == nil {
-			c.Freed += n
-			c.Files++
-		} else {
-			c.Skipped++
-		}
-	}
-	return
+	return emptyDir(d, func(n string) bool { return n == ".DS_Store" })
 }
