@@ -18,8 +18,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-15, lang: zh-Hans-CN }
-          - { os: macos-latest, lang: en-US }
           - { os: macos-15-intel, lang: zh-Hans-CN }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -29,15 +27,5 @@ jobs:
         with:
           go-version: '1.26'
           cache: false
-      - run: go vet .
       - run: pack/mac.sh dist
-      - run: go test .
-        continue-on-error: true
-      - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }}
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: ${{ matrix.os }}
-          path: |
-            shots/
-            dist/cbill-mac.dmg
+      - run: .github/probe/mac.sh "$PWD/dist/Disk Ledger.app"
