@@ -62,6 +62,7 @@ type App struct {
 	cpuV    [2]time.Duration
 	who     string // 正在看的这个文件夹，是谁动的
 	last    map[string]string
+	askAt   time.Time
 	spent   map[string]time.Duration
 	part    atomic.Value // 为什么只看得到一部分
 	shut    atomic.Bool
@@ -347,10 +348,11 @@ func (a *App) book(bucket string, delta int64, dir string) {
 		who = whoSelf
 	case dir == dataDir():
 		who = "C 盘账本"
-	case who == "" && a.eng.counted && !a.eng.offline && abs(delta) >= 1<<20:
+	case who == "" && a.eng.counted && !a.eng.offline && (abs(delta) >= 1<<20 && time.Now().After(a.askAt) || abs(delta) >= 100<<20):
 		t := time.Now()
 		who = holderOf(dir)
 		a.took("问是谁开着", time.Since(t))
+		a.askAt = time.Now().Add(50 * time.Since(t)) // 要把每个程序都问一遍，不便宜，最多花百分之二的时间在这上面
 	}
 	if who == "" { // 看不到是谁，就看这是谁的地方
 		who = whoUnknown
@@ -392,9 +394,11 @@ func (a *App) run() {
 		a.ready.Store(true)
 		workers, rest = 2, func() { time.Sleep(100 * time.Microsecond) }
 	}
-	quiet(resume)
+	if resume {
+		t.calm = calm
+	}
 	t.Count("/", workers, &a.seen, rest)
-	quiet(true)
+	t.calm = nil
 	if t.Dirs() < 10 {
 		a.fail.Store(tr("读不了硬盘上的文件。"))
 		return
@@ -663,6 +667,7 @@ func (a *App) open() {
 		return
 	}
 	uiOpen(u, a.web.Closed)
+	a.web.desk.Softs() // 软件名单先备好，点到“文件”“应用”时不用等
 }
 
 func (a *App) self() Self {

@@ -233,6 +233,9 @@ func selfTest() int {
 		return b.String()
 	}
 	was := stamp()
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	fmt.Printf("    内存细账：用着 %s，占着 %s，还给系统 %s，栈 %s，一共要过 %s\n", Plain(int64(ms.HeapAlloc)), Plain(int64(ms.HeapInuse)), Plain(int64(ms.HeapReleased)), Plain(int64(ms.StackInuse)), Plain(int64(ms.Sys)))
 	t2, totals, _, _, err := LoadTree(a.file, readDir)
 	x.check(err == nil && t2 != nil && len(totals) > 0, "存档能读回来：%v（%s）", err, was)
 

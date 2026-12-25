@@ -42,6 +42,7 @@ type Tree struct {
 
 	fresh func(dir string) // 冒出来一个新文件夹，刚数完
 	halt  bool             // 要退出了，数到一半也停下
+	calm  func()           // 在后台慢慢数的时候，每个线程开头先叫一声：让别的程序先用硬盘
 }
 
 // 看一眼某个文件夹得到的结果
@@ -177,6 +178,9 @@ func (t *Tree) Count(dir string, workers int, progress *atomic.Int64, pause func
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			if t.calm != nil {
+				t.calm()
+			}
 			for f := range todo {
 				f.look, f.err = t.read(f.dir)
 				if pause != nil {

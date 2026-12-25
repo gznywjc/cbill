@@ -347,4 +347,4 @@ func notify(title, text string, click func()) {
 	}
 }
 
-func quiet(bool) {} // 用的是普通优先级，平时一天也看不了多少
+func calm() {} // 用的是普通优先级，平时一天也看不了多少

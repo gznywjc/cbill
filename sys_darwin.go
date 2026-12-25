@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -158,13 +159,10 @@ func readDir(dir string) (l Look, err error) {
 	return
 }
 
-// 平时让别的程序先用硬盘；你正等着看结果的时候不让
-func quiet(on bool) {
-	n := C.int(0)
-	if on {
-		n = 1
-	}
-	C.mac_quiet(n)
+// 在后台慢慢补数的时候，让别的程序先用硬盘。只管叫它的这个线程，你点开的页面不受影响
+func calm() {
+	runtime.LockOSThread() // 不解锁，用完这个线程就扔了
+	C.mac_quiet(1)
 }
 
 func diskSpace() (free, total int64, err error) {

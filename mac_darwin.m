@@ -181,9 +181,11 @@ long long mac_footprint(void) {
 }
 
 // 只看名字和大小，不许因为我们看了一眼，就把网盘里还没下载的东西拉下来；硬盘忙的时候让别人先用
-void mac_quiet(int low) {
-	setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF);
-	setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS, low ? IOPOL_UTILITY : IOPOL_DEFAULT);
+void mac_quiet(int thread) {
+	if (thread)
+		setiopolicy_np(IOPOL_TYPE_DISK, IOPOL_SCOPE_THREAD, IOPOL_UTILITY);
+	else
+		setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_PROCESS, IOPOL_MATERIALIZE_DATALESS_FILES_OFF);
 }
 
 // 一次问一整批（getattrlistbulk），比一个个文件去问快好几倍。返回 0 是好了，不然是错误号；接在这里的是别的盘，返回 -1
