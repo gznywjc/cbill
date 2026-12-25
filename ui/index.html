@@ -609,8 +609,14 @@ function homeSide(){
     wk.push(el('h3','',w.used>=50*M?T('这一周少了 {0}',size(w.used)):w.used<=-50*M?T('这一周多出 {0}',size(-w.used)):T('这一周没什么变化')),w.full?el('div','tip',T('照这样下去，大约 {0} 天后会满。',w.full)):'',w.used>0&&l.children.length?l:'');
   }
   const ask1=btn(T('问 AI 该先清什么'),()=>Tk.whole());ask1.style.cssText='margin-top:10px;flex:none';
-  const go=()=>el('div','line',btn(T('去允许'),()=>call('/api/allow',{}).then(poll).catch(e=>toast(e.message)))),shut=S&&S.shut?el('div','tip',T('有些地方没权限看，还没算进来，比如微信、邮件、照片。'),go()):S&&S.part?el('div','tip',S.part,go()):'';
-  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),shut||'',ask1,...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
+  const shut=limited();
+  side.replaceChildren(el('h2','',T('能腾出多少')),K.box(),shut,ask1,...wk.filter(Boolean),el('h3','',T('刚刚发生')),S&&S.events&&S.events.length?feed:el('p','',T('有程序往 C 盘写入或删掉 5 MB 以上的东西时，会出现在这里。')));
+}
+
+/* Mac 和 Linux：没有权限看全的时候，说清楚少了什么，给个按钮 */
+function limited(){
+  const why=!S?'':S.shut?T('有些地方没权限看，还没算进来，比如微信、邮件、照片。'):S.part||'';
+  return why?el('div','tip',why,el('div','line',btn(T('去允许'),()=>call('/api/allow',{}).then(poll).catch(e=>toast(e.message,null,12000))))):'';
 }
 
 /* ---- 体检：能清的、能看的、能搬的 ---- */
@@ -639,12 +645,12 @@ let greeted=false;
 function hello(){ // 第一次打开：先告诉他能腾出多少，再问要不要装好
   const box=$('#hello');if(!S||S.phase!=='run'||!S.new||greeted){if(!box.hidden){box.hidden=true;$('#app').inert=false}return}
   const first=box.hidden;box.hidden=false;if(first){$('#app').inert=true;box.focus();K.load();Setup.load().then(hello)}
-  const say=T('清点完了：C 盘共 {0}，还剩 {1}',size(S.total),size(S.free)),same=JSON.stringify([K.rows(),Setup.v]);if(!first&&same===box.dataset.same){$('#hello h1').textContent=say;return}box.dataset.same=same; // 没变就不重画，免得正要点的按钮换了一个
+  const say=T('清点完了：C 盘共 {0}，还剩 {1}',size(S.total),size(S.free)),same=JSON.stringify([K.rows(),Setup.v,S.shut]);if(!first&&same===box.dataset.same){$('#hello h1').textContent=say;return}box.dataset.same=same; // 没变就不重画，免得正要点的按钮换了一个
   const rows=el('div','block');for(const [t,note,n,wait] of K.rows())rows.append(el('div','row',el('span','grow',el('div','t',t),el('div','s',note)),el('span','num',wait?el('span','dim',T('正在算')):size(n))));
   const end=async()=>{greeted=true;hello();try{await call('/api/met',{})}catch(e){}};
   const can=Setup.v.can&&!Setup.v.installed,use=btn(can?T('先不装，直接用'):T('开始用'),end,can?'':'main');
   const put=btn(T('装好，开机自动记'),async()=>{put.disabled=use.disabled=true;put.textContent=T('正在装');try{await call('/api/met',{});await call('/api/setup/install',{Desktop:true,Auto:true})}catch(e){toast(e.message,null,9000);put.disabled=use.disabled=false;put.textContent=T('装好，开机自动记')}},'main');
-  box.replaceChildren(el('div','',el('h1','',say),el('p','',T('从现在起，谁往 C 盘写了什么都会记下来。先看看现在能腾出多少：')),K.rows().length?rows:el('p','',T('C 盘挺干净，暂时没有需要动的。')),
+  box.replaceChildren(el('div','',el('h1','',say),el('p','',T('从现在起，谁往 C 盘写了什么都会记下来。先看看现在能腾出多少：')),K.rows().length?rows:el('p','',T('C 盘挺干净，暂时没有需要动的。')),S.shut?limited():'',
     el('div','end',can&&put,use),can&&el('small','',T('装好以后从开始菜单就能打开，把下载的这个文件删了也不影响。不想要了，在设置里就能卸载。'))));
 }
 

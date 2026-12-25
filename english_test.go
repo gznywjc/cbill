@@ -41,7 +41,7 @@ func TestEverythingHasEnglish(t *testing.T) {
 				return true
 			}
 			s, _ := strconv.Unquote(b.Value)
-			if !cjk.MatchString(s) || inside == "Inside" || inside == "trayTitle" || strings.Contains(s, "副本") || strings.Contains(s, "|安装") || strings.HasPrefix(s, "你在帮") || strings.Contains(s, `"what"`) || strings.HasPrefix(s, "\n直接回答") || s == "资料：\n" || s == "只回复两个字：可以" || s == "安装程序" || s == "版本" {
+			if !cjk.MatchString(s) || inside == "Inside" || inside == "trayTitle" || strings.Contains(s, "副本") || strings.Contains(s, "|安装") || strings.HasPrefix(s, "你在帮") || s == "问是谁开着" || s == "整个重数 " || strings.Contains(s, `"what"`) || strings.HasPrefix(s, "\n直接回答") || s == "资料：\n" || s == "只回复两个字：可以" || s == "安装程序" || s == "版本" {
 				return true
 			}
 			if _, ok := inEnglish[s]; !ok && !known(s) {

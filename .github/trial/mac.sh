@@ -33,7 +33,7 @@ t 25 osascript -e 'tell application "System Events" to get name of every process
 read -r x y w h <<< "$(t 25 osascript -e 'tell application "System Events" to tell (first process whose bundle identifier is "io.github.gznywjc.cbill") to get {position, size} of window 1' | tr -d ',')"
 echo "窗口 $x $y $w $h"
 at() { t 10 cliclick c:$((x + $1)),$((y + $2)); sleep "${3:-3}"; }
-for n in 440 470 500 530 555 580; do at 505 $n 1; done # 首次那一页的“先不装，直接用”，高度看列了几行
+for n in 440 470 500 530 555 580; do at $(((w - 620) / 2 + 220)) $n 1; done # 首次那一页的“先不装，直接用”，高度看列了几行
 shot 2-总览
 i=3
 for p in 账单:92 文件:130 应用:168 清理:206 设置:244; do

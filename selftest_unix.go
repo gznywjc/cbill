@@ -203,10 +203,21 @@ func selfTest() int {
 	saved := time.Since(t0)
 	fi, _ := os.Stat(a.file)
 	c0, w0, n0 := cpuTime(), time.Now(), 0
-	a.do(func() { n0 = a.checks })
+	a.do(func() { n0, a.spent = a.checks, nil })
 	time.Sleep(20 * time.Second)
 	cost := (cpuTime() - c0).Seconds() / time.Since(w0).Seconds() / float64(runtime.NumCPU()) * 100
-	a.do(func() { n0 = a.checks - n0 })
+	var where []string
+	a.do(func() {
+		n0 = a.checks - n0
+		for k := range a.spent {
+			where = append(where, k)
+		}
+		sortBy(where, func(x, y string) bool { return a.spent[x] > a.spent[y] })
+		for i, k := range where {
+			where[i] = fmt.Sprintf("%s %.3f 秒", k, a.spent[k].Seconds())
+		}
+	})
+	defer fmt.Println("    时间花在：", strings.Join(where[:min(8, len(where))], "；"))
 	x.check(cost < 2, "后台占用：处理器 %.2f%%，内存 %s，存档 %s（写一次 %.1f 秒），20 秒里重看了 %d 个文件夹", cost, Plain(memUse()), Plain(fi.Size()), saved.Seconds(), n0)
 	stamp := func() string {
 		var b strings.Builder

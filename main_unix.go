@@ -62,6 +62,7 @@ type App struct {
 	cpuV    [2]time.Duration
 	who     string // 正在看的这个文件夹，是谁动的
 	last    map[string]string
+	spent   map[string]time.Duration
 	part    string // 为什么只看得到一部分
 	shut    bool
 	booked  atomic.Int64
@@ -312,7 +313,9 @@ func (a *App) book(bucket string, delta int64, dir string) {
 	case dir == dataDir():
 		who = "C 盘账本"
 	case who == "" && a.eng.counted && !a.eng.offline && abs(delta) >= 1<<20:
+		t := time.Now()
 		who = holderOf(dir)
+		a.took("问是谁开着", time.Since(t))
 	}
 	if who == "" { // 看不到是谁，就看这是谁的地方
 		who = whoUnknown
@@ -481,7 +484,9 @@ func (a *App) settle(now time.Time, all bool) {
 	}
 	for p := range deep {
 		a.who = ""
+		t := time.Now()
 		a.tree.Count(p, 2, nil, nil)
+		a.took("整个重数 "+p, time.Since(t))
 	}
 	for _, p := range dirs {
 		a.who = who[p]
@@ -498,13 +503,25 @@ func (a *App) settle(now time.Time, all bool) {
 			}
 			a.box.mu.Unlock()
 		}
-		if cost := time.Since(t); cost > time.Millisecond {
+		cost := time.Since(t)
+		a.took(p, cost)
+		if cost > time.Millisecond {
 			a.box.mu.Lock()
 			a.box.dirty.Took(p, cost, now)
 			a.box.mu.Unlock()
 		}
 	}
 	a.who = ""
+}
+
+// 自测时看看时间都花在哪了
+func (a *App) took(what string, d time.Duration) {
+	if dataAt != "" {
+		if a.spent == nil {
+			a.spent = map[string]time.Duration{}
+		}
+		a.spent[what] += d
+	}
 }
 
 func (a *App) loop() {
