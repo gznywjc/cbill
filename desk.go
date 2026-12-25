@@ -139,6 +139,7 @@ type Desk struct {
 	softs   []Soft
 	softT   time.Time
 	softB   bool
+	naming  sync.Mutex
 	finds   []Find
 	findT   time.Time
 	findB   bool
@@ -610,7 +611,14 @@ func (d *Desk) List(p string, fresh bool) Listing {
 		l.Err = tr("打不开这个文件夹，可能已经不在了。")
 		return l
 	}
-	d.Softs() // 先知道装了哪些软件，才说得清安装包还有没有用
+	// 先知道装了哪些软件，才说得清安装包还有没有用。第一次列名单可能要几秒，不能让页面空着等
+	known := make(chan struct{})
+	go func() { d.Softs(); close(known) }()
+	select {
+	case <-known:
+	case <-time.After(400 * time.Millisecond):
+		l.Busy = true // 页面过一会儿会再来要一次
+	}
 	have := map[string]int64{}
 	sort.SliceStable(nodes, func(i, j int) bool { return nodes[i].Size > nodes[j].Size })
 	beside := make(map[string]Node, len(nodes))
@@ -962,14 +970,20 @@ func (d *Desk) Softs() ([]Soft, bool) {
 	if !d.softB && time.Since(d.softT) > keepFor {
 		if d.softs == nil { // 第一次：名单很快，先给出来，大小慢慢算
 			d.mu.Unlock()
-			l := d.sh.Apps()
+			d.naming.Lock() // 几个页面一起来问的，等同一份
 			d.mu.Lock()
 			if d.softs == nil {
+				d.mu.Unlock()
+				l := d.sh.Apps()
+				d.mu.Lock()
 				d.softs = l
 			}
+			d.naming.Unlock()
 		}
-		d.softB = true
-		go d.weigh()
+		if !d.softB {
+			d.softB = true
+			go d.weigh()
+		}
 	}
 	l := append([]Soft(nil), d.softs...)
 	for i := range l {

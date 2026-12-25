@@ -508,3 +508,39 @@ func TestWhoIsOnUnix(t *testing.T) {
 		}
 	})
 }
+
+// 什么样的位置都不许把程序弄崩：账本整个循环就靠它，崩一次就停止记账
+func TestNoOddPathCrashes(t *testing.T) {
+	r := rand.New(rand.NewSource(3))
+	bits := []string{"", "~", "C:", ".", "..", ".ssh", ".config", ".local", "share", "Library", "Caches", "Containers", "Group Containers", "Application Support", "Developer", "Xcode", "System", "AssetsV2", "com_apple_MobileAsset_x", "Applications", "x.app", "Users", "home", "me", "var", "lib", "opt", "apps", "google", "com.", "group.", "ABCDE12345.", "com.apple.", " ", "微信", "*", "\uf05c", "Documents", "Pictures", "a.photoslibrary", "snap", ".var", "app", "Trash", "usr", "private", "folders", "VM", "Adobe", "tencent", "QQ", "log", "journal"}
+	for _, kind := range []string{onWindows, onMac, onLinux} {
+		as(t, kind, func() {
+			for _, en := range []bool{false, true} {
+				english.Store(en)
+				for range 6000 {
+					var p []string
+					for range r.Intn(7) {
+						p = append(p, bits[r.Intn(len(bits))])
+					}
+					s := strings.Join(p, `\`)
+					for _, q := range []string{s, s + `\`, `C:\` + s, `~\` + s, `~\` + s + `\`, `C:\Users\me\` + s, `C:\home\me\` + s} {
+						Explain(q)
+						if len(q) > 2 {
+							Explain(Bucket(q))
+							GuardOf(q, `C:\Users\me`, func(string) bool { return false })
+						}
+						Program(q)
+						Program("@" + q)
+						showPath(q)
+					}
+				}
+			}
+			english.Store(false)
+			for _, b := range []string{`~\`, `C:\`, `C:\x`, `~`} { // 直接放在最外层的
+				if w := Explain(b); w.what == "" {
+					t.Errorf("%s：%s 没有说明", kind, b)
+				}
+			}
+		})
+	}
+}

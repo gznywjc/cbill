@@ -327,7 +327,9 @@ func lookUnix(place string) (w Word, whole bool) {
 	}
 	if end == 0 {
 		w = Word{"", "还没认出来的位置", "不确定是什么，先别动", "unk", "unk", ""}
-		if home && len(p[1]) > 1 && p[1][0] == '.' {
+		if home && len(p) < 2 {
+			w = Word{"~", "直接放在用户文件夹里的文件", "你自己决定", "mine", "ask", ""}
+		} else if home && len(p[1]) > 1 && p[1][0] == '.' {
 			if s, known := whose(p[1][1:]); known {
 				w = softWord(p[1][1:], 'd')
 			} else {

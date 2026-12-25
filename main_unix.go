@@ -113,6 +113,7 @@ func main() {
 	if !firstOne() {
 		return
 	}
+	blackBox()
 	debug.SetGCPercent(30)
 	runtime.GOMAXPROCS(min(4, runtime.NumCPU()))
 	a := newApp()
@@ -130,6 +131,18 @@ func main() {
 			go a.open()
 		}
 	})
+}
+
+// 万一自己崩了，把当时的情况留在本机，方便查。不发给任何人
+func blackBox() {
+	p := filepath.Join(dataDir(), "crash.txt")
+	if st, err := os.Stat(p); err == nil && st.Size() > 0 { // 上次的先留一份
+		os.Rename(p, p+".old")
+	}
+	if f, err := os.Create(p); err == nil {
+		debug.SetCrashOutput(f, debug.CrashOptions{})
+		f.Close()
+	}
 }
 
 func hasArg(s string) bool {
