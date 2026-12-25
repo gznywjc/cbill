@@ -20,7 +20,7 @@ mk ~/Downloads/Slack-4.45.69-macOS.dmg 130
 mk ~/Movies/录屏.mov 520
 
 defaults write -g AppleLanguages -array "$3"
-open "$app"; sleep 45
+open "$app"; sleep 100
 shot() { # 截图缩小了写进日志，方便远程看
 	t 20 screencapture -x -t png "$out/$1.png" || return
 	sips -s format jpeg -s formatOptions 65 -Z 1500 "$out/$1.png" --out "$out/$1.jpg" >/dev/null
