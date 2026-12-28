@@ -19,14 +19,23 @@ func TestIdleVolumeIO(t *testing.T) {
 	if mask == 0 || mask&(1<<('V'-'A')) != 0 {
 		t.Fatal("V 盘不可用")
 	}
-	img := filepath.Join(t.TempDir(), "idle.vhdx")
+	img := filepath.Join(longName(t.TempDir()), "idle.vhdx")
 	if e := diskpart(`create vdisk file="`+img+`" maximum=4096 type=expandable`, "attach vdisk", "create partition primary", "format fs=ntfs label=cbill quick", "assign letter=V"); e != "" {
 		t.Fatal(e)
 	}
+	created := time.Now()
 	defer func() {
+		// 微软要求两次 diskpart 脚本至少间隔 15 秒，等上一轮服务退出。
+		time.Sleep(time.Until(created.Add(15 * time.Second)))
 		if e := diskpart(`select vdisk file="`+img+`"`, "detach vdisk"); e != "" {
-			t.Error("卸载测试盘", e)
-			return
+			t.Log("diskpart 卸载结果", e)
+			// 只查询本次建立的镜像，仍挂载才请求卸载。最后以下面的文件清理结果为准。
+			t.Setenv("CBILL_TEST_IMAGE", img)
+			out, err := hidden("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+				`$ErrorActionPreference = 'Stop'; $d = Get-DiskImage -ImagePath $env:CBILL_TEST_IMAGE; if ($d.Attached) { Dismount-DiskImage -ImagePath $env:CBILL_TEST_IMAGE }`)
+			if err != nil {
+				t.Error("卸载测试盘", err, string(out))
+			}
 		}
 		// diskpart 返回后系统有时还没松手。只对本次创建的镜像重试，免得 TempDir 提前清理。
 		deadline := time.Now().Add(15 * time.Second)
