@@ -4,6 +4,9 @@ app=$1 out=$2 window_only=$4; exe="$app/Contents/MacOS/cbill"
 t() { perl -e 'alarm shift; exec @ARGV' "$@"; } # 最多等这么多秒
 mkdir -p "$out"; sw_vers; uname -m; csrutil status; df -h / /System/Volumes/Data
 "$exe" -version
+where() { # 后台和窗口是两个进程，找有窗口的那个
+	t 25 osascript -e 'tell application "System Events"' -e 'repeat with p in (every process whose bundle identifier is "io.github.gznywjc.cbill")' -e 'if (count of windows of p) > 0 then return {position, size} of window 1 of p' -e 'end repeat' -e 'end tell' | tr -d ','
+}
 check_front() {
 	# 两个进程的名字和 bundle id 一样。直接向 AppKit 问接收键盘事件的进程。
 	local fg pid until_s=$((SECONDS + 60))
@@ -18,6 +21,29 @@ check_front() {
 	ps -axo pid,ppid,comm | grep -E "(^ *$fg |/cbill$)"
 	return 1
 }
+recover_window() {
+	local old parent new bounds until_s
+	old=$(pgrep -f 'cbill -window') || return 1
+	[[ "$old" =~ ^[0-9]+$ ]] || return 1
+	parent=$(ps -o ppid= -p "$old" | tr -d ' ')
+	[ -n "$parent" ] && [ "$parent" != 1 ] || return 1
+	kill -9 "$old" || return 1
+	sleep 3
+	open "$app" || return 1
+	check_front || return 1
+	new=$(pgrep -f 'cbill -window') || return 1
+	[ "$new" != "$old" ] && [ "$(ps -o ppid= -p "$new" | tr -d ' ')" = "$parent" ] || return 1
+	until_s=$((SECONDS + 60))
+	while [ "$SECONDS" -lt "$until_s" ]; do
+		bounds=$(where)
+		if [ -n "$bounds" ]; then
+			echo "background=$parent old=$old new=$new bounds=$bounds"
+			return 0
+		fi
+		sleep 2
+	done
+	return 1
+}
 key() { t 25 osascript -e "tell application \"System Events\" to $1"; }
 if [ "$window_only" = true ]; then
 	defaults write -g AppleLanguages -array "$3"
@@ -28,6 +54,7 @@ if [ "$window_only" = true ]; then
 	if pgrep -f 'cbill -window' || ! pgrep -x cbill; then echo "坏  Cmd+W 没有只关窗口"; exit 1; fi
 	open "$app"; sleep 6; open "$app"; sleep 2
 	check_front || exit 1
+	recover_window || exit 1
 	key 'keystroke "q" using command down'; sleep 8
 	if pgrep -x cbill; then echo "坏  Cmd+Q 没退干净"; exit 1; fi
 	exit 0
@@ -68,9 +95,6 @@ shot() { # 截图缩小了写进日志，方便远程看
 shot 1-首次
 which cliclick >/dev/null || t 240 brew install -q cliclick >/dev/null 2>&1
 t 25 osascript -e 'tell application "System Events" to get name of every process whose visible is true'
-where() { # 后台和窗口是两个进程，找有窗口的那个
-	t 25 osascript -e 'tell application "System Events"' -e 'repeat with p in (every process whose bundle identifier is "io.github.gznywjc.cbill")' -e 'if (count of windows of p) > 0 then return {position, size} of window 1 of p' -e 'end repeat' -e 'end tell' | tr -d ','
-}
 read -r x y w h <<< "$(where)"
 echo "窗口 $x $y $w $h"
 [ -n "$w" ] || { echo "坏  找不到窗口"; code=1; }
@@ -104,8 +128,7 @@ key 'keystroke "q" using command down'; sleep 8 # Cmd+Q：整个退出
 pgrep -lx cbill && { echo "坏  按 Cmd+Q 没退干净"; code=1; } || echo "好  按 Cmd+Q 整个退出了"
 open "$app"; sleep 12
 t 25 osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1' | tr ',' '\n' | grep -i "ledger\|账本" || { echo "坏  程序坞里没有图标"; code=1; }
-kill -9 "$(pgrep -f 'cbill -window')"; sleep 3; open "$app"; sleep 8 # 窗口那个进程自己没了，后台不受影响，再点还能打开
-[ -n "$(where)" ] && echo "好  窗口被杀掉以后还能再打开" || { echo "坏  窗口被杀掉以后打不开了"; code=1; }
+recover_window && echo "好  窗口被杀掉以后还能再打开" || { echo "坏  窗口被杀掉以后打不开了"; code=1; }
 shot 9-再打开
 ls -la ~/Library/Application\ Support/CBill
 # 在设置里卸载自己

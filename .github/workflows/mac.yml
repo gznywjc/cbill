@@ -68,7 +68,7 @@ jobs:
             if [ "$result" != 0 ]; then exit "$result"; fi
             if [ "$f" = APFS ]; then sleep 5; fi
           done
-      - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }} ${{ inputs.quick }}
+      - run: caffeinate -di .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }} ${{ inputs.quick }}
         if: ${{ success() || (inputs.quick && !cancelled() && steps.pack.outcome == 'success') }}
       - uses: actions/upload-artifact@v7
         if: always()
