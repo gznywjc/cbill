@@ -27,8 +27,8 @@ func diskpart(lines ...string) string {
 
 // 通过虚拟硬盘底层计数，不用读权限打开刚解锁的 NTFS 卷。
 func diskReads(v string) (uint32, bool) {
-	_, n, ok := diskActivity(v)
-	return n, ok
+	a, ok := diskActivity(v)
+	return a.reads, ok
 }
 
 func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...any)) {
@@ -189,7 +189,7 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	held := func() (h bool) { a.do(func() { h = b.j != nil && b.j.vol != 0 }); return }
 	w = until(4*time.Minute, func() bool { return !held() })
 	free := !held()
-	device, _, validDevice := diskActivity("V:")
+	device, validDevice := diskActivity("V:")
 	meter := fmt.Sprintf("PhysicalDrive%d", uint32(device.device))
 	look := func() (int, bool) { // 安静时的那一眼，连着看 100 次，真正读了几次盘
 		n0, ok0 := diskReads(meter)

@@ -34,7 +34,7 @@ func TestIdleVolumeIO(t *testing.T) {
 	}
 	device := fmt.Sprintf("PhysicalDrive%d", le32(info[:], 4))
 	t.Log(device)
-	_, err = volumeID(j.vol)
+	id, err := volumeID(j.vol)
 	j.close()
 	if err != nil {
 		t.Fatal(err)
@@ -81,20 +81,20 @@ func TestIdleVolumeIO(t *testing.T) {
 	}) == 0 {
 		t.Fatal("计数器没有测到对照读取")
 	}
-	w, _, ok := diskActivity("V:")
+	w, ok := diskActivity("V:")
 	t.Log("缓存清空前", w, ok)
+	app := App{tr: &Trace{}}
+	b := book{v: "V:", id: id, j: j, idle: calmAfter, eng: NewEngine(NewLedger("V:", 0), nil, NewBill(), nil), quiet: quietVolume{w, time.Now().Add(10 * time.Minute)}}
 	reads := measure("空闲盘检查 100 次", func() {
-		for i := 0; i < 100; i++ {
-			a, _, valid := diskActivity("V:")
-			if i == 0 {
-				t.Log("缓存清空后", a, valid)
-			}
-			if !valid || a != w {
-				t.Error("计数异常", a, valid)
-				break
-			}
+		a, valid := diskActivity("V:")
+		t.Log("缓存清空后", a, valid)
+		if !b.quiet.canWait(time.Now(), a, valid) {
+			t.Error("没有用户活动却触发查日志")
+			return
 		}
-		time.Sleep(100 * time.Millisecond)
+		for range 100 {
+			app.visit(&b, time.Now(), 30)
+		}
 	})
 	if !ok || reads != 0 {
 		t.Error("空闲盘不应读盘", reads)

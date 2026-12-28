@@ -311,6 +311,7 @@ func (a *App) lose(b *book) {
 type volumeActivity struct {
 	device  uint64 // 设备号、分区号
 	written uint64
+	reads   uint32
 }
 
 type quietVolume struct {
@@ -318,14 +319,17 @@ type quietVolume struct {
 	until time.Time
 }
 
-func (q quietVolume) unchanged(now time.Time, activity volumeActivity, ok bool) bool {
-	return ok && now.Before(q.until) && activity == q.last
+// 独占再解锁会把 NTFS 元数据写回去，本身不会读盘。没有文件事件且只写未读时，
+// 保留旧底数，等有读取再查；即使事件漏报且一直只写，十分钟也会对一次日志。
+func (q quietVolume) canWait(now time.Time, activity volumeActivity, ok bool) bool {
+	return ok && now.Before(q.until) && activity.device == q.last.device && activity.written >= q.last.written &&
+		(activity.written == q.last.written || activity.reads == q.last.reads)
 }
 
-func diskActivity(v string) (volumeActivity, uint32, bool) {
+func diskActivity(v string) (volumeActivity, bool) {
 	h, err := syscall.CreateFile(u16(`\\.\`+v), 0, 3, nil, syscall.OPEN_EXISTING, 0, 0)
 	if err != nil {
-		return volumeActivity{}, 0, false
+		return volumeActivity{}, false
 	}
 	defer syscall.CloseHandle(h)
 	var info [12]byte
@@ -335,9 +339,9 @@ func diskActivity(v string) (volumeActivity, uint32, bool) {
 	const performance = 0x70020   // IOCTL_DISK_PERFORMANCE
 	if syscall.DeviceIoControl(h, deviceNumber, nil, 0, &info[0], 12, &n, nil) != nil || n < 12 ||
 		syscall.DeviceIoControl(h, performance, nil, 0, &perf[0], 128, &n, nil) != nil || n < 48 {
-		return volumeActivity{}, 0, false
+		return volumeActivity{}, false
 	}
-	return volumeActivity{le64(info[:], 4), le64(perf[:], 8)}, le32(perf[:], 40), true
+	return volumeActivity{le64(info[:], 4), le64(perf[:], 8), le32(perf[:], 40)}, true
 }
 
 // 每两秒轮到一次。没动静的时候什么都不做
@@ -357,8 +361,8 @@ func (a *App) visit(b *book, now time.Time, n int) {
 	closed := b.j.vol == 0
 	idle := b.idle >= calmAfter && len(b.eng.pend)+len(b.eng.moves) == 0
 	if idle {
-		activity, _, ok := diskActivity(b.v)
-		if closed && !b.fed && b.quiet.unchanged(now, activity, ok) {
+		activity, ok := diskActivity(b.v)
+		if closed && !b.fed && b.quiet.canWait(now, activity, ok) {
 			b.eng.bury(now)
 			return
 		}

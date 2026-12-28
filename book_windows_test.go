@@ -7,11 +7,19 @@ import (
 
 func TestQuietVolume(t *testing.T) {
 	now := time.Now()
-	old := volumeActivity{3, 7}
+	old := volumeActivity{3, 7, 10}
 	q := quietVolume{old, now.Add(10 * time.Minute)}
-	if !q.unchanged(now, old, true) || q.unchanged(now, volumeActivity{3, 8}, true) ||
-		q.unchanged(now, volumeActivity{4, 7}, true) || q.unchanged(now, volumeActivity{3, 0}, true) ||
-		q.unchanged(now, old, false) || q.unchanged(q.until, old, true) || (quietVolume{}).unchanged(now, volumeActivity{}, true) {
-		t.Fatal("只有同一设备、计数没变且没到复核时间才能跳过")
+	for _, activity := range []volumeActivity{old, {3, 8, 10}, {3, 7, 11}} {
+		if !q.canWait(now, activity, true) {
+			t.Error("单独的读或回写不应唤醒卷", activity)
+		}
+	}
+	for _, activity := range []volumeActivity{{3, 8, 11}, {4, 7, 10}, {3, 0, 10}} {
+		if q.canWait(now, activity, true) {
+			t.Error("该查日志了", activity)
+		}
+	}
+	if q.canWait(now, old, false) || q.canWait(q.until, old, true) || (quietVolume{}).canWait(now, old, true) {
+		t.Fatal("不能跳过取数失败、到期或首次检查")
 	}
 }
