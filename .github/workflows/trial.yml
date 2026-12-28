@@ -5,12 +5,35 @@ on:
   push:
     branches: [dev]
   workflow_dispatch:
+    inputs:
+      idle_only:
+        description: 只检查空闲盘的读盘次数
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
+  idle:
+    if: inputs.idle_only
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: go test -count=1 -v -run '^TestIdleVolumeIO$' .
+        env:
+          CBILL_IDLE_TEST: "1"
   talk:
+    if: ${{ !inputs.idle_only }}
     # 在真窗口里和（假的）AI 聊一遍。平时窗口不许外面插手，这里临时编一个允许的，只在这台机器上用
     runs-on: windows-latest
     timeout-minutes: 25
@@ -43,7 +66,7 @@ jobs:
           python .github/trial/talk.py
   disks:
     # 在真窗口里点一遍别的盘。两个盘都是临时建的虚拟硬盘
-    if: ${{ !contains(github.event.head_commit.message, '只对话') }}
+    if: ${{ !inputs.idle_only && !contains(github.event.head_commit.message, '只对话') }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -74,7 +97,7 @@ jobs:
           }
           python .github/trial/disks.py
   run:
-    if: ${{ !contains(github.event.head_commit.message, '只对话') }}
+    if: ${{ !inputs.idle_only && !contains(github.event.head_commit.message, '只对话') }}
     strategy:
       fail-fast: false
       matrix:
