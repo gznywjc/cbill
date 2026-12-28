@@ -46,7 +46,8 @@ type book struct {
 	looked int       // 用来隔一阵核对一次盘符
 	fed    bool      // 上次对账以后变过
 	dirty  bool      // 上次存盘以后变过
-	turn   int       // 安静时一分钟看一眼，几个盘错开
+	quiet  quietVolume
+	turn   int // 安静时一分钟看一眼，几个盘错开
 }
 
 // 存在 disks.json 里的：要记哪几个盘
@@ -261,6 +262,7 @@ func (a *App) attach(b *book, v string) {
 				}
 			default:
 				b.idle, b.places, b.placeT = 0, nil, time.Time{}
+				b.quiet = quietVolume{}
 				b.ready.Store(true)
 				a.keepNotes()
 			}
@@ -304,6 +306,55 @@ func (a *App) lose(b *book) {
 	a.letters = 0 // 说不定只是换了个盘符，马上找一遍
 }
 
+// 缓存被清空后，光是问日志到哪了也可能把盘叫醒。先看 NTFS 在内存里记的
+// 用户文件写入次数。它不包括改名等操作，事件跟踪万一漏报，最多十分钟也要查一次日志。
+type quietVolume struct {
+	writes uint64
+	until  time.Time
+}
+
+func (q quietVolume) unchanged(now time.Time, writes uint64, ok bool) bool {
+	return ok && now.Before(q.until) && writes == q.writes
+}
+
+func fileWrites(v, wantID string) (uint64, bool) {
+	h, err := syscall.CreateFile(u16(`\\.\`+v), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0, 0)
+	if err != nil {
+		return 0, false
+	}
+	defer syscall.CloseHandle(h)
+	if id, err := volumeID(h); err != nil || id != wantID { // 盘符可能已经给了别的盘
+		return 0, false
+	}
+	buf := make([]byte, 1024*numCPU)
+	var n uint32
+	const getStatistics = 0x90060 // FSCTL_FILESYSTEM_GET_STATISTICS
+	if syscall.DeviceIoControl(h, getStatistics, nil, 0, &buf[0], uint32(len(buf)), &n, nil) != nil || n > uint32(len(buf)) {
+		return 0, false
+	}
+	return countWrites(buf[:n])
+}
+
+// FILESYSTEM_STATISTICS 后面是各文件系统自己的数据，每个处理器一份。
+func countWrites(buf []byte) (uint64, bool) {
+	var sum uint64
+	if len(buf) == 0 {
+		return 0, false
+	}
+	for len(buf) > 0 {
+		if len(buf) < 64 || le16(buf, 0) != 1 { // NTFS
+			return 0, false
+		}
+		size := le32(buf, 4)
+		if size < 64 || size%64 != 0 || size > uint32(len(buf)) {
+			return 0, false
+		}
+		sum += uint64(le32(buf, 20)) // UserFileWrites
+		buf = buf[size:]
+	}
+	return sum, true
+}
+
 // 每两秒轮到一次。没动静的时候什么都不做
 func (a *App) visit(b *book, now time.Time, n int) {
 	if a.tr.touched(b.v) {
@@ -316,11 +367,28 @@ func (a *App) visit(b *book, now time.Time, n int) {
 	} else if (n+b.turn)%30 != 0 {
 		return
 	}
+	// 在读日志之前取样，避免把刚好在读完之后发生的写入当作已经记过。
+	var next quietVolume
+	closed := b.j.vol == 0
+	idle := b.idle >= calmAfter && len(b.eng.pend)+len(b.eng.moves) == 0
+	if idle {
+		writes, ok := fileWrites(b.v, b.id)
+		if closed && !b.fed && b.quiet.unchanged(now, writes, ok) {
+			b.eng.bury(now)
+			return
+		}
+		if ok {
+			next = quietVolume{writes, now.Add(10 * time.Minute)}
+		}
+	}
+	b.quiet = quietVolume{}
 	if err := b.j.hold(b); err != nil {
 		a.lose(b)
 		return
 	}
-	if b.idle >= calmAfter && b.j.end == b.j.next && len(b.eng.pend)+len(b.eng.moves)+len(b.eng.dead) == 0 { // 一条新记录都没有
+	if closed && idle && !b.fed && b.j.end == b.j.next { // 一条新记录都没有
+		b.quiet = next
+		b.eng.bury(now)
 		b.j.close()
 		return
 	}
@@ -340,6 +408,9 @@ func (a *App) visit(b *book, now time.Time, n int) {
 		b.check(now)
 	}
 	if b.idle >= calmAfter {
+		if err == nil {
+			b.quiet = next
+		}
 		b.j.close()
 	}
 }

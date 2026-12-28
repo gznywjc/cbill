@@ -475,7 +475,7 @@ func (t *Trace) swap(drive string, v *ntVol) { // 事件在另一个线程里来
 // 有动静没有；问过就清掉
 func (t *Trace) touched(drive string) bool { return t.stir[drive[0]-'A'].Swap(false) }
 
-// 认不出是哪个文件的写入不算数：C 盘上一直有，算进来别的盘就永远安静不了。漏掉的，一分钟那一眼会补上
+// 认不出是哪个文件的写入不算数：C 盘上一直有，算进来别的盘就永远安静不了。漏掉的，靠写入计数和定期查日志补上
 func (t *Trace) touch(p string) {
 	if s := &t.stir[(p[0]|0x20-'a')%26]; !s.Load() {
 		s.Store(true)
