@@ -39,14 +39,22 @@ jobs:
         run: |
           for f in APFS HFS+; do
             echo "== $f"
-            img="$RUNNER_TEMP/$f.sparseimage"
             at=$(mktemp -d "$RUNNER_TEMP/cbill_go.XXXXXX")
-            hdiutil create -size 6g -fs "$f" -volname cbill_go -type SPARSE "$img"
-            hdiutil attach -nobrowse -mountpoint "$at" "$img"
+            # 上个卷卸载后系统可能仍忙。每次使用新的映像，避免使用失败留下的半成品。
+            for attempt in 1 2 3; do
+              img="$at-$attempt.sparseimage"
+              if hdiutil create -size 6g -fs "$f" -volname "cbill_${f%+}_$attempt" -type SPARSE "$img"; then
+                break
+              fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+              sleep $((5 * attempt))
+            done
+            hdiutil attach -nobrowse -owners on -mountpoint "$at" "$img"
             result=0
             CBILL_MOVE_DRIVE="$at" go test -timeout 20m -run TestReal -count=1 -v . || result=$?
             hdiutil detach "$at" || { sleep 3; hdiutil detach -force "$at"; }
             if [ "$result" != 0 ]; then exit "$result"; fi
+            if [ "$f" = APFS ]; then sleep 5; fi
           done
       - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }}
       - uses: actions/upload-artifact@v7
