@@ -318,7 +318,7 @@ func (q quietVolume) unchanged(now time.Time, writes uint64, ok bool) bool {
 }
 
 func fileWrites(v, wantID string) (uint64, bool) {
-	h, err := syscall.CreateFile(u16(`\\.\`+v), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0, 0)
+	h, err := syscall.CreateFile(u16(`\\.\`+v), 0, 3, nil, syscall.OPEN_EXISTING, 0, 0)
 	if err != nil {
 		return 0, false
 	}
