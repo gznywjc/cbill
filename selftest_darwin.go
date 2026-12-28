@@ -104,20 +104,6 @@ func testDisks() (out []string, clean func()) {
 		out = append(out, at)
 	}
 	testDrives = out
-	// hdiutil 返回时，diskutil 有时还查不到新卷。让测试走和界面刷新相同的路径。
-	pending := make(map[string]bool)
-	for _, at := range out {
-		pending[at] = true
-	}
-	for attempt := 1; len(pending) > 0 && attempt <= 3; attempt++ {
-		for _, v := range extDisks() {
-			delete(pending, v.At)
-		}
-		if len(pending) > 0 {
-			fmt.Printf("    等待系统识别测试盘（第 %d 次）：%v\n", attempt, pending)
-			time.Sleep(2 * time.Second)
-		}
-	}
 	return out, func() {
 		for _, at := range out {
 			unplug(at)

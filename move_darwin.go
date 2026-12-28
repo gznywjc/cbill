@@ -7,10 +7,12 @@ import "C"
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -65,11 +67,9 @@ func extDisks() (out []extDisk) {
 			continue
 		}
 		v := extDisk{ID: id, Label: label, At: at, Dev: devOf(at)}
-		k := diskFacts(id, at)
-		image := k.bus == "Disk Image"
-		for _, x := range testDrives {
-			image = image && x != at
-		}
+		testImage := slices.Contains(testDrives, at)
+		k := diskFacts(id, at, testImage)
+		image := k.bus == "Disk Image" && !testImage
 		if k.bus == "" || image || k.backup || v.Dev == 0 {
 			continue
 		}
@@ -91,11 +91,20 @@ type diskFact struct {
 
 var facts sync.Map // 问一次要一两百毫秒，同一块盘只问一次
 
-func diskFacts(id, at string) (f diskFact) {
+func diskFacts(id, at string, testImage bool) (f diskFact) {
 	if x, ok := facts.Load(id + at); ok {
 		return x.(diskFact)
 	}
-	o, err := ask(10*time.Second, "/usr/sbin/diskutil", "info", "-plist", at)
+	wait := 10 * time.Second
+	if testImage {
+		// Intel 测试机首次查询 HFS+ 映像可能超过十秒。普通硬盘仍按原来的时限返回。
+		wait = 90 * time.Second
+	}
+	start := time.Now()
+	o, err := ask(wait, "/usr/sbin/diskutil", "info", "-plist", at)
+	if testImage {
+		fmt.Printf("    diskutil info %s %.1fs %v\n", at, time.Since(start).Seconds(), err)
+	}
 	if err != nil {
 		return
 	}
