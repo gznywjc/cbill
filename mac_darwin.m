@@ -609,6 +609,19 @@ void mac_run(void) {
 	}
 }
 
+// 后台和窗口共用 bundle id，要把焦点交给实际开窗的进程。
+void mac_focus_window(int pid) {
+	on_main(^{
+		if (@available(macOS 14.0, *)) {
+			NSRunningApplication *window = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
+			if (window && NSApp.active) {
+				[NSApp yieldActivationToApplication:window];
+				[window activateWithOptions:0];
+			}
+		}
+	});
+}
+
 void mac_stop(void) {
 	on_main(^{
 		[NSApp stop:nil]; // 再塞一个空事件，stop 才会生效
@@ -726,7 +739,12 @@ static NSColor *hex(NSString *s) {
 	[self.win deminiaturize:nil];
 	[self.win makeKeyAndOrderFront:nil];
 	[self.win orderFrontRegardless];
-	[NSApp activateIgnoringOtherApps:YES];
+	if (@available(macOS 14.0, *)) {
+		[NSApp activate];
+		goPane(3);
+	} else {
+		[NSApp activateIgnoringOtherApps:YES];
+	}
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {

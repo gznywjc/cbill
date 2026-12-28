@@ -70,10 +70,24 @@ var images = map[string]string{}
 
 // 自己做两个映像文件当硬盘：现在的格式和老的格式各一个
 func testDisks() (out []string, clean func()) {
-	d, _ := os.MkdirTemp("", "cbill_test")
+	d, err := os.MkdirTemp("", "cbill_test")
+	if err != nil {
+		fmt.Println("    做不了临时文件夹：", err)
+		return nil, func() {}
+	}
 	for _, k := range [][2]string{{"APFS", "cbill_test_a"}, {"HFS+", "cbill_test_h"}} {
-		img, at := filepath.Join(d, k[1]+".sparseimage"), "/Volumes/"+k[1]
-		if _, err := ask(2*time.Minute, "/usr/bin/hdiutil", "create", "-size", "6g", "-fs", k[0], "-volname", k[1], "-type", "SPARSE", img); err != nil {
+		name := k[1] + "_" + strings.TrimPrefix(filepath.Base(d), "cbill_test")
+		at := "/Volumes/" + name
+		var img string
+		for attempt := 1; attempt <= 3; attempt++ {
+			img = filepath.Join(d, fmt.Sprintf("%s-%d.sparseimage", name, attempt))
+			_, err = ask(2*time.Minute, "/usr/bin/hdiutil", "create", "-size", "6g", "-fs", k[0], "-volname", name, "-type", "SPARSE", img)
+			if err == nil || attempt == 3 {
+				break
+			}
+			time.Sleep(time.Duration(5*attempt) * time.Second)
+		}
+		if err != nil {
 			fmt.Println("    做不了映像文件：", err)
 			continue
 		}
@@ -100,6 +114,6 @@ var unplug = func(at string) error {
 }
 
 var plugIn = func(at string) error {
-	_, err := ask(time.Minute, "/usr/bin/hdiutil", "attach", images[at])
+	_, err := ask(time.Minute, "/usr/bin/hdiutil", "attach", "-owners", "on", "-mountpoint", at, images[at])
 	return err
 }

@@ -305,6 +305,20 @@ func sparseSample(t *testing.T, path string) {
 	}
 }
 
+func TestLocalPathDoesNotScanExternalDisks(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := newUnixDisk(base, base, func() []extDisk {
+		t.Fatal("检查系统盘文件时不该枚举外接盘")
+		return nil
+	})
+	if kind := d.Kind(inner(base)); kind != realDir {
+		t.Fatalf("系统盘目录识别失败：%v", kind)
+	}
+}
+
 func TestRealMoveRoundTrip(t *testing.T) {
 	onThis(t, func() {
 		for _, name := range []string{"文件夹", "单个文件", "软件数据"} {

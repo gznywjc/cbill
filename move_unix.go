@@ -213,9 +213,11 @@ func (d *unixDisk) at1(p string, fn func(q string, st *syscall.Stat_t) error) er
 	if err := syscall.Fstat(int(h.Fd()), &st); err != nil {
 		return err
 	}
-	if p[0] == 'C' && !ourDisk(uint64(st.Dev)) {
-		return errors.New(trf("“%s”实际在别的地方，没有动", base(p)))
-	} else if v, ok := d.vol(p[:1]); p[0] != 'C' && (!ok || uint64(st.Dev) != v.Dev) {
+	if p[0] == 'C' {
+		if !ourDisk(uint64(st.Dev)) {
+			return errors.New(trf("“%s”实际在别的地方，没有动", base(p)))
+		}
+	} else if v, ok := d.vol(p[:1]); !ok || uint64(st.Dev) != v.Dev {
 		return errNoDrive
 	}
 	var mine syscall.Stat_t

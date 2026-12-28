@@ -39,6 +39,7 @@ int mac_synced(const char *path);                      // 在 iCloud 里
 void mac_calm(int on);
 
 void mac_run(void);
+void mac_focus_window(int pid);
 void mac_stop(void);
 void mac_words(const char *json);
 void mac_tip(const char *text);

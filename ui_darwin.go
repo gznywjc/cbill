@@ -116,6 +116,8 @@ func uiOpen(u string, closed func()) {
 				go ui.app.Quit()
 			case "follow":
 				go ui.app.follow()
+			case "focus":
+				C.mac_focus_window(C.int(c.Process.Pid))
 			}
 		}
 		c.Wait()
@@ -205,6 +207,8 @@ func goPane(what C.int) {
 		os.Stdout.WriteString("quit\n")
 	case 2:
 		os.Stdout.WriteString("follow\n")
+	case 3:
+		os.Stdout.WriteString("focus\n")
 	}
 }
 

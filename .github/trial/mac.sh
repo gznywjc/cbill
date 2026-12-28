@@ -4,8 +4,8 @@ app=$1 out=$2; exe="$app/Contents/MacOS/cbill"
 t() { perl -e 'alarm shift; exec @ARGV' "$@"; } # 最多等这么多秒
 mkdir -p "$out"; sw_vers; uname -m; csrutil status; df -h / /System/Volumes/Data
 "$exe" -version
-t 1100 "$exe" -selftest > "$out/selftest.txt" 2>&1; code=$?
-cat "$out/selftest.txt"
+t 2700 "$exe" -selftest 2>&1 | tee "$out/selftest.txt"
+code=${PIPESTATUS[0]}
 
 # 摆几样常见的东西，图上好看出来认没认对
 mk() { mkdir -p "$(dirname "$1")"; mkfile -n "$2" "$1" 2>/dev/null; dd if=/dev/urandom of="$1" bs=1m count="$2" 2>/dev/null; }
@@ -78,7 +78,7 @@ for n in $(seq 1 15); do open "$app"; sleep 2; key 'keystroke "w" using command 
 sleep 3; [ "$(pgrep -x cbill | wc -l)" -eq 1 ] || { echo "坏  反复开关窗口以后，进程有 $(pgrep -x cbill | wc -l) 个"; code=1; }
 open "$app"; sleep 6; open "$app"; sleep 2 # 开着的时候再点图标，还是那一个
 [ "$(pgrep -f 'cbill -window' | wc -l)" -eq 1 ] || { echo "坏  再点图标以后窗口有 $(pgrep -f 'cbill -window' | wc -l) 个"; code=1; }
-front | grep -q cbill || { echo "坏  再点图标没有来到最前面"; code=1; }
+front | grep -q "cbill, $(pgrep -f 'cbill -window')$" || { echo "坏  再点图标没有来到最前面"; code=1; }
 key 'keystroke "q" using command down'; sleep 8 # Cmd+Q：整个退出
 pgrep -lx cbill && { echo "坏  按 Cmd+Q 没退干净"; code=1; } || echo "好  按 Cmd+Q 整个退出了"
 open "$app"; sleep 12

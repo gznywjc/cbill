@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -54,6 +55,9 @@ func inBox(m *Mover) (out []MovedItem) {
 func (x *exam) moving(a *App, box string) {
 	disks, clean := testDisks()
 	defer clean()
+	if runtime.GOOS == "darwin" && os.Getenv("GITHUB_ACTIONS") == "true" {
+		x.check(len(disks) == 2, "自测挂载了 APFS 和 HFS+ 两块盘：%v", disks)
+	}
 	if len(disks) == 0 {
 		fmt.Println("    搬到别的盘：没有给自测用的硬盘，跳过")
 		return
@@ -66,7 +70,18 @@ func (x *exam) moving(a *App, box string) {
 	soft := filepath.Join(homeDir(), ".cache", "whisper")
 	want := hashAll(src)
 	wait := func() MoveState {
-		for i := 0; i < 3000 && m.Busy(); i++ {
+		start := time.Now()
+		cancelled := false
+		for i := 0; m.Busy(); i++ {
+			if i > 0 && i%300 == 0 {
+				st := m.State()
+				fmt.Printf("    搬家 %.1f 秒：%s %d/%d\n", time.Since(start).Seconds(), st.Step, st.Done, st.Total)
+				if !cancelled && st.Busy && time.Since(start) >= 5*time.Minute {
+					x.check(false, "搬家超时，正在取消")
+					m.Cancel() // 等它收拾好再卸载，不能在搬家途中清理测试文件。
+					cancelled = true
+				}
+			}
 			time.Sleep(100 * time.Millisecond)
 		}
 		return m.State()
@@ -92,6 +107,9 @@ func (x *exam) moving(a *App, box string) {
 		fi, _ := os.Stat(there1 + "/空洞.img")
 		thin := fi != nil && sizeOnDisk(fi) < 10<<20
 		x.check(err == nil && st.OK && !there(src) && hashAll(there1) == want, "搬过去：%v %q，%.1f 秒；空洞还空着：%v", err, st.Err, time.Since(t0).Seconds(), thin)
+		if err != nil || !st.OK {
+			return
+		}
 		l := inBox(m)
 		if len(l) == 0 {
 			continue
