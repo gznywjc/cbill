@@ -34,7 +34,7 @@ func TestIdleVolumeIO(t *testing.T) {
 	}
 	device := fmt.Sprintf("PhysicalDrive%d", le32(info[:], 4))
 	t.Log(device)
-	id, err := volumeID(j.vol)
+	_, err = volumeID(j.vol)
 	j.close()
 	if err != nil {
 		t.Fatal(err)
@@ -69,31 +69,6 @@ func TestIdleVolumeIO(t *testing.T) {
 		return after - before
 	}
 	measure("空白对照", func() {})
-	measure("只读卷性能计数器", func() { diskReads("V:") })
-	for _, access := range []uint32{0, syscall.GENERIC_READ} {
-		for _, op := range []string{"只打开卷", "卷编号", "写入统计", "日志"} {
-			measure(fmt.Sprint(op, " access=", access), func() {
-				h, err := syscall.CreateFile(u16(`\\.\V:`), access, 3, nil, syscall.OPEN_EXISTING, 0, 0)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer syscall.CloseHandle(h)
-				var n uint32
-				buf := make([]byte, 1024*numCPU)
-				switch op {
-				case "卷编号":
-					_, err = volumeID(h)
-				case "写入统计":
-					err = syscall.DeviceIoControl(h, 0x90060, nil, 0, &buf[0], uint32(len(buf)), &n, nil)
-				case "日志":
-					err = syscall.DeviceIoControl(h, 0x900f4, nil, 0, &buf[0], 56, &n, nil)
-				}
-				if err != nil {
-					t.Log(op, access, err)
-				}
-			})
-		}
-	}
 	if measure("对照真读一次", func() {
 		h, err := syscall.CreateFile(u16(`\\.\V:`), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0x20000000, 0)
 		if err != nil {
@@ -106,11 +81,11 @@ func TestIdleVolumeIO(t *testing.T) {
 	}) == 0 {
 		t.Fatal("计数器没有测到对照读取")
 	}
-	w, ok := fileWrites("V:", id)
+	w, _, ok := diskActivity("V:")
 	t.Log("缓存清空前", w, ok)
 	reads := measure("空闲盘检查 100 次", func() {
 		for i := 0; i < 100; i++ {
-			a, valid := fileWrites("V:", id)
+			a, _, valid := diskActivity("V:")
 			if i == 0 {
 				t.Log("缓存清空后", a, valid)
 			}

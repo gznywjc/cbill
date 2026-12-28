@@ -25,19 +25,10 @@ func diskpart(lines ...string) string {
 	return ""
 }
 
-// 这个卷一共读过多少次盘
-func diskReads(v string) (n uint32, ok bool) {
-	h, err := syscall.CreateFile(u16(`\\.\`+v), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0, 0)
-	if err != nil {
-		return 0, false
-	}
-	defer syscall.CloseHandle(h)
-	var b [128]byte
-	var got uint32
-	if syscall.DeviceIoControl(h, 0x70020, nil, 0, &b[0], 128, &got, nil) != nil {
-		return 0, false
-	}
-	return le32(b[:], 40), true // DISK_PERFORMANCE.ReadCount
+// 通过虚拟硬盘底层计数，不用读权限打开刚解锁的 NTFS 卷。
+func diskReads(v string) (uint32, bool) {
+	_, n, ok := diskActivity(v)
+	return n, ok
 }
 
 func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...any)) {
@@ -198,8 +189,10 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	held := func() (h bool) { a.do(func() { h = b.j != nil && b.j.vol != 0 }); return }
 	w = until(4*time.Minute, func() bool { return !held() })
 	free := !held()
+	device, _, validDevice := diskActivity("V:")
+	meter := fmt.Sprintf("PhysicalDrive%d", uint32(device.device))
 	look := func() (int, bool) { // 安静时的那一眼，连着看 100 次，真正读了几次盘
-		n0, ok0 := diskReads("V:")
+		n0, ok0 := diskReads(meter)
 		for i := 0; i < 100; i++ {
 			a.do(func() {
 				if b.eng != nil {
@@ -207,8 +200,8 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 				}
 			})
 		}
-		n1, ok1 := diskReads("V:")
-		return int(n1 - n0), ok0 && ok1
+		n1, ok1 := diskReads(meter)
+		return int(n1 - n0), validDevice && ok0 && ok1
 	}
 	n1, ok1 := look()
 	h, err := syscall.CreateFile(u16(`\\.\V:`), syscall.GENERIC_READ|syscall.GENERIC_WRITE, 3, nil, syscall.OPEN_EXISTING, 0, 0)
@@ -220,12 +213,12 @@ func diskTests(a *App, dir string, mark func(bool, string), say func(string, ...
 	}
 	mark(free && err == nil, fmt.Sprintf("别的盘：没动静以后 %s 自己松手，不妨碍格式化和弹出 %v", w, err))
 	n2, ok2 := look() // 刚才独占的时候，系统把这个盘的缓存全倒掉了：最冷的情形
-	c2, _ := diskReads("V:")
+	c2, _ := diskReads(meter)
 	if h, err := syscall.CreateFile(u16(`\\.\V:`), syscall.GENERIC_READ, 3, nil, syscall.OPEN_EXISTING, 0x20000000, 0); err == nil { // 对照：真读一次，计数要会动
 		volume(h).ReadAt(aligned()[:4096], 1<<30)
 		syscall.CloseHandle(h)
 	}
-	c3, _ := diskReads("V:")
+	c3, _ := diskReads(meter)
 	mark(ok1 && ok2 && n1 == 0 && n2 == 0 && c3 > c2, fmt.Sprintf("别的盘：安静时看 100 眼，读盘 %d 次；缓存全倒掉以后再看 100 眼，读盘 %d 次（对照：真读一次，计数从 %d 到 %d）", n1, n2, c2, c3))
 	c1, t1 := cpuTime(), time.Now()
 	time.Sleep(60 * time.Second)
