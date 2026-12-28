@@ -153,7 +153,13 @@ func TestLooseTogether(t *testing.T) {
 	a.glance.read = func(l []tally) []tally { return l }
 	a.glance.list = []burst{{now.Add(-2 * time.Second), now, "unzip", 120 * mb, nil}}
 	a.since = now.Add(-2 * time.Second)
-	b := func(d string) string { return Bucket(inner(d + "/x")) }
+	// 两笔要进两个不同的账目，不依赖测试机的用户目录深度和默认的 Windows 分组。
+	b := func(d string) string {
+		if d == h+"/cbill_test2" {
+			return `~\cbill_test2\`
+		}
+		return `~\cbill_test\`
+	}
 	for i := range 20 {
 		d := h + "/cbill_test/包/" + string(rune('a'+i))
 		a.book(b(d), 5*mb, d)

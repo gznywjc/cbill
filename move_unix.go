@@ -737,6 +737,12 @@ func (d *unixDisk) Copy(from, to string, e *moveEnt, top, private bool, tick fun
 func pour(from, to *os.File, size int64, holes bool, h hash.Hash, tick func(int64) error) error {
 	bp := pourBufs.Get().(*[]byte)
 	defer pourBufs.Put(bp)
+	// APFS 上先建好空洞再写数据，避免在末尾写入时把前面的空白也分配出来。
+	if to != nil && holes {
+		if err := to.Truncate(size); err != nil {
+			return err
+		}
+	}
 	var done int64
 	for done < size {
 		b := (*bp)[:min(pourSize, size-done)]
@@ -761,9 +767,6 @@ func pour(from, to *os.File, size int64, holes bool, h hash.Hash, tick func(int6
 		if err := tick(int64(n)); err != nil {
 			return err
 		}
-	}
-	if to != nil && holes {
-		return to.Truncate(size)
 	}
 	return nil
 }

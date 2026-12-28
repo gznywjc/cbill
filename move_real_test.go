@@ -132,6 +132,16 @@ func (h hookFS) Shown(p string) string { return h.moveFS.(*unixDisk).Shown(p) }
 func (h hookFS) Named(p string) string { return h.moveFS.(*unixDisk).Named(p) }
 func (h hookFS) Mend(p, target string) { h.moveFS.(*unixDisk).Mend(p, target) }
 
+// 每次故障注入都要清掉只读测试目录。只改目录，不沿着测试里的链接走。
+func writableTestDirs(root string) {
+	filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err == nil && d.IsDir() && d.Type()&os.ModeSymlink == 0 {
+			return os.Chmod(path, 0o700)
+		}
+		return err
+	})
+}
+
 func newWorld(t *testing.T) *realWorld {
 	t.Helper()
 	b, err := filepath.EvalSymlinks(t.TempDir())
@@ -144,9 +154,9 @@ func newWorld(t *testing.T) *realWorld {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { exec.Command("chmod", "-R", "u+rwx", w.ext).Run(); os.RemoveAll(w.ext) })
+		t.Cleanup(func() { writableTestDirs(w.ext); os.RemoveAll(w.ext) })
 	}
-	t.Cleanup(func() { exec.Command("chmod", "-R", "u+rwx", w.base).Run() })
+	t.Cleanup(func() { writableTestDirs(w.base) })
 	for _, d := range []string{"/home", "/ext", "/data"} {
 		os.MkdirAll(b+d, 0o755)
 	}
@@ -168,9 +178,7 @@ func newWorld(t *testing.T) *realWorld {
 		os.Symlink("../a.mp4", r+"/里层/链接")
 		os.Symlink("里层", r+"/去里层")
 		os.Symlink("/etc/hosts", r+"/外面写死的")
-		f, _ := os.Create(r + "/空洞.img")
-		f.WriteAt([]byte("tail"), 3<<20)
-		f.Close()
+		sparseSample(t, r+"/空洞.img")
 		setNote(r+"/a.mp4", "备注")
 		setNote(r+"/里层", "文件夹备注")
 		old := time.Unix(1600000000, 123456789)
@@ -282,6 +290,27 @@ func runtimeKind() string {
 	return onLinux
 }
 
+// 先扩大文件，再写尾部。目标盘也做一个同样的对照，HFS+ 会为整段分配空间。
+func sparseSample(t *testing.T, path string) int64 {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := f.Truncate((3 << 20) + 4); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("tail"), 3<<20); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sizeOnDisk(fi)
+}
+
 func TestRealMoveRoundTrip(t *testing.T) {
 	onThis(t, func() {
 		for _, name := range []string{"文件夹", "单个文件", "软件数据"} {
@@ -302,8 +331,17 @@ func TestRealMoveRoundTrip(t *testing.T) {
 				t.Fatal(name, err)
 			}
 			if name != "单个文件" {
-				if fi, err := os.Stat(w.dst(src) + "/空洞.img"); err != nil || sizeOnDisk(fi) > 1<<20 {
-					t.Error("中间空着的地方被填满了", err)
+				probe := filepath.Join(w.ext, "sparse-probe")
+				room := sparseSample(t, probe)
+				if err := os.Remove(probe); err != nil {
+					t.Fatal(err)
+				}
+				fi, err := os.Stat(w.dst(src) + "/空洞.img")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := sizeOnDisk(fi); got > max(1<<20, room) {
+					t.Errorf("中间空着的地方被填满了：占 %d，对照 %d", got, room)
 				}
 			}
 			if fi, _ := os.Lstat(filepath.Dir(strings.Split(w.dst(src), "Videos")[0] + "x")); name != "软件数据" && fi.Mode().Perm() != 0o700 {
@@ -445,10 +483,22 @@ func TestRealMoveRefuses(t *testing.T) {
 		say(w.home+"/Videos/入口", "指向别处的入口")
 		os.Symlink(w.home+"/Videos", w.home+"/绕路")
 		say(w.home+"/绕路/毕业素材", "实际在别的地方")
-		say(w.home+"/Videos", "不能搬")
+		if runtime.GOOS == "darwin" {
+			if err := os.Mkdir(w.home+"/Movies", 0o700); err != nil {
+				t.Fatal(err)
+			}
+			say(w.home+"/Movies", "不能搬")
+		} else {
+			say(w.home+"/Videos", "不能搬")
+		}
 		os.Mkdir(w.home+"/.ssh", 0o700)
 		say(w.home+"/.ssh", "不能搬")
-		say("/etc", "不能搬")
+		if runtime.GOOS == "darwin" {
+			say("/etc", "指向别处的入口")
+			say("/private/etc", "不能搬")
+		} else {
+			say("/etc", "不能搬")
+		}
 		w.drives = nil
 		m.fs.(hookFS).moveFS.(*unixDisk).at = time.Time{}
 		say(v, "这块硬盘不能放")

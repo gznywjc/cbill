@@ -31,14 +31,20 @@ jobs:
           cache: false
       - run: go vet .
       - run: pack/mac.sh dist
-      - run: go test .
-        continue-on-error: true
+      - run: go test -timeout 20m .
       - name: 搬家的故障测试，在另一块硬盘上（APFS 和 Mac OS 扩展各一遍）
+        shell: bash
         run: |
           for f in APFS HFS+; do
-            hdiutil create -quiet -size 6g -fs $f -volname cbill_go -type SPARSE /tmp/$f.sparseimage && hdiutil attach -quiet /tmp/$f.sparseimage
-            CBILL_MOVE_DRIVE=/Volumes/cbill_go go test -run TestReal -count=1 -v . 2>&1 | grep -v "^ld:\|^#" || exit 1
-            hdiutil detach -quiet -force /Volumes/cbill_go
+            echo "== $f"
+            img="$RUNNER_TEMP/$f.sparseimage"
+            at=$(mktemp -d "$RUNNER_TEMP/cbill_go.XXXXXX")
+            hdiutil create -size 6g -fs "$f" -volname cbill_go -type SPARSE "$img"
+            hdiutil attach -nobrowse -mountpoint "$at" "$img"
+            result=0
+            CBILL_MOVE_DRIVE="$at" go test -timeout 20m -run TestReal -count=1 -v . || result=$?
+            hdiutil detach "$at" || { sleep 3; hdiutil detach -force "$at"; }
+            if [ "$result" != 0 ]; then exit "$result"; fi
           done
       - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }}
       - uses: actions/upload-artifact@v7
