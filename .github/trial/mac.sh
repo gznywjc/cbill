@@ -36,7 +36,8 @@ recover_window() {
 	until_s=$((SECONDS + 60))
 	while [ "$SECONDS" -lt "$until_s" ]; do
 		bounds=$(where)
-		if [ -n "$bounds" ]; then
+		read -r x y w h <<< "$bounds"
+		if [ -n "$w" ] && [ -n "$h" ]; then
 			echo "background=$parent old=$old new=$new bounds=$bounds"
 			return 0
 		fi
@@ -128,7 +129,9 @@ key 'keystroke "q" using command down'; sleep 8 # Cmd+Q：整个退出
 pgrep -lx cbill && { echo "坏  按 Cmd+Q 没退干净"; code=1; } || echo "好  按 Cmd+Q 整个退出了"
 open "$app"; sleep 12
 t 25 osascript -e 'tell application "System Events" to tell process "Dock" to get name of every UI element of list 1' | tr ',' '\n' | grep -i "ledger\|账本" || { echo "坏  程序坞里没有图标"; code=1; }
-recover_window && echo "好  窗口被杀掉以后还能再打开" || { echo "坏  窗口被杀掉以后打不开了"; code=1; }
+recover_window && echo "好  窗口被杀掉以后还能再打开" || { echo "坏  窗口被杀掉以后打不开了"; exit 1; }
+# 窗口拿到焦点时 WebKit 还在加载，等侧栏画好再截图、点设置。
+sleep 8
 shot 9-再打开
 ls -la ~/Library/Application\ Support/CBill
 # 在设置里卸载自己
