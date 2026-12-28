@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -22,7 +23,25 @@ func TestIdleVolumeIO(t *testing.T) {
 	if e := diskpart(`create vdisk file="`+img+`" maximum=4096 type=expandable`, "attach vdisk", "create partition primary", "format fs=ntfs label=cbill quick", "assign letter=V"); e != "" {
 		t.Fatal(e)
 	}
-	defer diskpart(`select vdisk file="`+img+`"`, "detach vdisk")
+	defer func() {
+		if e := diskpart(`select vdisk file="`+img+`"`, "detach vdisk"); e != "" {
+			t.Error("卸载测试盘", e)
+			return
+		}
+		// diskpart 返回后系统有时还没松手。只对本次创建的镜像重试，免得 TempDir 提前清理。
+		deadline := time.Now().Add(15 * time.Second)
+		for {
+			err := os.Remove(img)
+			if err == nil || os.IsNotExist(err) {
+				return
+			}
+			if !errors.Is(err, syscall.Errno(32)) || time.Now().After(deadline) {
+				t.Error("清理测试盘", err)
+				return
+			}
+			time.Sleep(250 * time.Millisecond)
+		}
+	}()
 	j, err := openFarJournal("V:")
 	if err != nil {
 		t.Fatal(err)
