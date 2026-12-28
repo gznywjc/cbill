@@ -114,11 +114,28 @@ func testDisks() (out []string, clean func()) {
 }
 
 var unplug = func(at string) error {
-	_, err := ask(time.Minute, "/usr/bin/hdiutil", "detach", "-force", at)
-	return err
+	// HFS+ 可能已卸载，映像设备还在忙。挂载点消失后不再用旧设备号重试。
+	for attempt := 1; ; attempt++ {
+		time.Sleep(time.Duration(attempt) * time.Second)
+		_, err := ask(time.Minute, "/usr/bin/hdiutil", "detach", at)
+		if err == nil {
+			return nil
+		}
+		if _, statErr := os.Lstat(at); os.IsNotExist(statErr) {
+			return nil // 后面还要验证原入口失效、重新挂载后读到同一份文件
+		}
+		if attempt == 3 {
+			return err
+		}
+	}
 }
 
 var plugIn = func(at string) error {
-	_, err := ask(time.Minute, "/usr/bin/hdiutil", "attach", "-owners", "on", "-mountpoint", at, images[at])
-	return err
+	for attempt := 1; ; attempt++ {
+		_, err := ask(time.Minute, "/usr/bin/hdiutil", "attach", "-owners", "on", "-mountpoint", at, images[at])
+		if err == nil || attempt == 3 {
+			return err
+		}
+		time.Sleep(time.Duration(3*attempt) * time.Second)
+	}
 }

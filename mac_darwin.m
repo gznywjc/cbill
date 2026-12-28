@@ -614,8 +614,9 @@ void mac_focus_window(int pid) {
 	on_main(^{
 		if (@available(macOS 14.0, *)) {
 			NSRunningApplication *window = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-			if (window && NSApp.active) {
-				[NSApp yieldActivationToApplication:window];
+			if (window) {
+				if (NSApp.active)
+					[NSApp yieldActivationToApplication:window];
 				[window activateWithOptions:0];
 			}
 		}
@@ -739,12 +740,9 @@ static NSColor *hex(NSString *s) {
 	[self.win deminiaturize:nil];
 	[self.win makeKeyAndOrderFront:nil];
 	[self.win orderFrontRegardless];
-	if (@available(macOS 14.0, *)) {
-		[NSApp activate];
+	[NSApp activateIgnoringOtherApps:YES];
+	if (@available(macOS 14.0, *))
 		goPane(3);
-	} else {
-		[NSApp activateIgnoringOtherApps:YES];
-	}
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)n {
@@ -773,7 +771,8 @@ static NSColor *hex(NSString *s) {
 	[self.win center];
 	[self.win setFrameAutosaveName:@"cbill"];
 	[self.win makeFirstResponder:self.web];
-	[self front];
+	// 等本轮启动通知发完，系统才能按进程号找到这个窗口。
+	dispatch_async(dispatch_get_main_queue(), ^{ [self front]; });
 }
 
 - (void)paint:(BOOL)dark rail:(NSColor *)c {
