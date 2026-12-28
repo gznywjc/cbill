@@ -72,6 +72,30 @@ func TestGlanceShortWriteAfterPause(t *testing.T) {
 	}
 }
 
+// 有时系统只通知一次新建，等到写完才会有下一条。
+func TestGlanceOneNotification(t *testing.T) {
+	start := time.Now()
+	var n uint64
+	g := Glance{
+		read: func(l []tally) []tally { return append(l, tally{12, 1, n}) },
+		name: func(int) string { return "python.exe" },
+		open: func(int) []string { return []string{"/samples"} },
+	}
+	g.Tick(start)
+	g.Wake(start.Add(time.Second), func() bool { return true })
+	n = 150 << 20
+	g.Tick(start.Add(2 * time.Second))
+	if got := g.Who("/samples", start, 400<<20); got != "python.exe" {
+		t.Fatal(got)
+	}
+	for i := 3; i < 20; i++ {
+		g.Tick(start.Add(time.Duration(i) * time.Second))
+	}
+	if g.looks != 4 {
+		t.Fatal("停写后不应一直查", g.looks)
+	}
+}
+
 func TestGlance(t *testing.T) {
 	const mb = 1 << 20
 	t0 := time.Now()

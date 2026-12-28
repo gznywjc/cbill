@@ -43,7 +43,12 @@ t 25 osascript -e 'tell application "System Events" to get name of every process
 where() { # 后台和窗口是两个进程，找有窗口的那个
 	t 25 osascript -e 'tell application "System Events"' -e 'repeat with p in (every process whose bundle identifier is "io.github.gznywjc.cbill")' -e 'if (count of windows of p) > 0 then return {position, size} of window 1 of p' -e 'end repeat' -e 'end tell' | tr -d ','
 }
-front() { t 25 osascript -e 'tell application "System Events" to get {bundle identifier, unix id} of first process whose frontmost is true'; }
+front() {
+	# 先在进程上筛选，再取两个属性。否则系统会拿属性列表去问 frontmost。
+	t 25 osascript -e 'tell application "System Events"' \
+		-e 'set fg to first application process whose frontmost is true' \
+		-e 'return {bundle identifier of fg, unix id of fg}' -e 'end tell'
+}
 read -r x y w h <<< "$(where)"
 echo "窗口 $x $y $w $h；最前面的是 $(front)；窗口那个进程 $(pgrep -f 'cbill -window')"
 [ -n "$w" ] || { echo "坏  找不到窗口"; code=1; }

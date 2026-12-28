@@ -49,6 +49,7 @@ type Glance struct {
 	last  time.Time
 	event time.Time // 最近一次文件夹变化，和定时取样分开算
 	gap   time.Duration
+	retry bool // 刚看到新文件，还没写够一兆，下一拍补看一次
 	live  bool // 上一眼看到有人正往说不清的地方写，得接着看
 	looks int
 	spent time.Duration
@@ -78,6 +79,7 @@ func (g *Glance) Wake(now time.Time, mine func() bool) {
 		g.gap = 0
 	}
 	g.look(now)
+	g.retry = rested && !g.live
 	g.gap = min(5*time.Second, max(time.Second, g.gap*3/2))
 }
 
@@ -86,7 +88,7 @@ func (g *Glance) Tick(now time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	quiet := now.Sub(g.last)
-	if g.read == nil || quiet < glanceIdle && !(g.live && quiet >= g.gap) {
+	if g.read == nil || quiet < glanceIdle && !(g.live && quiet >= g.gap) && !(g.retry && quiet >= 500*time.Millisecond) {
 		return
 	}
 	g.look(now)
@@ -98,7 +100,7 @@ func (g *Glance) Tick(now time.Time) {
 func (g *Glance) look(now time.Time) {
 	t0 := time.Now()
 	first, before := g.was == nil, g.last
-	g.live = false
+	g.live, g.retry = false, false
 	if first {
 		g.was = map[int]tallied{}
 	}
