@@ -698,10 +698,14 @@ func (d *unixDisk) Copy(from, to string, e *moveEnt, top, private bool, tick fun
 			d.Drop(to, false)
 		}
 	}()
-	uncached(src)
-	uncached(dst)
+	holes := e.room < e.size && !shrunk(e.attr)
+	// APFS 的未缓存写入可能连空洞也分配。稀疏文件用普通的定位写入。
+	if runtime.GOOS != "darwin" || !holes {
+		uncached(src)
+		uncached(dst)
+	}
 	h := sha256.New()
-	if err := pour(src, dst, e.size, e.room < e.size && !shrunk(e.attr), h, tick); err != nil {
+	if err := pour(src, dst, e.size, holes, h, tick); err != nil {
 		if err == errStop {
 			return err
 		}
@@ -754,8 +758,10 @@ func pour(from, to *os.File, size int64, holes bool, h hash.Hash, tick func(int6
 		}
 		h.Write(b[:n])
 		if to != nil {
-			if holes && blank(b[:n]) {
-				_, err = to.Seek(int64(n), io.SeekCurrent)
+			if holes {
+				if !blank(b[:n]) {
+					_, err = to.WriteAt(b[:n], done)
+				}
 			} else {
 				_, err = to.Write(b[:n])
 			}

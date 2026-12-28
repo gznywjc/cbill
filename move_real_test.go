@@ -318,6 +318,13 @@ func TestRealMoveRoundTrip(t *testing.T) {
 			ownHome = strings.Split(inner(w.home), `\`)
 			src := realCases(w)[name]
 			want, others := snap(src), w.others(src)
+			if name != "单个文件" {
+				fi, err := os.Stat(src + "/空洞.img")
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Logf("源文件：长度 %d，占用 %d", fi.Size(), sizeOnDisk(fi))
+			}
 			m := w.mover()
 			c := m.Check(inner(src), "D")
 			if !c.OK || outer(c.To) != w.dst(src) || c.Size == 0 || len(c.Tips) == 0 {
