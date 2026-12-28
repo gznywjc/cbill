@@ -100,6 +100,9 @@ func diskFacts(id, at string) (f diskFact) {
 		return
 	}
 	f = readFacts(o)
+	if f.bus == "" {
+		return f // 刚挂载时资料可能还不全，下一次刷新再问
+	}
 	for _, n := range []string{"Backups.backupdb", ".com.apple.timemachine.supported"} { // 老式的时间机器
 		f.backup = f.backup || there(at+"/"+n)
 	}
