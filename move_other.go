@@ -14,11 +14,8 @@ import (
 
 // 内存里的假硬盘：不在 Windows 上时给演示用，测试也靠它模拟出错、断电和被杀。
 
-func newMover(d *Desk) *Mover {
-	f, ok := d.sh.(*fake)
-	if !ok {
-		return nil
-	}
+func demoMover(d *Desk) *Mover {
+	f := d.sh.(*fake)
 	disk := &demoDisk{newMemDisk(), f, map[string]string{}}
 	disk.free["C:"], disk.free["D:"], disk.free["E:"] = 154<<30, 212<<30, 9<<30
 	disk.drives = []MoveDrive{{Name: "D", Label: "软件", Total: 465 << 30}, {Name: "E", Label: "资料", Total: 931 << 30, slow: true}}

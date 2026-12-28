@@ -93,7 +93,7 @@ fi
 if [ "$1" = docker ]; then
 	mkdir -p "$4"; out=$(readlink -f "$4"); chmod 777 "$out"
 	docker run -d --name box --network host -v "$(readlink -f "$3"):/dist:ro" -v "$(dirname "$here"):/trial:ro" -v "$out:/out" "$2" sleep infinity > /dev/null || exit 1
-	docker exec box bash /trial/linux.sh box /dist /out
+	docker exec box bash /trial/linux.sh box /dist /out || exit 1
 	u="docker exec -u $me -w $home -e HOME=$home -e LANG=zh_CN.UTF-8"; exe=/opt/try/cbill/cbill
 	t 900 $u box $exe -selftest > "$out/selftest.txt" 2>&1; cat "$out/selftest.txt"
 	echo; echo "== 没有 GTK 和 WebKit 时，用平时的浏览器打开"
@@ -139,16 +139,28 @@ dist=$(readlink -f "$2") out=$3 lang=${4:-zh_CN}.UTF-8; mkdir -p "$out"; out=$(r
 . /etc/os-release; echo "== $PRETTY_NAME，内核 $(uname -r)，$(uname -m)，$(ldd --version 2>&1 | head -1)"
 for d in / /home /var; do findmnt -no TARGET,SOURCE,FSTYPE,OPTIONS "$d" 2>/dev/null | cut -c1-150; done
 
+# 写入归属自测要真跑这些程序。缺了工具就报准备失败，不把它算作认错程序。
+check_writers() {
+	for tool in bash cp cat dd tar curl python3; do
+		command -v "$tool" >/dev/null || { echo "自测缺少 $tool"; return 1; }
+	done
+}
+
 # ---------- 容器里（root 准备，自测用普通用户，由 docker exec 分开叫） ----------
 if [ "$1" = box ]; then
 	useradd -m $me 2>/dev/null
 	mkdir -p /opt/try && tar -C /opt/try -xzf "$dist/cbill-linux-$(uname -m).tar.gz"
+	if [ "$ID" = debian ] && [ "$VERSION_ID" = 10 ]; then
+		# Buster 已移入归档。这只改一次性测试容器，仍由 apt 校验签名。
+		echo 'deb http://archive.debian.org/debian buster main' > /etc/apt/sources.list
+	fi
 	case "$ID $ID_LIKE" in
-	*fedora*) dnf install -y -q htop vim-X11 ;;
-	*suse*) zypper -nq install htop gvim ;;
-	*arch*) pacman -Syu --noconfirm --needed htop gvim ;;
-	*) apt-get update -qq && DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y -qq --no-install-recommends htop vim-gtk3 ;;
+	*fedora*) dnf install -y -q htop vim-X11 python3 ;;
+	*suse*) zypper -nq install htop gvim curl python3 ;;
+	*arch*) pacman -Syu --noconfirm --needed htop gvim curl python ;;
+	*) apt-get update -qq && DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y -qq --no-install-recommends htop vim-gtk3 curl python3 ;;
 	esac > "$out/install.txt" 2>&1 < /dev/null || { tail -5 "$out/install.txt"; echo "软件没装上，接着测"; }
+	check_writers || exit 1
 	# 一个哪个包都不认的图标，看会不会把后面的软件认错
 	mkdir -p /usr/share/applications; printf '[Desktop Entry]\nType=Application\nName=没有主的\nExec=/bin/true\n' > /usr/share/applications/aaa.desktop
 	printf '#!/bin/sh\necho "$1" > /tmp/opened\n' > /usr/local/bin/xdg-open; chmod +x /usr/local/bin/xdg-open
@@ -171,10 +183,17 @@ apt)
 	desktop-file-validate /usr/share/applications/cbill.desktop && echo "好  图标文件没写错" ;;
 dnf) add="sudo dnf install -y -q" pk="xorg-x11-server-Xvfb openbox xdotool ImageMagick google-noto-sans-cjk-vf-fonts webkit2gtk4.1 polkit glibc-langpack-zh glibc-langpack-en sway grim dunst" ;;
 zypper) add="sudo zypper -nq install" pk="xorg-x11-server-Xvfb openbox xdotool ImageMagick google-noto-sans-sc-fonts libwebkit2gtk-4_1-0 polkit pkexec glibc-locale sway grim dunst" ;;
-pacman) sudo pacman -Syu --noconfirm --needed xorg-server-xvfb openbox xdotool imagemagick noto-fonts-cjk webkit2gtk-4.1 polkit sway grim dunst > "$out/tools.txt" 2>&1 || tail -5 "$out/tools.txt"
+pacman) sudo pacman -Syu --noconfirm --needed python curl xorg-server-xvfb openbox xdotool imagemagick noto-fonts-cjk webkit2gtk-4.1 polkit sway grim dunst > "$out/tools.txt" 2>&1 || tail -5 "$out/tools.txt"
 	sudo sed -i 's/^#\(zh_CN\|en_US\).UTF-8/\1.UTF-8/' /etc/locale.gen; sudo locale-gen > /dev/null ;;
 esac
 for x in $pk; do t 600 $add "$x" >> "$out/tools.txt" 2>&1 || echo "没装上 $x：$(tail -1 "$out/tools.txt")"; done # 各家包名常改，少一个不耽误别的
+if ! command -v python3 >/dev/null || ! command -v curl >/dev/null; then
+	case $fam in
+	apt) sudo apt-get install -y -qq python3 curl ;;
+	dnf|zypper) $add python3; command -v curl >/dev/null || $add curl ;;
+	esac
+fi
+check_writers || exit 1
 if [ $fam != apt ]; then
 	sudo -u $me mkdir -p $home/Downloads; sudo -u $me tar -C $home/Downloads -xzf "$dist/cbill-linux-$(uname -m).tar.gz"
 	exe=$home/Downloads/cbill/cbill helper=/usr/local/lib/cbill/cbill
@@ -199,8 +218,16 @@ if [ $fam = apt ]; then
 	[ "$c" = 0 ] && echo "坏  不该放行" || echo "好  没放行（$c）"
 fi
 
+# 给“搬到别的盘”准备两块硬盘：映像文件挂上来的，只有自测认它
+disks=
+for f in ext4 btrfs; do
+	command -v mkfs.$f > /dev/null || continue
+	sudo truncate -s 6G /var/tmp/cbill_$f.img && sudo mkfs.$f -q $([ $f = ext4 ] && echo -F) /var/tmp/cbill_$f.img && sudo mkdir -p /mnt/cbill_$f && sudo mount -o loop /var/tmp/cbill_$f.img /mnt/cbill_$f && sudo chmod 777 /mnt/cbill_$f && disks="$disks /mnt/cbill_$f"
+done
+echo "自测用的硬盘：$disks"; sudo udevadm settle 2>/dev/null; ls /dev/disk/by-uuid | wc -l
+
 echo; echo "== 自测（没有帮手，退路 inotify）"
-as bash -c "cd; timeout 1500 $exe -selftest" > "$out/selftest-没有帮手.txt" 2>&1; bad=$?
+as CBILL_TEST_DISKS="$disks" bash -c "cd; timeout 1500 $exe -selftest" > "$out/selftest-没有帮手.txt" 2>&1; bad=$?
 cat "$out/selftest-没有帮手.txt"
 
 sudo sysctl -q kernel.yama.ptrace_scope=0 2>/dev/null # 窗口万一卡住，好看它卡在哪
@@ -209,9 +236,10 @@ sudo sysctl -q kernel.yama.ptrace_scope=0 2>/dev/null # 窗口万一卡住，好
 cat > /tmp/things.sh <<X
 $(declare -f mk)
 cd $home; mk .cache/google-chrome/Default/Cache/x 260; mk .cache/thumbnails/large/x 60; mk .cache/pip/http/x 120; mk .cache/mozilla/firefox/a.default/cache2/x 90
-mk .config/Slack/Cache/x 150; mk Videos/录屏.mov 420; mk Downloads/Slack-4.45.69.deb 80; mk Downloads/课程.zip 130; mk Documents/xwechat_files/a/b 230; mk Pictures/照片.jpg 9
+mk .config/Slack/Cache/x 150; mk Videos/录屏.mov 1100; mk Downloads/Slack-4.45.69.deb 80; mk Downloads/课程.zip 130; mk Documents/xwechat_files/a/b 230; mk Pictures/照片.jpg 9
 X
 as bash /tmp/things.sh
+mountpoint -q /mnt && sudo chmod 777 /mnt; findmnt -no SOURCE,FSTYPE /mnt # GitHub 的机器上这里多半是另一块硬盘，“清理”页会问要不要搬过去
 sudo mkdir -p /opt/google/chrome && sudo head -c 240M /dev/urandom | sudo tee /opt/google/chrome/chrome > /dev/null
 
 echo; echo "== 开窗口"
@@ -236,7 +264,7 @@ if ! grep -q 'cbill-watch 1' "$out/helper.txt"; then # 这台机器弄不出登�
 fi
 
 echo; echo "== 自测（有帮手）"
-seat "$out/selftest-有帮手.txt" "timeout 1400 $exe -selftest; echo 退出码 \$?"
+seat "$out/selftest-有帮手.txt" "CBILL_TEST_DISKS='$disks' timeout 1400 $exe -selftest; echo 退出码 \$?"
 grep -q '只看得到一部分的原因：""' "$out/selftest-有帮手.txt" && echo "好  帮手起作用了" || { echo "坏  帮手没起作用"; bad=1; }
 grep -q '^退出码 0' "$out/selftest-有帮手.txt" || bad=1
 

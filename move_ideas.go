@@ -47,7 +47,7 @@ func (w *Web) ideas() []Item {
 			add(parent(p), n, least)
 		}
 	}
-	for _, x := range linkable {
+	for _, x := range linkables() {
 		at(home+x.at[1:], 500<<20)
 	}
 	at(home+`\.ollama`, 500<<20)

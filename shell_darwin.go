@@ -48,9 +48,7 @@ func (s *unixShell) Reveal(path string) error {
 	if !there(p) {
 		return errors.New(tr("已经不在了"))
 	}
-	c, free := give(p)
-	defer free()
-	C.mac_reveal(c)
+	uiReveal(p)
 	return nil
 }
 

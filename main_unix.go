@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -63,7 +64,11 @@ type App struct {
 	cpuV    [2]time.Duration
 	who     string // 正在看的这个文件夹，是谁动的
 	last    map[string]string
-	askAt   time.Time
+	since   time.Time // 它从什么时候开始变的
+	loose   map[string]*loose
+	runs    map[string]*steadily
+	trashed int64
+	glance  Glance
 	spent   map[string]time.Duration
 	part    atomic.Value // 为什么只看得到一部分
 	shut    atomic.Bool
@@ -127,6 +132,7 @@ func main() {
 	go func() { <-stop; a.Quit() }()
 	uiRun(a, func() {
 		go a.run()
+		go a.web.mover.Recover() // 上次搬到一半断电、被关掉的，先收拾好
 		if !hasArg("-background") {
 			go a.open()
 		}
@@ -163,6 +169,8 @@ func newApp() *App {
 	sh := newShell()
 	a.web = NewWeb(a, unixCleaner{}, sh, NewAI(dataDir(), seal, unseal, systemProxy))
 	a.web.setup = a.own
+	a.web.mover = newMover(a.web.desk)
+	a.web.desk.canMove = true
 	a.web.desk.quick = func(p string) (n int64, dirs int, ok bool) {
 		if p = outer(p); a.ready.Load() && !hidden(p) {
 			a.do(func() { n, dirs, ok = a.tree.Total(p) })
@@ -296,6 +304,7 @@ func (a *App) SetAuto(on bool) error {
 func (a *App) Quit() {
 	a.quit.Do(func() {
 		os.Remove(sockPath()) // 先不接话：这时再打开的那一份会等我们存完，不会以为还在运行就走了
+		a.web.mover.Stop()
 		a.save()
 		uiQuit()
 	})
@@ -362,22 +371,24 @@ func (a *App) book(bucket string, delta int64, dir string) {
 		who = whoSelf
 	case dir == dataDir():
 		who = "C 盘账本"
-	case who == "" && a.eng.counted && !a.eng.offline && (abs(delta) >= 1<<20 && time.Now().After(a.askAt) || abs(delta) >= 100<<20):
-		t := time.Now()
-		who = holderOf(dir)
-		a.took("问是谁开着", time.Since(t))
-		a.askAt = time.Now().Add(50 * time.Since(t)) // 要把每个程序都问一遍，不便宜，最多花百分之二的时间在这上面
 	}
-	if who == "" { // 看不到是谁，就看这是谁的地方
-		who = whoUnknown
-		if n, _, at := ownerOf(strings.Split(strings.TrimSuffix(bucket, `\`), `\`)); at != 0 {
-			if _, known := whose(n); known {
-				who = "@" + n
-			}
+	if who == "" && a.eng.counted && !a.eng.offline { // 看不到是谁，就看这是谁的地方；还看不出来，等这一批看完了一起认
+		if who = placeOwner(dir); who == "" {
+			a.later(bucket, dir, delta)
+			return
+		}
+		if who[0] == '+' && !there(appRoot(dir)) {
+			who = "-" + who[1:]
+		} else if who == "?finder" {
+			a.trashed += max(0, delta)
 		}
 	}
+	a.post(cmp.Or(who, whoUnknown), bucket, delta, time.Now())
+}
+
+func (a *App) post(who, bucket string, delta int64, now time.Time) {
 	a.booked.Add(1)
-	a.eng.add(gkey{who, bucket}, delta, time.Now())
+	a.eng.add(gkey{who, bucket}, delta, now)
 	if who == "C 盘账本" { // 自己存盘，记账但不播报
 		delete(a.eng.fresh, gkey{who, bucket})
 	}
@@ -386,8 +397,16 @@ func (a *App) book(bucket string, delta int64, dir string) {
 func (a *App) run() {
 	a.memo = loadMemo(a.memoFile())
 	a.shut.Store(!allowed())
-	go a.box.pump(a.changes)
+	go a.box.pump(a.changes, &a.glance)
 	a.part.Store(startWatch(a.changes))
+	if a.part.Load() != "" || sysKind == onMac { // 系统不肯说是谁写的，才要自己看
+		a.glance.saw = func(d string) { // 还没写完的也及时入账
+			a.box.mu.Lock()
+			a.box.dirty.Add(d, "", time.Now())
+			a.box.mu.Unlock()
+		}
+		a.glance.on()
+	}
 	t, totals, bill, _, err := LoadTree(a.file, a.box.read)
 	resume := err == nil
 	if bill == nil {
@@ -430,7 +449,7 @@ func (a *App) run() {
 	a.cpuT, a.cpuV = [2]time.Time{time.Now(), time.Now()}, [2]time.Duration{cpuTime(), cpuTime()}
 	watchMore(t)
 	a.store()
-	debug.FreeOSMemory()
+	slim()
 	a.tip()
 	a.loop()
 }
@@ -445,8 +464,11 @@ type inbox struct {
 	shut  map[string]time.Time // 打不开的文件夹，下次什么时候再问它多大
 }
 
-func (b *inbox) pump(in <-chan change) {
+func (b *inbox) pump(in <-chan change, g *Glance) {
 	for c := range in {
+		if c.who == "" && !c.sized && !c.deep {
+			g.Wake(time.Now(), func() bool { return placeOwner(c.dir) == "" })
+		}
 		b.mu.Lock()
 		if c.sized {
 			if b.sized == nil {
@@ -533,8 +555,8 @@ func (a *App) settle(now time.Time, all bool) {
 	}
 	for p, n := range sized {
 		if at, _ := a.tree.find(p); at >= 0 {
-			a.who = a.last[p]
-			fresh := a.tree.n[at].size == 0 || a.tree.n[at].kid >= 0 // 头一回量到，不是刚多出来的
+			a.who, a.since = a.last[p], now.Add(-longest)
+			fresh := a.tree.size(at) == 0 || a.tree.n[at].kid >= 0 // 头一回量到，不是刚多出来的
 			a.eng.counted = a.eng.counted && !fresh
 			a.tree.bare(at, p) // 以前打得开、现在打不开了：量出来的已经包括里面，不能再算一遍
 			a.tree.put(at, p, n)
@@ -542,13 +564,13 @@ func (a *App) settle(now time.Time, all bool) {
 		}
 	}
 	for p := range deep {
-		a.who = ""
+		a.who, a.since = "", now.Add(-longest)
 		t := time.Now()
 		a.tree.Count(p, 2, nil, nil)
 		a.took("整个重数 "+p, time.Since(t))
 	}
 	for _, p := range dirs {
-		a.who = who[p]
+		a.who, a.since = who[p], a.box.dirty.from[p]
 		a.checks++
 		t := time.Now()
 		a.tree.Check(p)
@@ -571,6 +593,7 @@ func (a *App) settle(now time.Time, all bool) {
 		}
 	}
 	a.who = ""
+	a.sortOut(time.Now())
 }
 
 // 自测时看看时间都花在哪了
@@ -596,6 +619,7 @@ func (a *App) loop() {
 		now := time.Now()
 		a.settle(now, false)
 		a.eng.Live(now, minLive)
+		a.glance.Tick(now)
 		if n%5 == 1 {
 			a.box.ask(now)
 		}
@@ -618,12 +642,12 @@ func (a *App) loop() {
 		if on := a.serving(); on != a.shown {
 			if a.shown = on; !on {
 				a.places, a.placeT = nil, time.Time{}
-				debug.FreeOSMemory()
+				slim()
 			}
 		}
 		if n%10800 == 0 {
 			a.store()
-			debug.FreeOSMemory()
+			slim()
 		}
 	}
 }
@@ -634,7 +658,10 @@ func (a *App) serving() bool {
 	return a.web.ln != nil
 }
 
-func (a *App) store() error { return SaveTree(a.file, a.tree, a.eng.L.totals, a.eng.B, "") }
+func (a *App) store() error {
+	a.sortOut(time.Now()) // 树上已经改了的，账上也要有，不然存下来就对不上
+	return SaveTree(a.file, a.tree, a.eng.L.totals, a.eng.B, "")
+}
 
 func (a *App) check(now time.Time) {
 	if free, _, err := diskSpace(); err == nil {
@@ -765,6 +792,8 @@ func (a *App) Allow() error {
 	return nil
 }
 
+var homeDirOnce = sync.OnceValue(homeDir)
+
 // ---------- 大小和占用 ----------
 
 // 实际占了多少地方。同一个文件挂了几个名字的，平摊到每个名字上，加起来正好是一份
@@ -778,6 +807,12 @@ func sizeOnDisk(fi os.FileInfo) int64 {
 		n = min(n, (fi.Size()+b-1)/b*b)
 	}
 	return n / max(1, int64(s.Nlink))
+}
+
+// 用过的内存都还给系统
+func slim() {
+	debug.FreeOSMemory()
+	giveBack()
 }
 
 func cpuTime() time.Duration {
