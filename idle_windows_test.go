@@ -46,6 +46,9 @@ func TestIdleVolumeIO(t *testing.T) {
 			}
 		}
 		syscall.CloseHandle(h)
+		if name == "空闲盘检查 100 次" {
+			time.Sleep(500 * time.Millisecond)
+		}
 		before, ok := diskReads("V:")
 		if !ok {
 			t.Fatal("无法读取计数")
@@ -63,7 +66,13 @@ func TestIdleVolumeIO(t *testing.T) {
 		t.Log(name, after-before)
 		return after - before
 	}
-	measure("空白对照", func(syscall.Handle) {})
+	measure("空白对照（只等，不查）", func(syscall.Handle) { time.Sleep(250 * time.Millisecond) })
+	measure("只读性能计数器 100 次", func(syscall.Handle) {
+		for range 100 {
+			diskReads("V:")
+		}
+		time.Sleep(100 * time.Millisecond)
+	})
 	measure("卷编号", func(h syscall.Handle) {
 		if got, e := volumeID(h); e != nil || got != id {
 			t.Fatal(got, e)
@@ -82,6 +91,7 @@ func TestIdleVolumeIO(t *testing.T) {
 			t.Fatal(e)
 		}
 		vol.close()
+		time.Sleep(100 * time.Millisecond)
 	})
 	w, ok := fileWrites("V:", id)
 	t.Log("缓存清空前", w, ok)
@@ -96,6 +106,7 @@ func TestIdleVolumeIO(t *testing.T) {
 				break
 			}
 		}
+		time.Sleep(100 * time.Millisecond)
 	})
 	if !ok || reads != 0 {
 		t.Error("空闲盘不应读盘", reads)

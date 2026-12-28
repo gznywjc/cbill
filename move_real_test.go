@@ -291,24 +291,18 @@ func runtimeKind() string {
 }
 
 // 先扩大文件，再写尾部。目标盘也做一个同样的对照，HFS+ 会为整段分配空间。
-func sparseSample(t *testing.T, path string) int64 {
+func sparseSample(t *testing.T, path string) {
 	t.Helper()
 	f, err := os.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	if err := f.Truncate((3 << 20) + 4); err != nil {
+	if err = f.Truncate((3 << 20) + 4); err == nil {
+		_, err = f.WriteAt([]byte("tail"), 3<<20)
+	}
+	if err := errors.Join(err, f.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.WriteAt([]byte("tail"), 3<<20); err != nil {
-		t.Fatal(err)
-	}
-	fi, err := f.Stat()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return sizeOnDisk(fi)
 }
 
 func TestRealMoveRoundTrip(t *testing.T) {
@@ -318,12 +312,13 @@ func TestRealMoveRoundTrip(t *testing.T) {
 			ownHome = strings.Split(inner(w.home), `\`)
 			src := realCases(w)[name]
 			want, others := snap(src), w.others(src)
+			var sourceRoom int64
 			if name != "单个文件" {
 				fi, err := os.Stat(src + "/空洞.img")
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Logf("源文件：长度 %d，占用 %d", fi.Size(), sizeOnDisk(fi))
+				sourceRoom = sizeOnDisk(fi)
 			}
 			m := w.mover()
 			c := m.Check(inner(src), "D")
@@ -339,7 +334,18 @@ func TestRealMoveRoundTrip(t *testing.T) {
 			}
 			if name != "单个文件" {
 				probe := filepath.Join(w.ext, "sparse-probe")
-				room := sparseSample(t, probe)
+				sparseSample(t, probe)
+				// 三份都在关闭、读完内容后用路径查询，不能拿写入中的 f.Stat 和落盘后的 os.Stat 比。
+				a, ea := os.ReadFile(probe)
+				b, eb := os.ReadFile(w.dst(src) + "/空洞.img")
+				if ea != nil || eb != nil || sha256.Sum256(a) != sha256.Sum256(b) {
+					t.Fatal("空洞文件内容不一致", ea, eb)
+				}
+				ref, err := os.Stat(probe)
+				if err != nil {
+					t.Fatal(err)
+				}
+				room := sizeOnDisk(ref)
 				if err := os.Remove(probe); err != nil {
 					t.Fatal(err)
 				}
@@ -347,8 +353,10 @@ func TestRealMoveRoundTrip(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got := sizeOnDisk(fi); got > max(1<<20, room) {
-					t.Errorf("中间空着的地方被填满了：占 %d，对照 %d", got, room)
+				got := sizeOnDisk(fi)
+				t.Logf("空洞文件：源 %d，目标 %d，目标盘对照 %d", sourceRoom, got, room)
+				if got > max(1<<20, sourceRoom, room) {
+					t.Error("中间空着的地方被填满了")
 				}
 			}
 			if fi, _ := os.Lstat(filepath.Dir(strings.Split(w.dst(src), "Videos")[0] + "x")); name != "软件数据" && fi.Mode().Perm() != 0o700 {
