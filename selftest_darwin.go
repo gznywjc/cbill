@@ -61,7 +61,12 @@ func moreWriting(url string) (l []writing) {
 		writing{"归档实用工具解压", `ditto -c -k "$(dirname "$BIG")" a.zip && open -g -a "Archive Utility" a.zip; sleep 12; pkill -x "Archive Utility"; true`, "归档 Archive 复制 copying", false},
 	)
 	if there("/Applications/Google Chrome.app") {
-		l = append(l, writing{"Chrome 下载", `open -g -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir=/tmp/cbill_test_chrome "` + url + `"; sleep 25; pkill -x "Google Chrome"; true`, "Chrome", false})
+		// 真机试跑时没人能确认首次打开，弹窗还会挡住后面的窗口测试。
+		if _, err := ask(5*time.Second, "/usr/bin/xattr", "-p", "com.apple.quarantine", "/Applications/Google Chrome.app"); err == nil && os.Getenv("GITHUB_ACTIONS") == "true" {
+			fmt.Println("    Chrome 下载：测试机上的 Chrome 带有隔离标记，跳过")
+		} else {
+			l = append(l, writing{"Chrome 下载", `open -g -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir=/tmp/cbill_test_chrome "` + url + `"; sleep 25; pkill -x "Google Chrome"; true`, "Chrome", false})
+		}
 	}
 	return append(l, writing{"Safari 下载", `open -g -a Safari "` + url + `"; sleep 25; pkill -x Safari; true`, "Safari", false})
 }

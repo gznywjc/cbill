@@ -6,21 +6,23 @@ mkdir -p "$out"; sw_vers; uname -m; csrutil status; df -h / /System/Volumes/Data
 "$exe" -version
 check_front() {
 	# 两个进程的名字和 bundle id 一样。直接向 AppKit 问接收键盘事件的进程。
-	local fg pid
-	fg=$(t 25 osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier')
-	pid=$(pgrep -f 'cbill -window')
-	echo "前台进程 $fg，窗口进程 $pid"
-	if [ "$window_only" = true ]; then
-		t 25 osascript -e 'tell application "System Events" to get unix id of every application process whose frontmost is true'
-	fi
-	[ -n "$pid" ] && [ "$fg" = "$pid" ]
+	local fg pid until_s=$((SECONDS + 60))
+	# 冷启动时先有进程，WebKit 和菜单可能还要等一会儿。
+	while [ "$SECONDS" -lt "$until_s" ]; do
+		fg=$(t 25 osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier') || return 1
+		pid=$(pgrep -f 'cbill -window')
+		echo "front=$fg window=$pid"
+		if [ -n "$pid" ] && [ "$fg" = "$pid" ]; then return 0; fi
+		sleep 2
+	done
+	ps -axo pid,ppid,comm | grep -E "(^ *$fg |/cbill$)"
+	return 1
 }
 key() { t 25 osascript -e "tell application \"System Events\" to $1"; }
 if [ "$window_only" = true ]; then
 	defaults write -g AppleLanguages -array "$3"
 	open "$app" || exit 1
-	for n in $(seq 1 60); do pgrep -f 'cbill -window' >/dev/null && break; sleep 1; done
-	sleep 5
+	t 30 osascript -e 'tell application "System Events" to get name of every process whose visible is true'
 	check_front || exit 1
 	key 'keystroke "w" using command down'; sleep 5
 	if pgrep -f 'cbill -window' || ! pgrep -x cbill; then echo "坏  Cmd+W 没有只关窗口"; exit 1; fi
