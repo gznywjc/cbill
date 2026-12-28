@@ -4,12 +4,17 @@ on:
   push:
     branches: [unix]
   workflow_dispatch:
+    inputs:
+      window_only:
+        description: 只验证窗口进程能否获得焦点和接收快捷键
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: mac-${{ github.ref }}
+  group: mac-${{ github.ref }}-${{ inputs.window_only || false }}
   cancel-in-progress: true
 
 jobs:
@@ -32,9 +37,12 @@ jobs:
       - run: go vet .
       - run: pack/mac.sh dist
       - name: 先验证文件夹、单个文件和软件数据来回搬
+        if: ${{ !inputs.window_only }}
         run: go test -v -run '^TestRealMoveRoundTrip$' .
       - run: go test -timeout 20m -skip '^TestRealMoveRoundTrip$' .
+        if: ${{ !inputs.window_only }}
       - name: 搬家的故障测试，在另一块硬盘上（APFS 和 Mac OS 扩展各一遍）
+        if: ${{ !inputs.window_only }}
         shell: bash
         run: |
           for f in APFS HFS+; do
@@ -56,7 +64,7 @@ jobs:
             if [ "$result" != 0 ]; then exit "$result"; fi
             if [ "$f" = APFS ]; then sleep 5; fi
           done
-      - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }}
+      - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }} ${{ inputs.window_only }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

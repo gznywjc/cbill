@@ -1,9 +1,35 @@
 #!/bin/bash
 # 在 GitHub 的真 Mac 上：自测，再真的打开窗口，一页一页点过去截图。用法：mac.sh 应用 输出文件夹
-app=$1 out=$2; exe="$app/Contents/MacOS/cbill"
+app=$1 out=$2 window_only=$4; exe="$app/Contents/MacOS/cbill"
 t() { perl -e 'alarm shift; exec @ARGV' "$@"; } # 最多等这么多秒
 mkdir -p "$out"; sw_vers; uname -m; csrutil status; df -h / /System/Volumes/Data
 "$exe" -version
+check_front() {
+	# 两个进程的名字和 bundle id 一样。直接向 AppKit 问接收键盘事件的进程。
+	local fg pid
+	fg=$(t 25 osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier')
+	pid=$(pgrep -f 'cbill -window')
+	echo "前台进程 $fg，窗口进程 $pid"
+	if [ "$window_only" = true ]; then
+		t 25 osascript -e 'tell application "System Events" to get unix id of every application process whose frontmost is true'
+	fi
+	[ -n "$pid" ] && [ "$fg" = "$pid" ]
+}
+key() { t 25 osascript -e "tell application \"System Events\" to $1"; }
+if [ "$window_only" = true ]; then
+	defaults write -g AppleLanguages -array "$3"
+	open "$app" || exit 1
+	for n in $(seq 1 60); do pgrep -f 'cbill -window' >/dev/null && break; sleep 1; done
+	sleep 5
+	check_front || exit 1
+	key 'keystroke "w" using command down'; sleep 5
+	if pgrep -f 'cbill -window' || ! pgrep -x cbill; then echo "坏  Cmd+W 没有只关窗口"; exit 1; fi
+	open "$app"; sleep 6; open "$app"; sleep 2
+	check_front || exit 1
+	key 'keystroke "q" using command down'; sleep 8
+	if pgrep -x cbill; then echo "坏  Cmd+Q 没退干净"; exit 1; fi
+	exit 0
+fi
 t 2700 "$exe" -selftest 2>&1 | tee "$out/selftest.txt"
 code=${PIPESTATUS[0]}
 
@@ -43,16 +69,10 @@ t 25 osascript -e 'tell application "System Events" to get name of every process
 where() { # 后台和窗口是两个进程，找有窗口的那个
 	t 25 osascript -e 'tell application "System Events"' -e 'repeat with p in (every process whose bundle identifier is "io.github.gznywjc.cbill")' -e 'if (count of windows of p) > 0 then return {position, size} of window 1 of p' -e 'end repeat' -e 'end tell' | tr -d ','
 }
-front() {
-	# 先在进程上筛选，再取两个属性。否则系统会拿属性列表去问 frontmost。
-	t 25 osascript -e 'tell application "System Events"' \
-		-e 'set fg to first application process whose frontmost is true' \
-		-e 'return {bundle identifier of fg, unix id of fg}' -e 'end tell'
-}
 read -r x y w h <<< "$(where)"
-echo "窗口 $x $y $w $h；最前面的是 $(front)；窗口那个进程 $(pgrep -f 'cbill -window')"
+echo "窗口 $x $y $w $h"
 [ -n "$w" ] || { echo "坏  找不到窗口"; code=1; }
-front | grep -q "cbill, $(pgrep -f 'cbill -window')$" || { echo "坏  窗口没有来到最前面"; code=1; }
+check_front || { echo "坏  窗口没有来到最前面"; code=1; }
 at() { t 10 cliclick c:$((x + $1)),$((y + $2)); sleep "${3:-3}"; }
 look() { # 装在哪、正在跑的是哪一份、开机启动登记了没有
 	echo "【$1】$(ls -d /Applications/Disk\ Ledger.app ~/Library/LaunchAgents/io.github.gznywjc.cbill.plist 2>/dev/null | tr '\n' ' ')；正在跑：$(ps -axo comm | grep "MacOS/cbill$")"
@@ -69,7 +89,6 @@ for p in 账单:92 文件:130 应用:168 清理:206 设置:244; do
 done
 mem 开着窗口 | tee "$out/mem.txt"
 t 60 log show --last 3m --predicate 'process == "cbill"' --style compact 2>/dev/null | grep -v "WebKit\|CoreAnalytics" | tail -40 > "$out/log.txt"
-key() { t 25 osascript -e "tell application \"System Events\" to $1"; }
 key 'keystroke "w" using command down'; sleep 8
 shot 8-关掉窗口以后
 mem 关掉窗口以后 | tee "$out/mem2.txt"
@@ -78,7 +97,7 @@ for n in $(seq 1 15); do open "$app"; sleep 2; key 'keystroke "w" using command 
 sleep 3; [ "$(pgrep -x cbill | wc -l)" -eq 1 ] || { echo "坏  反复开关窗口以后，进程有 $(pgrep -x cbill | wc -l) 个"; code=1; }
 open "$app"; sleep 6; open "$app"; sleep 2 # 开着的时候再点图标，还是那一个
 [ "$(pgrep -f 'cbill -window' | wc -l)" -eq 1 ] || { echo "坏  再点图标以后窗口有 $(pgrep -f 'cbill -window' | wc -l) 个"; code=1; }
-front | grep -q "cbill, $(pgrep -f 'cbill -window')$" || { echo "坏  再点图标没有来到最前面"; code=1; }
+check_front || { echo "坏  再点图标没有来到最前面"; code=1; }
 key 'keystroke "q" using command down'; sleep 8 # Cmd+Q：整个退出
 pgrep -lx cbill && { echo "坏  按 Cmd+Q 没退干净"; code=1; } || echo "好  按 Cmd+Q 整个退出了"
 open "$app"; sleep 12
