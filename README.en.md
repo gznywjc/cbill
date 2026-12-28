@@ -73,7 +73,14 @@ Seeing what fills the disk, live recording, plain-language descriptions, clearin
 - The app list covers deb, rpm, pacman, Flatpak, Snap and AppImage. If uninstalling something would remove other software too, it isn't uninstalled.
 - The AI key is stored in a file only your account can read, not encrypted.
 
-Moving things to another drive isn't available on either yet. Records live in `~/Library/Application Support/CBill` (Mac) and `~/.local/share/cbill` (Linux); delete the folder to erase them.
+**Moving to another drive (under testing in the development build)**
+
+You can move personal files, folders and data from supported apps to another drive and back. Back up important files, quit any apps using them, then choose a writable drive from the list.
+
+- Mac supports APFS and Mac OS Extended (HFS+). The list excludes Time Machine backup drives and disk images.
+- Linux supports ext2, ext3, ext4, XFS, Btrfs and F2FS. Drives mounted under `/media/` or `/run/media/` can hold personal files only. App data needs a drive that's available at startup.
+
+When you move app data, a link stays at the original location. Connect the drive before opening the app. The records in `~/Library/Application Support/CBill` (Mac) or `~/.local/share/cbill` (Linux) include the information needed to move things back. Move anything you want to restore before clearing those records.
 
 ## Common questions
 
@@ -98,7 +105,7 @@ Select the drafts and choose to move them to another drive. The app keeps workin
 |---|---|
 | Which files changed | The NTFS change journal (USN), including changes made while it wasn't running |
 | Who wrote or deleted them | Event Tracing for Windows (ETW), no driver installed |
-| Other drives | One separate ledger per drive. Its change journal is read only when a program is seen writing to it; once it goes quiet, the drive is let go and checked once a minute. Drives are recognized by NTFS's own serial number, so a changed drive letter doesn't matter |
+| Other drives | Each drive has a separate ledger keyed by its NTFS volume serial number. Write events trigger a journal check. On idle drives, the app checks the write counter once a minute and reads the journal after 5 MiB of accumulated writes. Small changes without a write event may take up to about 10 minutes to appear |
 | How big each file is | One sequential read of the NTFS master file table (`$MFT`), a few seconds to a minute for a million files; after that, 2 bytes per file |
 | Which apps are installed and when they were last opened | Windows' own records |
 
@@ -131,7 +138,7 @@ On Windows, everything it records lives in `%LOCALAPPDATA%\CBill`. Delete that f
 1. Everything is copied under a temporary name, read back from the disk and compared by SHA-256. Only when every file matches is the original touched.
 2. Each step is written down before it happens. After a power cut, an error or a cancel, the next start cleans up accordingly; if it can't be sure, it keeps both copies and tells you where they are.
 3. For app data, only the few locations listed in `move.go` can be moved. A link stays in the old place so the app keeps working. For apps that can change the location themselves, it points you to that setting.
-4. Only internal NTFS drives are offered, never USB sticks.
+4. Windows supports internal NTFS drives only. See [Mac and Linux](#mac-and-linux) for other platforms.
 
 **Asking AI**
 
@@ -184,7 +191,7 @@ Rename the result to `cbill-test.exe` and it runs a self-test first, touching on
 
 - On Windows, only NTFS drives inside the PC. USB drives and other formats can't be tracked
 - On other drives, only the Recycle Bin can be cleared with one click; app caches are cleared on drive C only
-- The Mac and Linux versions are new: they recognize fewer apps and can't move things to another drive yet
+- The Mac and Linux versions recognize fewer apps than the Windows version. Moving to another drive is still being tested.
 - Most known locations are apps popular in China; it recognizes fewer others
 - No code signing
 
