@@ -52,6 +52,26 @@ func TestPlaceOwner(t *testing.T) {
 	})
 }
 
+func TestGlanceShortWriteAfterPause(t *testing.T) {
+	start := time.Now()
+	var n uint64
+	g := Glance{
+		read: func(l []tally) []tally { return append(l, tally{11, 1, n}) },
+		name: func(int) string { return "dd" },
+		open: func(int) []string { return []string{"/samples"} },
+	}
+	yes := func() bool { return true }
+	g.Tick(start)
+	g.Wake(start.Add(time.Second), yes)
+	g.gap = 5 * time.Second
+	g.Wake(start.Add(4*time.Second), yes) // 新文件还没写内容
+	n = 400 << 20
+	g.Wake(start.Add(5*time.Second), yes)
+	if got := g.Who("/samples", start.Add(4*time.Second), 900<<20); got != "dd" {
+		t.Fatalf("短写入记成了 %q", got)
+	}
+}
+
 func TestGlance(t *testing.T) {
 	const mb = 1 << 20
 	t0 := time.Now()

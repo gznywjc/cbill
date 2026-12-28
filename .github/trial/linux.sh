@@ -152,14 +152,17 @@ if [ "$1" = box ]; then
 	mkdir -p /opt/try && tar -C /opt/try -xzf "$dist/cbill-linux-$(uname -m).tar.gz"
 	if [ "$ID" = debian ] && [ "$VERSION_ID" = 10 ]; then
 		# Buster 已移入归档。这只改一次性测试容器，仍由 apt 校验签名。
-		echo 'deb http://archive.debian.org/debian buster main' > /etc/apt/sources.list
+		printf '%s\n' 'deb http://archive.debian.org/debian buster main' \
+			'deb http://archive.debian.org/debian-security buster/updates main' > /etc/apt/sources.list
 	fi
 	case "$ID $ID_LIKE" in
 	*fedora*) dnf install -y -q htop vim-X11 python3 ;;
 	*suse*) zypper -nq install htop gvim curl python3 ;;
 	*arch*) pacman -Syu --noconfirm --needed htop gvim curl python ;;
-	*) apt-get update -qq && DEBIAN_FRONTEND=noninteractive timeout 600 apt-get install -y -qq --no-install-recommends htop vim-gtk3 curl python3 ;;
-	esac > "$out/install.txt" 2>&1 < /dev/null || { tail -5 "$out/install.txt"; echo "软件没装上，接着测"; }
+	*) export DEBIAN_FRONTEND=noninteractive
+		   apt-get update -qq && timeout 600 apt-get install -y --no-install-recommends curl python3 &&
+		   timeout 600 apt-get install -y -qq --no-install-recommends htop vim-gtk3 ;;
+	esac > "$out/install.txt" 2>&1 < /dev/null || { tail -20 "$out/install.txt"; echo "软件没装上，接着测"; }
 	check_writers || exit 1
 	# 一个哪个包都不认的图标，看会不会把后面的软件认错
 	mkdir -p /usr/share/applications; printf '[Desktop Entry]\nType=Application\nName=没有主的\nExec=/bin/true\n' > /usr/share/applications/aaa.desktop

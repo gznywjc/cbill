@@ -47,6 +47,7 @@ type Glance struct {
 	list  []burst
 	buf   []tally
 	last  time.Time
+	event time.Time // 最近一次文件夹变化，和定时取样分开算
 	gap   time.Duration
 	live  bool // 上一眼看到有人正往说不清的地方写，得接着看
 	looks int
@@ -63,10 +64,17 @@ const (
 func (g *Glance) Wake(now time.Time, mine func() bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.read == nil || now.Sub(g.last) < g.gap || !mine() {
+	if g.read == nil {
 		return
 	}
-	if now.Sub(g.last) >= 15*time.Second {
+	// 上一阵写入已经停了，新的一阵不能沿用之前长达五秒的间隔。
+	// 刚创建文件时还没写够一兆，下一秒的写入通知也要接得住。
+	rested := now.Sub(g.event) >= 2*time.Second
+	g.event = now
+	if !rested && now.Sub(g.last) < g.gap || !mine() {
+		return
+	}
+	if rested {
 		g.gap = 0
 	}
 	g.look(now)
