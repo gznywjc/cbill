@@ -554,9 +554,11 @@ func TestDirtyWaitsForQuiet(t *testing.T) {
 func TestWhoIsOnUnix(t *testing.T) {
 	as(t, onLinux, func() {
 		ps := map[int]unixProc{1: {exe: "systemd"}, 10: {"gnome-terminal-server", nil, 1}, 11: {"bash", []string{"bash"}, 10}, 12: {"cp", nil, 11}, 13: {"code", nil, 1}, 14: {"bash", nil, 13}, 15: {"node", []string{"node", "x.js"}, 14}, 16: {"python3.12", []string{"python3", "-m", "pip", "install", "x"}, 11},
-			17: {"WebKitNetworkProcess", nil, 18}, 18: {"epiphany", nil, 1}, 19: {"tar", nil, 14}, 20: {"steam", nil, 1}}
+			17: {"WebKitNetworkProcess", nil, 18}, 18: {"epiphany", nil, 1}, 19: {"tar", nil, 14}, 20: {"steam", nil, 1},
+			21: {"cbill", nil, 1}, 22: {"dash", nil, 21}, 23: {"curl", nil, 22}, 24: {"dd", nil, 21},
+			25: {"Disk Ledger", nil, 1}, 26: {"cp", nil, 25}, 27: {"python3", nil, 22}}
 		get := func(p int) (unixProc, bool) { x, ok := ps[p]; return x, ok }
-		for pid, want := range map[int]string{12: "cp", 15: "node.exe:code.exe", 16: "python.exe:pip", 17: "epiphany", 19: "code", 20: "steam", 99: ""} {
+		for pid, want := range map[int]string{12: "cp", 15: "node.exe:code.exe", 16: "python.exe:pip", 17: "epiphany", 19: "code", 20: "steam", 21: "cbill", 23: "curl", 24: "dd", 26: "cp", 27: "python.exe", 99: ""} {
 			if g := whoIs(pid, get); g != want {
 				t.Errorf("%d → %q，想要 %q", pid, g, want)
 			}

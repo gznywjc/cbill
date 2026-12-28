@@ -463,8 +463,18 @@ int mac_inside(const char *dir, int *out, int max, double limit) {
 				hit = below(v.pvip.vip_path, dir, l);
 		}
 		struct proc_regionwithpathinfo r; // 正在运行里面的程序、把里面的文件摊在内存里用
-		for (uint64_t a = 0; !hit && proc_pidinfo(pid, PROC_PIDREGIONPATHINFO2, a, &r, sizeof r) == sizeof r; a = r.prp_prinfo.pri_address + r.prp_prinfo.pri_size)
+		// 公开 SDK 的接口也返回没有文件的区域。进程的映射随时会变，地址必须往前走。
+		for (uint64_t a = 0; !hit; ) {
+			if (limit > 0 && (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - t0) / 1e9 > limit)
+				return k;
+			if (proc_pidinfo(pid, PROC_PIDREGIONPATHINFO, a, &r, sizeof r) != sizeof r)
+				break;
 			hit = below(r.prp_vip.vip_path, dir, l);
+			uint64_t next = r.prp_prinfo.pri_address + r.prp_prinfo.pri_size;
+			if (next <= a)
+				break;
+			a = next;
+		}
 		if (hit)
 			out[k++] = pid;
 	}

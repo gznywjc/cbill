@@ -60,7 +60,9 @@ func bareID(n string) string {
 
 // 从窗口、桌面、登录程序里启动的，不算“哪个软件启动的”
 var unixOpeners = map[string]bool{"systemd": true, "init": true, "gnome-shell": true, "plasmashell": true, "gnome-terminal-server": true, "gnome-terminal-": true, "konsole": true, "xterm": true, "kitty": true, "alacritty": true, "ptyxis": true, "ptyxis-agent": true, "kgx": true, "tmux": true, "screen": true, "login": true, "sshd": true, "sudo": true, "su": true, "pkexec": true, "gdm-session-worker": true, "sddm-helper": true, "dbus-daemon": true, "xfce4-terminal": true, "zsh": true, "fish": true, "dash": true, "bash": true, "sh": true,
-	"launchd": true, "finder": true, "terminal": true, "iterm2": true, "iterm": true, "ghostty": true, "warp": true, "wezterm": true, "wezterm-gui": true, "hyper": true, "loginwindow": true, "script": true, "sshd-session": true}
+	"launchd": true, "finder": true, "terminal": true, "iterm2": true, "iterm": true, "ghostty": true, "warp": true, "wezterm": true, "wezterm-gui": true, "hyper": true, "loginwindow": true, "script": true, "sshd-session": true,
+	// 账本也会启动命令行工具（比如真机自测）。只在向上找时停下，自己写的仍算自己的。
+	"cbill": true, "disk ledger": true}
 
 // 脚本用的壳，换成 who.go 里认得的名字：python3.12 → python.exe
 func shellName(exe string) string {
