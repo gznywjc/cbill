@@ -319,11 +319,11 @@ type quietVolume struct {
 	until time.Time
 }
 
-// 独占再解锁会把 NTFS 元数据写回去，本身不会读盘。没有文件事件且只写未读时，
-// 保留旧底数，等有读取再查；即使事件漏报且一直只写，十分钟也会对一次日志。
+// 锁卷和解锁也会读写 NTFS 元数据。没有文件事件时按累计写入量判断：
+// 达到实时显示门槛就查日志，零星变化最多等十分钟。跳过时不能重置底数。
 func (q quietVolume) canWait(now time.Time, activity volumeActivity, ok bool) bool {
-	return ok && now.Before(q.until) && activity.device == q.last.device && activity.written >= q.last.written &&
-		(activity.written == q.last.written || activity.reads == q.last.reads)
+	return ok && now.Before(q.until) && activity.device == q.last.device &&
+		activity.written >= q.last.written && activity.written-q.last.written < minLive
 }
 
 func diskActivity(v string) (volumeActivity, bool) {

@@ -99,4 +99,22 @@ func TestIdleVolumeIO(t *testing.T) {
 	if !ok || reads != 0 {
 		t.Error("空闲盘不应读盘", reads)
 	}
+	// 不给事件提示，也应该能从累计写入量发现真正的大文件。
+	f, err := os.CreateTemp(`V:\`, "cbill_write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(f.Name())
+	defer f.Close()
+	if _, err := f.Write(make([]byte, minLive+4096)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	a, valid := diskActivity("V:")
+	if !valid || b.quiet.canWait(time.Now(), a, valid) {
+		t.Fatal("漏掉了实际写入", a)
+	}
+	t.Log("实际写入后需要核查日志", a)
 }
