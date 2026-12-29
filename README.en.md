@@ -73,7 +73,7 @@ Seeing what fills the disk, live recording, plain-language descriptions, clearin
 - The app list covers deb, rpm, pacman, Flatpak, Snap and AppImage. If uninstalling something would remove other software too, it isn't uninstalled.
 - The AI key is stored in a file only your account can read, not encrypted.
 
-**Moving to another drive (under testing in the development build)**
+**Moving to another drive (preview in v0.13.0)**
 
 You can move personal files, folders and data from supported apps to another drive and back. Back up important files, quit any apps using them, then choose a writable drive from the list.
 
