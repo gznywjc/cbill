@@ -54,7 +54,7 @@ func (s *winShell) Folders() []Folder {
 		{"图片", guid(0x33E28130, 0x4E1E, 0x4676, 0x835A98395C3BC3BB)}, {"音乐", guid(0x4BD8D571, 0x6D19, 0x48D3, 0xBE97422220080E43)},
 	} {
 		p := strings.TrimRight(knownFolder(f.id), `\`)
-		if st, err := os.Stat(p); err == nil && st.IsDir() && validPath(p) { // 搬到别的盘的不算
+		if st, err := os.Stat(p); err == nil && st.IsDir() && validLocal(p) {
 			out = append(out, Folder{f.name, p})
 		}
 	}
@@ -430,7 +430,7 @@ func (s *winShell) Restore(m Moved) error {
 		return r.err()
 	}
 	name := base(m.Bin)
-	if m.Bin == "" || !strings.HasPrefix(strings.ToLower(m.Bin), `c:\$recycle.bin\`) || !strings.HasPrefix(strings.ToUpper(name), "$R") {
+	if len(m.From) < 3 || !strings.HasPrefix(strings.ToLower(m.Bin), strings.ToLower(m.From[:2])+`\$recycle.bin\`) || !strings.HasPrefix(strings.ToUpper(name), "$R") {
 		return errors.New(tr("找不到它在回收站里的位置，请打开回收站还原"))
 	}
 	if _, err := os.Lstat(m.From); err == nil {
@@ -532,7 +532,7 @@ func (s *winShell) Icon(key string) (out []byte) {
 			icon = shellIcon("file", 0x80)
 		case strings.HasPrefix(key, ".") && len(key) < 24 && !strings.ContainsAny(key, `\/:*?"<>|`):
 			icon = shellIcon("x"+key, 0x80)
-		case strings.HasPrefix(key, "p:") && validPath(key[2:]):
+		case strings.HasPrefix(key, "p:") && validLocal(key[2:]):
 			icon = shellIcon(key[2:], 0)
 		case strings.HasPrefix(key, "a:"):
 			s.mu.Lock()

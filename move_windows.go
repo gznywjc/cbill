@@ -31,7 +31,7 @@ type winDisk struct {
 // 退出之前最好再 a.web.mover.Stop()，正搬着的会停下来收拾好；来不及也没关系，下次打开会接着收拾
 func newMover(d *Desk) *Mover {
 	m := NewMover(newWinDisk(dataDir()), d.sh.Home(), d.guard, func(p string) {
-		if validPath(p) {
+		if validLocal(p) {
 			d.forget(p)
 		}
 	})

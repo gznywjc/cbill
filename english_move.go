@@ -92,7 +92,24 @@ func init() {
 		"那里已经有同名的东西了":                   "Something with the same name is already there",
 		"名字不对":                          "Invalid name",
 
+		// Mac 和 Linux
+		"“%s”不是一开机就接上的。软件的数据放过去，软件一打开就找不到它了": "“%s” isn't connected as soon as the computer starts. An app whose data lives there wouldn't find it",
+		"拔了“%s”就打不开它，插回来就好":                  "It can't be opened while “%s” is unplugged; plug it back in and it's there again",
+		"里面接着别的磁盘或网盘，没有动":                    "Another disk or cloud drive is connected inside it; nothing was changed",
+		"“%s”不归你这个账号管，没有动":                   "“%s” doesn't belong to your account; nothing was changed",
+		"“%s”和别的位置共用同一份内容，搬走也腾不出地方，没有动":      "“%s” shares its contents with a file somewhere else, so moving it wouldn't free any space; nothing was changed",
+		"“%s”被锁定了，没有动":                       "“%s” is locked; nothing was changed",
+		"“%s”归系统管，没有动":                       "“%s” is looked after by the system; nothing was changed",
+		"没有权限动“%s”":                          "No permission to change “%s”",
+		"那个盘现在只能看，不能往里写":                     "That disk can only be read right now, not written to",
+		"那个盘存不下文件的附加信息，没有动":                  "That disk can't keep all of the file's details; nothing was changed",
+		"没有名字的硬盘":                            "Unnamed disk",
+		"软件要留在原处，搬走以后它可能打不开":                 "Apps have to stay where they are; this one might not open after a move",
+		"这是一整个资源库，还没确认过搬走以后软件认不认，先不动它":       "This is a whole library, and it isn't certain that its app would find it after a move, so it stays",
+		"还没确认过搬走以后软件认不认，先不动它。可以看看这个软件自己的设置里能不能换存放位置": "It isn't certain that the app would find this after a move, so it stays. See if the app's own settings let you choose where it keeps things",
+
 		// 盘上看得见的名字
+		"从这台电脑搬来的": "Moved from this computer", "搬到别的盘": "Move to another drive",
 		"从 C 盘搬来的": rootEn, ".搬家前的原件": ".original before move", ".没搬完": ".unfinished move",
 		"从 C 盘搬来的软件数据（别删）": "App data moved from C (keep)", "请别删.txt": "DO NOT DELETE.txt",
 		"这里是从 C 盘搬过来的软件数据，软件还在用，删了就没了。\r\n想搬回去，请打开“C 盘账本”。\r\n": "This is app data that was moved here from drive C. Apps are still using it, and deleting it cannot be undone.\r\nTo move it back, open C Drive Ledger.\r\n",

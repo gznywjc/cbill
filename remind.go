@@ -21,6 +21,8 @@ type Memo struct {
 	Full int64 `json:"full,omitempty"` // 上次说“快满了”
 	Band int   `json:"band,omitempty"` // 快满的程度说到了第几档
 	Week int64 `json:"week,omitempty"` // 上次给每周小结
+
+	far bool // 说的是别的盘
 }
 
 type Notice struct{ Title, Text, Go string } // Go 是点开以后去哪一页
@@ -63,7 +65,7 @@ func (m *Memo) Next(b *Bill, free, total int64, now time.Time, here bool) *Notic
 	if band > 0 && (band > m.Band || t-m.Full > 7*86400) {
 		m.Band, m.Full = max(band, m.Band), t
 		text := tr("点开看看哪些可以清掉")
-		if band == 2 {
+		if band == 2 && !m.far {
 			text = tr("再满下去，软件可能打不开、系统更新也装不上。") + text
 		}
 		return &Notice{trf("C 盘快满了，只剩 %s", Plain(free)), text, "clean"}

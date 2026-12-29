@@ -213,7 +213,7 @@ func inUse(path string) bool {
 func (winCleaner) Measure(r CleanRule, until time.Time) (int64, string) {
 	switch {
 	case r.Tool == "recycle":
-		return recycleSize(), ""
+		return recycleSize(r.root()), ""
 	case r.Tool == "winsxs": // 问系统能清多少本身就要几分钟，不问
 		if updating() != "" || !sxsReady() {
 			return 0, ""
@@ -480,14 +480,14 @@ func remove(path, guard string, dir bool, res *CleanResult) {
 	}
 }
 
-func recycleSize() int64 {
+func recycleSize(root string) int64 {
 	q := struct {
 		size  uint32
 		_     uint32
 		bytes int64
 		items int64
 	}{size: 24}
-	if e, _, _ := pRecycleInfo.Call(uintptr(unsafe.Pointer(u16(`C:\`))), uintptr(unsafe.Pointer(&q))); e != 0 {
+	if e, _, _ := pRecycleInfo.Call(uintptr(unsafe.Pointer(u16(root))), uintptr(unsafe.Pointer(&q))); e != 0 {
 		return 0
 	}
 	return q.bytes

@@ -46,6 +46,7 @@ type Ledger struct {
 	intern map[string]uint32
 	paths  map[uint32]string // 最近用过的文件夹，位置记着不用重算
 	totals map[string]int64  // 每个位置现在一共占多少
+	wait   []waiting         // 只在存盘和读盘时用，见 Engine.Unsettled
 }
 
 func NewLedger(drive string, root uint64) *Ledger {

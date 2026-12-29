@@ -22,6 +22,7 @@ type CleanRule struct {
 	Procs []string      // 它的程序，小写。有一个还在运行就不清
 	Tool  string        // 不自己删，交给系统自带的工具，见 clean_tools_windows.go
 	Keep  []string      // 夹在里面、但不能删的名字，小写，可以带一个 *
+	At    string        // 只对回收站有用：清哪个盘的，空着是 C 盘
 	Say   string        // 在账单和地图上的结论：空是“可以清”；ok 是“平时不用管”；own 是 words.go 里另外写了
 }
 
@@ -242,6 +243,15 @@ func cleanFile(short string) *CleanRule {
 	}
 	return nil
 }
+
+func (r CleanRule) root() string {
+	if r.At != "" {
+		return r.At + `\`
+	}
+	return `C:\`
+}
+
+func soon() time.Time { return time.Now().Add(weighEach) }
 
 // ---------- 界面和各系统的接口 ----------
 

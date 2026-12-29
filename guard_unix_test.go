@@ -166,7 +166,7 @@ func TestTreeWithLongNames(t *testing.T) {
 				t.Fatal("名字读回来不对")
 			}
 		}
-		if n, _ := tr.Sum("/"); n != 401 || tr.Dirs() != 41 {
+		if n, _ := tr.Sum("/"); n != 401*sector || tr.Dirs() != 41 {
 			t.Error(n, tr.Dirs())
 		}
 		tr.Tidy(true)
@@ -185,17 +185,17 @@ func bookkeeper(read func(string) (Look, error)) *App {
 // 原来看得到、后来没权限了：帮手量出来的已经是整个的大小，里面的不能再算一遍
 func TestShutFolderCountsOnce(t *testing.T) {
 	as(t, onLinux, func() {
-		f := fakeFS{"/": {}, "/srv": {"a": 1000}, "/srv/db": {"b": 5000}, "/srv/db/x": {"c": 9000}}
+		f := fakeFS{"/": {}, "/srv": {"a": 100}, "/srv/db": {"b": 500}, "/srv/db/x": {"c": 900}}
 		a := bookkeeper(f.read)
 		a.tree.Count("/", 1, nil, nil)
 		a.eng.counted = true
-		a.box.sized = map[string]int64{"/srv": 15000}
+		a.box.sized = map[string]int64{"/srv": 1500 * sector}
 		a.settle(time.Now(), false)
 		var sum int64
 		for _, n := range a.eng.L.totals {
 			sum += n
 		}
-		if n, _ := a.tree.Sum("/srv"); n != 15000 || sum != 15000 || !a.eng.counted {
+		if n, _ := a.tree.Sum("/srv"); n != 1500*sector || sum != 1500*sector || !a.eng.counted {
 			t.Error(n, sum)
 		}
 	})

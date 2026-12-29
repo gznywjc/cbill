@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 func neverTouch(home string) []string {
@@ -51,4 +53,89 @@ func (x *exam) more() {
 	keychain.key = nil
 	_, err = unseal(k)
 	x.check(err != nil, "钥匙删了以后就读不出来了")
+}
+
+func moreWriting(url string) (l []writing) {
+	l = append(l,
+		writing{"访达里复制", `osascript -e "tell application \"Finder\" to duplicate (POSIX file \"$BIG\" as alias) to (POSIX file \"$PWD\" as alias)" >/dev/null`, "访达 Finder", false},
+		writing{"归档实用工具解压", `ditto -c -k "$(dirname "$BIG")" a.zip && open -g -a "Archive Utility" a.zip; sleep 12; pkill -x "Archive Utility"; true`, "归档 Archive 复制 copying", false},
+	)
+	if there("/Applications/Google Chrome.app") {
+		// 真机试跑时没人能确认首次打开，弹窗还会挡住后面的窗口测试。
+		if _, err := ask(5*time.Second, "/usr/bin/xattr", "-p", "com.apple.quarantine", "/Applications/Google Chrome.app"); err == nil && os.Getenv("GITHUB_ACTIONS") == "true" {
+			fmt.Println("    Chrome 下载：测试机上的 Chrome 带有隔离标记，跳过")
+		} else {
+			l = append(l, writing{"Chrome 下载", `open -g -a "Google Chrome" --args --no-first-run --no-default-browser-check --user-data-dir=/tmp/cbill_test_chrome "` + url + `"; sleep 25; pkill -x "Google Chrome"; true`, "Chrome", false})
+		}
+	}
+	return append(l, writing{"Safari 下载", `open -g -a Safari "` + url + `"; sleep 25; pkill -x Safari; true`, "Safari", false})
+}
+
+var images = map[string]string{}
+
+// 自己做两个映像文件当硬盘：现在的格式和老的格式各一个
+func testDisks() (out []string, clean func()) {
+	d, err := os.MkdirTemp("", "cbill_test")
+	if err != nil {
+		fmt.Println("    做不了临时文件夹：", err)
+		return nil, func() {}
+	}
+	for _, k := range [][2]string{{"APFS", "cbill_test_a"}, {"HFS+", "cbill_test_h"}} {
+		name := k[1] + "_" + strings.TrimPrefix(filepath.Base(d), "cbill_test")
+		at := "/Volumes/" + name
+		var img string
+		for attempt := 1; attempt <= 3; attempt++ {
+			img = filepath.Join(d, fmt.Sprintf("%s-%d.sparseimage", name, attempt))
+			_, err = ask(2*time.Minute, "/usr/bin/hdiutil", "create", "-size", "6g", "-fs", k[0], "-volname", name, "-type", "SPARSE", img)
+			if err == nil || attempt == 3 {
+				break
+			}
+			time.Sleep(time.Duration(5*attempt) * time.Second)
+		}
+		if err != nil {
+			fmt.Println("    做不了映像文件：", err)
+			continue
+		}
+		images[at] = img
+		if err := plugIn(at); err != nil {
+			fmt.Println("    挂不上：", err)
+			continue
+		}
+		out = append(out, at)
+	}
+	testDrives = out
+	return out, func() {
+		for _, at := range out {
+			unplug(at)
+		}
+		testDrives = nil
+		os.RemoveAll(d)
+	}
+}
+
+var unplug = func(at string) error {
+	// HFS+ 可能已卸载，映像设备还在忙。挂载点消失后不再用旧设备号重试。
+	for attempt := 1; ; attempt++ {
+		time.Sleep(time.Duration(attempt) * time.Second)
+		_, err := ask(time.Minute, "/usr/bin/hdiutil", "detach", at)
+		if err == nil {
+			return nil
+		}
+		if _, statErr := os.Lstat(at); os.IsNotExist(statErr) {
+			return nil // 后面还要验证原入口失效、重新挂载后读到同一份文件
+		}
+		if attempt == 3 {
+			return err
+		}
+	}
+}
+
+var plugIn = func(at string) error {
+	for attempt := 1; ; attempt++ {
+		_, err := ask(time.Minute, "/usr/bin/hdiutil", "attach", "-owners", "on", "-mountpoint", at, images[at])
+		if err == nil || attempt == 3 {
+			return err
+		}
+		time.Sleep(time.Duration(3*attempt) * time.Second)
+	}
 }

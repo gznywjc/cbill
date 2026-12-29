@@ -150,7 +150,7 @@ func spaced(name, tail string) string {
 }
 
 func Explain(bucket string) Word {
-	if w, ok := cleanWord(bucket); ok {
+	if w, ok := cleanWord(bucket); ok && !isFar(bucket) {
 		return w
 	}
 	w, _ := look(bucket)
@@ -160,6 +160,9 @@ func Explain(bucket string) Word {
 // 说明一个文件夹，要求有一条正好就是说它的。用在翻文件夹的时候，那里比账本里的位置更深
 func explainHere(place string) (Word, bool) {
 	w, whole := look(place)
+	if isFar(place) {
+		return w, whole && w.match != ""
+	}
 	return w, whole && w.match != "" && (w.match[0] != '\\' || softSpot(strings.ToLower(place)))
 }
 
@@ -167,6 +170,9 @@ func explainHere(place string) (Word, bool) {
 func look(place string) (w Word, whole bool) {
 	if posix() {
 		return lookUnix(place)
+	}
+	if isFar(place) {
+		return lookFar(place)
 	}
 	place = strings.TrimSuffix(place, `\`)
 	b := strings.ToLower(place) + `\`
@@ -322,6 +328,9 @@ func isMaker(dir string) bool {
 // 归类位置：细到能看出用途，又不至于一堆零碎；同时隐去用户名
 func Bucket(path string) string {
 	p := strings.Split(path, `\`)
+	if isFar(path) {
+		return bucketFar(p)
+	}
 	dirs := p[:len(p)-1] // 去掉文件名
 	if len(dirs) < 2 {   // 直接放在 C 盘根目录的文件，如虚拟内存
 		return path

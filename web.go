@@ -90,6 +90,8 @@ type State struct {
 	Go     string      `json:"go,omitempty"` // 点了提醒进来的，直接去那一页
 	Home   string      `json:"home"`
 	Ver    string      `json:"ver"`
+	Drive  string      `json:"drive,omitempty"` // 说的是哪个盘；空着是 C 盘
+	Disks  []DiskInfo  `json:"disks,omitempty"` // 不止一个盘时才有
 	Error  string      `json:"error,omitempty"`
 	Shut   bool        `json:"shut,omitempty"`  // Mac：还没允许看整个硬盘，有些地方没算进来
 	Part   string      `json:"part,omitempty"`  // Linux：没拿到权限，只看得到一部分变化。写的是原因
@@ -206,7 +208,7 @@ func (w *Web) guard(host string) http.Handler {
 	})
 	m.HandleFunc("GET /api/state", func(rw http.ResponseWriter, r *http.Request) {
 		d, _ := strconv.Atoi(r.URL.Query().Get("days"))
-		s := w.host.State(min(max(d, 1), 45))
+		s := w.state(driveParam(r), min(max(d, 1), 45))
 		s.Job, s.Home = w.Job(), w.desk.sh.Home()
 		reply(rw, s)
 	})
@@ -215,6 +217,10 @@ func (w *Web) guard(host string) http.Handler {
 		reply(rw, d.List(r.URL.Query().Get("p"), r.URL.Query().Has("fresh")))
 	})
 	m.HandleFunc("GET /api/shortcuts", func(rw http.ResponseWriter, r *http.Request) {
+		if v := driveParam(r); v != "C:" {
+			reply(rw, append([]Folder{}, d.placesOn(v)...))
+			return
+		}
 		reply(rw, append([]Folder{{tr("我的文件"), d.sh.Home()}}, d.places()...))
 	})
 	m.HandleFunc("GET /api/apps", func(rw http.ResponseWriter, r *http.Request) {
@@ -230,7 +236,7 @@ func (w *Web) guard(host string) http.Handler {
 		reply(rw, map[string]any{"list": l, "busy": busy, "said": said})
 	})
 	m.HandleFunc("GET /api/finds", func(rw http.ResponseWriter, r *http.Request) {
-		l, busy := d.Finds(r.URL.Query().Has("fresh"))
+		l, busy := d.FindsOn(driveParam(r), r.URL.Query().Has("fresh"))
 		reply(rw, map[string]any{"list": l, "busy": busy})
 	})
 	m.HandleFunc("GET /api/task", func(rw http.ResponseWriter, r *http.Request) { reply(rw, d.Task()) })
@@ -329,7 +335,7 @@ func (w *Web) guard(host string) http.Handler {
 	say("clear", func(talkAsk) (any, error) { return d.ai.View(), d.ai.Clear() })
 	say("preview", func(t talkAsk) (any, error) {
 		if t.All {
-			return map[string]any{"count": 1, "text": w.whole()}, nil
+			return map[string]any{"count": 1, "text": w.whole(driveIn(t.Drive))}, nil
 		}
 		keys, texts, err := d.material(t.Paths, t.ID)
 		return map[string]any{"count": len(keys), "text": strings.Join(texts, "\n")}, err
@@ -351,11 +357,21 @@ func (w *Web) guard(host string) http.Handler {
 	w.moveRoutes(m)
 	w.ideaRoutes(m)
 	w.setupRoutes(m)
+	w.diskRoutes(m)
 	act("/api/quit", func(ask) error { go func() { time.Sleep(200 * time.Millisecond); w.host.Quit() }(); return nil })
-	m.HandleFunc("GET /api/clean", func(rw http.ResponseWriter, r *http.Request) { reply(rw, w.list(r.URL.Query().Has("fresh"))) })
+	m.HandleFunc("GET /api/clean", func(rw http.ResponseWriter, r *http.Request) {
+		if v := driveParam(r); v != "C:" {
+			reply(rw, w.listOn(v))
+			return
+		}
+		reply(rw, w.list(r.URL.Query().Has("fresh")))
+	})
 	m.HandleFunc("POST /api/clean", func(rw http.ResponseWriter, r *http.Request) {
-		var in struct{ IDs []string }
-		if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096)).Decode(&in) != nil || !w.start(in.IDs) {
+		var in struct {
+			IDs   []string
+			Drive string
+		}
+		if json.NewDecoder(http.MaxBytesReader(rw, r.Body, 4096)).Decode(&in) != nil || !w.startOn(in.IDs, driveIn(in.Drive)) {
 			http.Error(rw, tr("正在清理，或没有选中项目"), 409)
 			return
 		}
@@ -480,11 +496,16 @@ func (w *Web) weigh() []CleanItem {
 	return items
 }
 
-func (w *Web) start(ids []string) bool {
+func (w *Web) start(ids []string) bool { return w.startOn(ids, "C:") }
+
+func (w *Web) startOn(ids []string, v string) bool {
 	var todo []CleanRule
 	for _, r := range cleanRules { // 只执行内置规则，页面传来的只是名字
 		for _, id := range ids {
-			if r.ID == id {
+			if r.ID == id && (v == "C:" || r.ID == "recycle") { // 别的盘上只清回收站
+				if v != "C:" {
+					r.At = v
+				}
 				todo = append(todo, r)
 				break
 			}

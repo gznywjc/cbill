@@ -163,6 +163,38 @@ func (e *Engine) WatchOpen(r Rec, now time.Time) {
 	}
 }
 
+// 盘突然不在了，还没看清的几个文件。跟着总账存下来，等盘回来再看
+type waiting struct {
+	F uint64
+	P string
+}
+
+func (e *Engine) Unsettled() (l []waiting) {
+	for frn, p := range e.pend {
+		if !p.deleted {
+			l = append(l, waiting{frn, p.paths[len(p.paths)-1]})
+		}
+	}
+	return
+}
+
+func (e *Engine) Recall(l []waiting, now time.Time) {
+	for _, w := range l {
+		if e.pend[w.F] == nil {
+			e.pend[w.F] = &pend{paths: []string{w.P}, next: now}
+		}
+	}
+}
+
+// 安静了一阵又有动静：还开着的文件马上看一眼
+func (e *Engine) Hurry(now time.Time) {
+	for _, p := range e.pend {
+		if soon := now.Add(3 * time.Second); p.next.After(soon) {
+			p.next = soon
+		}
+	}
+}
+
 func (e *Engine) System(list []SysFile, now time.Time) {
 	seen := map[uint64]bool{}
 	set := func(frn uint64, path string, size int64) {

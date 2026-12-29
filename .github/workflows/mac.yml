@@ -4,12 +4,17 @@ on:
   push:
     branches: [unix]
   workflow_dispatch:
+    inputs:
+      quick:
+        description: 只验证窗口焦点、快捷键和 APFS、HFS+ 卸载后重新连接
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: mac-${{ github.ref }}
+  group: mac-${{ github.ref }}-${{ inputs.quick || false }}
   cancel-in-progress: true
 
 jobs:
@@ -22,7 +27,7 @@ jobs:
           - { os: macos-latest, lang: en-US }
           - { os: macos-15-intel, lang: zh-Hans-CN }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -30,10 +35,41 @@ jobs:
           go-version: '1.26'
           cache: false
       - run: go vet .
-      - run: pack/mac.sh dist
-      - run: go test .
-        continue-on-error: true
-      - run: .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }}
+      - id: pack
+        run: pack/mac.sh dist
+      - name: 挂载、断开并重连两种格式的测试盘
+        if: inputs.quick
+        run: CBILL_TEST_IMAGES=1 go test -v -count=1 -run '^TestMacImageReconnect$' .
+      - name: 先验证文件夹、单个文件和软件数据来回搬
+        if: ${{ !inputs.quick }}
+        run: go test -v -run '^TestRealMoveRoundTrip$' .
+      - run: go test -timeout 20m -skip '^TestRealMoveRoundTrip$' .
+        if: ${{ !inputs.quick }}
+      - name: 搬家的故障测试，在另一块硬盘上（APFS 和 Mac OS 扩展各一遍）
+        if: ${{ !inputs.quick }}
+        shell: bash
+        run: |
+          for f in APFS HFS+; do
+            echo "== $f"
+            at=$(mktemp -d "$RUNNER_TEMP/cbill_go.XXXXXX")
+            # 上个卷卸载后系统可能仍忙。每次使用新的映像，避免使用失败留下的半成品。
+            for attempt in 1 2 3; do
+              img="$at-$attempt.sparseimage"
+              if hdiutil create -size 6g -fs "$f" -volname "cbill_${f%+}_$attempt" -type SPARSE "$img"; then
+                break
+              fi
+              if [ "$attempt" = 3 ]; then exit 1; fi
+              sleep $((5 * attempt))
+            done
+            hdiutil attach -nobrowse -owners on -mountpoint "$at" "$img"
+            result=0
+            CBILL_MOVE_DRIVE="$at" go test -timeout 20m -run TestReal -count=1 -v . || result=$?
+            hdiutil detach "$at" || { sleep 3; hdiutil detach -force "$at"; }
+            if [ "$result" != 0 ]; then exit "$result"; fi
+            if [ "$f" = APFS ]; then sleep 5; fi
+          done
+      - run: caffeinate -di .github/trial/mac.sh "dist/Disk Ledger.app" shots ${{ matrix.lang }} ${{ inputs.quick }}
+        if: ${{ success() || (inputs.quick && !cancelled() && steps.pack.outcome == 'success') }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
