@@ -55,6 +55,18 @@ def wait(pg, js, most=60):
 flat = lambda t: ''.join(t.split()) # 地图块上的字会折行
 
 
+def system_on_map(pg):
+    if 'Windows系统本体' in flat(pg.inner_text('#map')):
+        return True
+    # 地图会随剩余空间和文字宽度重新排版。被合并时要能点开分组，在侧栏里找到同一项。
+    i = pg.evaluate("plan?.cells.findIndex(({c}) => c.i.rest?.some(p => p.what === 'Windows 系统本体')) ?? -1")
+    if i < 0:
+        return False
+    pg.locator('#map .cell').nth(i).click()
+    print('切回 C 盘后在分组中核对系统本体')
+    return 'Windows系统本体' in flat(pg.inner_text('#homeSide'))
+
+
 def mem():
     out = subprocess.run(['powershell', '-NoProfile', '-Command', "(Get-Process cbill | Where-Object MainWindowHandle -eq 0 | ForEach-Object { [math]::Round($_.PrivateMemorySize64/1MB,1) }) -join ' '"], capture_output=True, text=True).stdout.strip()
     return out + ' MB'
@@ -95,8 +107,11 @@ try:
         pg.click('#rail >> text=清理'); wait(pg, "C.finds&&!C.busy&&C.rules", 100); pg.wait_for_timeout(800); t = pg.inner_text('#clean'); print(t)
         ok('安装包' in t and '一年多没动过的大文件' in t, '清理页找的是这个盘上的'); shot(pg, 'D盘清理页')
         pg.click('#gauge .dk:has-text("X 盘")'); pg.wait_for_timeout(2500); ok('exFAT' in pg.inner_text('#start'), '点 exFAT 的盘，说明为什么记不了'); shot(pg, '记不了的盘')
-        pg.click('#gauge .dk:has-text("C 盘")'); pg.wait_for_timeout(3000); pg.click('#rail >> text=总览'); pg.wait_for_timeout(2500)
-        ok('C 盘还剩' in pg.inner_text('#say') and 'Windows系统本体' in flat(pg.inner_text('#map')) and pg.is_hidden('#start'), '切回 C 盘，一切照旧')
+        pg.click('#gauge .dk:has-text("C 盘")'); pg.click('#rail >> text=总览')
+        ready = wait(pg, "disk==='C' && page==='home' && S.phase==='run' && document.querySelector('#say').innerText.includes('C 盘还剩')", 30)
+        ok(ready is not None and pg.is_hidden('#start') and pg.is_visible('#map'), '切回 C 盘，显示 C 盘总览并关闭其他盘的提示')
+        ok(ready is not None and system_on_map(pg), '从 C 盘地图能找到 Windows 系统本体')
+        shot(pg, '切回C盘')
         pg.click('#rail >> text=设置'); pg.wait_for_timeout(1500); pg.evaluate("document.querySelector('#diskBox').scrollIntoView()"); shot(pg, '设置里的盘'); print(pg.inner_text('#diskBox'))
         print('内存：没记之前', m0, '，记了以后', mem())
         pg.evaluate("call('/api/lang',{Lang:'en'}).then(()=>location.reload())"); pg.wait_for_timeout(6000); pg.click(f'#gauge .dk:has-text("Drive {V}")'); pg.wait_for_timeout(5000); shot(pg, '英文版')
